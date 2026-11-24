@@ -1,8 +1,8 @@
-use crate::device::device_settings::DeviceSettings;
-use anyhow::Result;
+use crate::device::device_error::DeviceError;
+use crate::explicit_rhi::ExplicitRhi;
 
-pub trait Device: Sized {
-    fn create(settings: DeviceSettings) -> Result<Self>;
+pub trait Device<Rhi: ExplicitRhi>: Sized {
+    fn create(physical_device: &Rhi::PhysicalDevice) -> Result<Self, DeviceError>;
 
-    fn destroy(self) -> Result<()>;
+    fn destroy(self) -> Result<(), DeviceError>;
 }
