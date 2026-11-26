@@ -1,20 +1,20 @@
+use crate::device::vulkan_physical_device::VulkanPhysicalDevice;
+use crate::surface::vulkan_surface::VulkanSurface;
 use crate::swapchain::surface_composite_alpha::SurfaceCompositeAlpha;
 use crate::swapchain::surface_extent::SurfaceExtent;
 use crate::swapchain::surface_format::SurfaceFormat;
 use crate::swapchain::surface_image_count::SurfaceImageCount;
 use crate::swapchain::surface_image_usage::SurfaceImageUsage;
 use crate::swapchain::surface_present_mode::SurfacePresentMode;
-use anyhow::Result;
-use ash::khr::surface::Instance;
+use crate::target::target_error::target_error;
 use ash::vk::{
-    CompositeAlphaFlagsKHR, Extent2D, ImageUsageFlags, PhysicalDevice, PresentModeKHR, SurfaceFormatKHR, SurfaceKHR,
-    SurfaceTransformFlagsKHR,
+    CompositeAlphaFlagsKHR, ImageUsageFlags, PresentModeKHR, SurfaceTransformFlagsKHR,
 };
-use explicit_rhi::{PresentSettings, WindowSize};
+use explicit_rhi::{Extent2D, PresentFormat, PresentSettings, TargetError};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct SwapchainConfig {
-    pub format: SurfaceFormatKHR,
+    pub present_format: PresentFormat,
     pub present_mode: PresentModeKHR,
     pub composite_alpha: CompositeAlphaFlagsKHR,
 
@@ -26,18 +26,21 @@ pub(crate) struct SwapchainConfig {
 
 impl SwapchainConfig {
     pub fn select(
-        loader: &Instance,
-        physical_device: PhysicalDevice,
-        surface: SurfaceKHR,
-        size: WindowSize,
+        surface: &VulkanSurface,
+        physical_device: &VulkanPhysicalDevice,
+        size: Extent2D,
         settings: &PresentSettings,
-    ) -> Result<Self> {
+    ) -> Result<Self, TargetError> {
         let capabilities = unsafe {
-            loader.get_physical_device_surface_capabilities(physical_device, surface)?
-        };
+            surface
+                .instance
+                .surface_loader
+                .get_physical_device_surface_capabilities(physical_device.handle, surface.handle)
+        }
+        .map_err(target_error)?;
 
-        let format = SurfaceFormat::select(loader, physical_device, surface, &settings.formats)?;
-        let present_mode = SurfacePresentMode::select(loader, physical_device, surface, &settings.present_modes)?;
+        let present_format = SurfaceFormat::select(surface, physical_device, &settings.formats)?;
+        let present_mode = SurfacePresentMode::select(surface, physical_device, &settings.present_modes)?;
         let composite_alpha = SurfaceCompositeAlpha::select(&capabilities, &settings.composite_alphas)?;
 
         let extent = SurfaceExtent::select(&capabilities, size);
@@ -46,7 +49,7 @@ impl SwapchainConfig {
         let pre_transform = capabilities.current_transform;
 
         Ok(Self {
-            format,
+            present_format,
             present_mode,
             composite_alpha,
 

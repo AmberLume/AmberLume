@@ -1,39 +1,31 @@
-use anyhow::{Result, anyhow};
-use ash::khr::surface;
-use ash::vk::{self, ColorSpaceKHR, PhysicalDevice, SurfaceFormatKHR, SurfaceKHR};
-use explicit_rhi::{ColorSpace, Format, PresentFormat};
-use surface::Instance;
+use crate::device::vulkan_physical_device::VulkanPhysicalDevice;
+use crate::surface::vulkan_surface::VulkanSurface;
+use crate::swapchain::vulkan_surface_format::vulkan_surface_format;
+use crate::target::target_error::target_error;
+use explicit_rhi::{PresentFormat, TargetError};
 
 pub(crate) struct SurfaceFormat;
 
 impl SurfaceFormat {
     pub fn select(
-        surface_loader: &Instance,
-        physical_device: PhysicalDevice,
-        surface: SurfaceKHR,
+        surface: &VulkanSurface,
+        physical_device: &VulkanPhysicalDevice,
         formats: &[PresentFormat],
-    ) -> Result<SurfaceFormatKHR> {
+    ) -> Result<PresentFormat, TargetError> {
         let supported = unsafe {
-            surface_loader.get_physical_device_surface_formats(physical_device, surface)?
-        };
+            surface
+                .instance
+                .surface_loader
+                .get_physical_device_surface_formats(physical_device.handle, surface.handle)
+        }
+        .map_err(target_error)?;
 
         formats
             .iter()
-            .map(|&format| Self::vulkan_format(format))
-            .find(|format| supported.contains(format))
-            .ok_or_else(|| anyhow!("None of the formats {:?} is supported by the surface, supported: {:?}", formats, supported))
-    }
-
-    fn vulkan_format(format: PresentFormat) -> SurfaceFormatKHR {
-        let color_space = match format.color_space {
-            ColorSpace::SrgbNonlinear => ColorSpaceKHR::SRGB_NONLINEAR,
-        };
-
-        let format = match format.format {
-            Format::Bgra8UnormSrgb => vk::Format::B8G8R8A8_SRGB,
-            Format::Rgba8UnormSrgb => vk::Format::R8G8B8A8_SRGB,
-        };
-
-        SurfaceFormatKHR { format, color_space }
+            .copied()
+            .find(|&format| supported.contains(&vulkan_surface_format(format)))
+            .ok_or_else(|| {
+                TargetError::Unsupported(format!("none of the formats {:?}, supported: {:?}", formats, supported))
+            })
     }
 }

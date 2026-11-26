@@ -1,106 +1,52 @@
-use crate::device::physical_device::PhysicalDevice;
+use crate::command::vulkan_command_buffer::VulkanCommandBuffer;
 use crate::device::vulkan_device::VulkanDevice;
+use crate::device::vulkan_physical_device::VulkanPhysicalDevice;
+use crate::frame::vulkan_frame::VulkanFrame;
+use crate::frame::vulkan_frame_ring::VulkanFrameRing;
+use crate::image::vulkan_image::VulkanImage;
 use crate::instance::vulkan_instance::VulkanInstance;
+use crate::pass::vulkan_pass::VulkanPass;
+use crate::state::vulkan_resource_state_tracker::VulkanResourceStateTracker;
 use crate::surface::vulkan_surface::VulkanSurface;
-use anyhow::{Result, anyhow, bail};
-use explicit_rhi::{ExplicitRhi, ExplicitRhiSettings, PresentSettings, Window, WindowSize};
+use crate::target::vulkan_target::VulkanTarget;
+use crate::target::vulkan_target_image::VulkanTargetImage;
+use explicit_rhi::{ExplicitRhi, ExplicitRhiError, ExplicitRhiSettings};
+use std::sync::Arc;
 
 pub struct VulkanRhi {
-    instance: VulkanInstance,
-    physical_device: PhysicalDevice,
-    device: VulkanDevice,
-
-    present_settings: PresentSettings,
-
-    surface: Option<VulkanSurface>,
+    pub(crate) instance: Arc<VulkanInstance>,
 }
 
 impl ExplicitRhi for VulkanRhi {
-    fn create(settings: ExplicitRhiSettings) -> Result<Self> {
-        let instance = VulkanInstance::create(settings.validation)?;
+    type PhysicalDevice = VulkanPhysicalDevice;
+    type Device = VulkanDevice;
+    type ResourceStateTracker = VulkanResourceStateTracker;
+    type Surface = VulkanSurface;
+    type Target = VulkanTarget;
+    type TargetImage = VulkanTargetImage;
+    type Image = VulkanImage;
+    type FrameRing = VulkanFrameRing;
+    type Frame = VulkanFrame;
+    type CommandBuffer = VulkanCommandBuffer;
+    type Pass = VulkanPass;
 
-        let physical_device = match PhysicalDevice::select(&instance.instance) {
-            Ok(physical_device) => physical_device,
-            Err(error) => {
-                instance.destroy();
-
-                return Err(error);
-            }
-        };
-
-        let device = match VulkanDevice::create(&instance, &physical_device) {
-            Ok(device) => device,
-            Err(error) => {
-                instance.destroy();
-
-                return Err(error);
-            }
-        };
-
-        let present_settings = PresentSettings::default();
+    fn create(settings: ExplicitRhiSettings) -> Result<Self, ExplicitRhiError> {
+        let instance = VulkanInstance::create(settings)?;
 
         Ok(Self {
-            instance,
-            physical_device,
-            device,
-
-            present_settings,
-
-            surface: None,
+            instance: Arc::new(instance),
         })
     }
 
-    fn attach(&mut self, window: Window) -> Result<()> {
-        if self.surface.is_some() {
-            bail!("A window is already attached");
-        }
+    fn physical_devices(&self) -> Result<Vec<VulkanPhysicalDevice>, ExplicitRhiError> {
+        VulkanPhysicalDevice::enumerate(&self.instance)
+    }
 
-        let surface = VulkanSurface::create(
-            &self.instance,
-            &self.physical_device,
-            &self.device,
-            window,
-            &self.present_settings,
-        )?;
+    fn destroy(self) -> Result<(), ExplicitRhiError> {
+        let instance = Arc::try_unwrap(self.instance).map_err(|_| ExplicitRhiError::InUse)?;
 
-        self.surface = Some(surface);
+        instance.destroy();
 
         Ok(())
-    }
-
-    fn detach(&mut self) -> Result<()> {
-        let surface = self.surface.take().ok_or_else(|| anyhow!("No window to detach"))?;
-
-        surface.destroy(&self.device)
-    }
-
-    fn resize(&mut self, size: WindowSize) -> Result<()> {
-        match self.surface.as_mut() {
-            Some(surface) => surface.resize(&self.device, size),
-            None => Ok(()),
-        }
-    }
-
-    fn set_present_settings(&mut self, settings: PresentSettings) -> Result<()> {
-        if let Some(surface) = self.surface.as_mut() {
-            surface.set_present_settings(&self.device, &settings)?;
-        }
-
-        self.present_settings = settings;
-
-        Ok(())
-    }
-
-    fn destroy(self) -> Result<()> {
-        let surface = match self.surface {
-            Some(surface) => surface.destroy(&self.device),
-            None => Ok(()),
-        };
-
-        let device = self.device.destroy();
-
-        self.instance.destroy();
-
-        surface.and(device)
     }
 }

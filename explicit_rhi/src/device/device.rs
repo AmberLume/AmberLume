@@ -4,5 +4,7 @@ use crate::explicit_rhi::ExplicitRhi;
 pub trait Device<Rhi: ExplicitRhi>: Sized {
     fn create(physical_device: &Rhi::PhysicalDevice) -> Result<Self, DeviceError>;
 
+    fn resource_state_tracker(&self) -> &Rhi::ResourceStateTracker;
+
     fn destroy(self) -> Result<(), DeviceError>;
 }

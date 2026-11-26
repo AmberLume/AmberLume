@@ -9,7 +9,8 @@ The Vulkan implementation of [`explicit_rhi`](../explicit_rhi/README.md), writte
 ## Why
 
 - **Vulkan in one place.** Everything that calls Vulkan for the explicit renderer lives here.
-- **Only the contract is public.** The crate exports `VulkanRhi`, which implements `ExplicitRhi`. Its parts are `pub(crate)`, so nothing above can call Vulkan past the contract.
+- **Only the contract is public.** The crate exports `VulkanRhi`, which implements `ExplicitRhi` and names one Vulkan type per part. Code above sees only the traits, so nothing can call Vulkan past the contract.
+- **Parts know each other's Vulkan types.** The associated types give every part the concrete types of the others. A part reads another's `pub(crate)` fields and calls its methods; it changes only its own state.
 
 ---
 
@@ -19,48 +20,70 @@ The Vulkan implementation of [`explicit_rhi`](../explicit_rhi/README.md), writte
 let renderer = ExplicitRender::<vulkan_rhi::VulkanRhi>::create(settings)?;
 ```
 
-`VulkanRhi` holds the `VulkanInstance`, the `PhysicalDevice`, the `VulkanDevice` side by side, the current `PresentSettings` (`default()` until set) and, while a window is attached, a `VulkanSurface`. Each part takes only the parts it uses as arguments. Every part owns one piece of logic, as in `gpu`:
+| Part | Type | Holds |
+|---|---|---|
+| `ExplicitRhi` | `VulkanRhi` | `Arc<VulkanInstance>`: entry, instance, surface loader, enabled extensions, validation layer, debug messenger, `frames_in_flight` |
+| `PhysicalDevice` | `VulkanPhysicalDevice` | the instance, the `VkPhysicalDevice`, its name, kind and queue families |
+| `Device` | `VulkanDevice` | its card, the `VkDevice`, the swapchain loader, `DebugUtils`, `VulkanQueues`, the `VulkanResourceStateTracker` |
+| `ResourceStateTracker` | `VulkanResourceStateTracker` | the current and the pending state of each image of the device, keyed by the `VkImage` handle of the `VulkanImage`, each behind a lock |
+| `Surface` | `VulkanSurface` | the instance, the `VkSurfaceKHR`, the window size |
+| `Target` | `VulkanTarget` | the device, its surface, the wanted size and settings, a `VulkanSwapchain`, the ring of acquire semaphores |
+| `TargetImage` | `VulkanTargetImage` | the swapchain and the image index, the `SwapchainImage` it holds (its `VulkanImage` and present semaphore), its acquire semaphore |
+| `Image` | `VulkanImage` | the `VkImage`, its view, extent and format |
+| `FrameRing` | `VulkanFrameRing` | a `VulkanFrame` per frame in flight |
+| `Frame` | `VulkanFrame` | the device, its `VulkanCommandBuffer`, the timeline value of its last submission |
+| `CommandBuffer` | `VulkanCommandBuffer` | the device, a command pool and the `VkCommandBuffer` from it |
+| `Pass` | `VulkanPass` | nothing: one open render pass |
 
-| Part | Owns |
-|---|---|
-| `instance/` | `VulkanInstance` (enabled extensions, `check_surface`), validation layer, debug messenger, the surface loader |
-| `device/` | `PhysicalDevice` (selection, `check_surface`), `VulkanDevice` (the logical device, the swapchain loader, `wait_idle`) |
-| `surface/` | `VulkanSurface`: the attached window as one object — the surface from the window handles (checked for present support), its size, the config it wants and the swapchain it has. It owns `resize`, `set_present_settings`, the rebuild and the destruction order, and keeps a copy of the surface loader and the physical device handle to query itself |
-| `swapchain/` | `SwapchainConfig` picked from `PresentSettings` by one file per value (`surface_format`, `surface_present_mode`, `surface_composite_alpha`, `surface_extent`, `surface_image_count`, `surface_image_usage`) in `select`, `VulkanSwapchain` (the swapchain, its config and images) built from a config and the old swapchain, `SwapchainImage` with its view |
+Files follow the parts: `instance/`, `device/`, `queue/`, `surface/`, `target/`, `swapchain/`, `image/`, `format/`, `extent/`, `state/`, `frame/`, `command/`, `pass/`. Each part maps `vk::Result` to its own error type next to it (`device_error`, `target_error`…). Conversions of the contract types are free functions too: `format/vulkan_format`, `extent/vulkan_extent` and `extent/extent_2d`, and in `swapchain/` `vulkan_surface_format`, `vulkan_present_mode` and `vulkan_composite_alpha`.
 
 ### Instance
 
-- Vulkan 1.3.
-- Surface extensions: whichever of `surface`, `wayland_surface`, `xlib_surface`, `xcb_surface`, `win32_surface`, `android_surface` and `metal_surface` the loader offers, so a surface can be created for any window later. Plus `swapchain_colorspace` and `debug_utils` when available. The enabled ones are kept: `VulkanInstance::check_surface` fails `attach` when the extensions a window needs (from `ash-window`) are not enabled, for example on a machine without a window system.
-- Validation: any `Validation` flag enables `VK_LAYER_KHRONOS_validation`. `synchronization`, `best_practices` and `gpu_assisted` become its validation features. A missing layer or feature is a warning, not an error.
-- With validation on, a debug messenger sends errors and warnings to `logger`. A failed messenger destroys the instance and fails creation.
+- Vulkan 1.3. Zero frames in flight is `Unsupported`.
+- Surface extensions: whichever of `surface`, `wayland_surface`, `xlib_surface`, `xcb_surface`, `win32_surface`, `android_surface` and `metal_surface` the loader offers. Plus `swapchain_colorspace` and `debug_utils` when available.
+- Validation: any `Validation` flag enables `VK_LAYER_KHRONOS_validation`. `synchronization`, `best_practices` and `gpu_assisted` become its validation features. A missing layer or feature is a warning, not an error. With validation on, a debug messenger sends errors and warnings to `logger`.
+- Parts keep the instance in an `Arc`; `VulkanRhi::destroy` is `InUse` while any of them lives.
 
 ### Physical device
 
-A device is suitable when it supports Vulkan 1.3 and `VK_KHR_swapchain`, and has a graphics queue family. A discrete GPU wins over the others. The log names every device and why it was skipped.
+- `physical_devices` lists only suitable cards: Vulkan 1.3, `VK_KHR_swapchain` and a graphics queue family. The log names every card and why it was skipped. The renderer picks the card.
+- Queue families: the first graphics family, the first compute and the first transfer family without graphics.
+- `supports_surface` asks whether the graphics family can present to the surface.
 
 ### Device
 
-- One queue from the graphics family.
-- Enabled: `VK_KHR_swapchain`, and `dynamicRendering` and `synchronization2` requested in `PhysicalDeviceVulkan13Features`. Vulkan checks them itself: device creation fails when one is not supported. A new feature is requested there together with the first code that needs it.
-- `destroy` waits for the device to be idle, then destroys it; a failed wait still destroys it and is returned after. `VulkanRhi::destroy` destroys the instance after the device.
+- Every queue family is requested at creation; queues are taken when their first user appears. Now: the graphics queue.
+- Enabled: `VK_KHR_swapchain`; `timelineSemaphore` in `PhysicalDeviceVulkan12Features`; `dynamicRendering` and `synchronization2` in `PhysicalDeviceVulkan13Features`. Vulkan checks them itself: device creation fails when one is not supported.
+- `VulkanQueue` keeps the `VkQueue` behind a lock, the queue's timeline semaphore and the last value submitted. Every submit signals the next value.
+- `DebugUtils` names handles when `debug_utils` is enabled: queues, timelines, swapchains, images, views, semaphores, command pools and buffers.
+- The target, frames and command buffers keep a clone of the renderer's `Arc` of the device. `destroy` waits for the device to be idle and destroys the queues and the device.
 
-### Window (`attach`, `detach`, `resize`, `set_present_settings`)
+### Target
 
-- `attach` creates a `VulkanSurface` with the current present settings: the surface, a `SwapchainConfig` from the window size and the settings, and a `VulkanSwapchain` from it. A window of zero size cannot be attached. Any failure after the surface is created destroys it.
-- The surface is created from the window's raw handles with `ash-window`, after `VulkanInstance::check_surface`. The graphics queue family must be able to present to it (`PhysicalDevice::check_surface`); otherwise `attach` fails. Images are `EXCLUSIVE` to that family.
-- `SwapchainConfig::select` takes every value from `PresentSettings`: the first supported format with its color space, present mode and composite alpha, the requested usage if the surface supports it, the image count clamped to the surface limits. The size is the surface's current extent; where the surface leaves it to the application (Wayland), the window size clamped to the surface limits; a zero window size gives a zero extent. Nothing has a default or a fallback: an unsupported request is an error and changes nothing.
-- A swapchain lives shorter than its surface: a resize or settings change that gives a different non-zero config builds a new one from the old one. `VulkanSurface` keeps the config it wants and the swapchain it has; they differ only while the window has a zero size.
-- Without a window `resize` does nothing and `set_present_settings` only stores the settings. With one:
-  - `resize` stores the size and takes the wanted config with a new extent and transform; the present settings are not needed, the values picked from them are already in the config;
-  - `set_present_settings` picks a new config with `SwapchainConfig::select`; an error there changes nothing, and `VulkanRhi` stores the settings once the rebuild succeeds;
-  - both then rebuild:
-    - a lost swapchain (see below) is an error at any size;
-    - a zero extent keeps the current swapchain; the new config is kept and applies on the next non-zero size;
-    - a config equal to the current swapchain's is only kept;
-    - otherwise the device is waited idle, `VulkanSwapchain::create(old, ...)` builds the new swapchain from the old one (`old_swapchain`), and the old one is destroyed;
-    - the new config is kept only when the rebuild got this far: a failed wait leaves the config and the swapchain as they were (`resize` has already stored the size).
-- A failed `VulkanSwapchain::create` (`vkCreateSwapchainKHR`, `vkGetSwapchainImagesKHR` or an image view) retires the old swapchain even so: it is destroyed and the surface keeps no swapchain, so `resize` and `set_present_settings` are errors until the window is detached and attached again.
-- Destruction order: wait for the device to be idle, destroy the image views, the swapchain, then the surface. `VulkanRhi::destroy` destroys the surface, then the device, then the instance.
-- The extension loaders live as long as what they are loaded from: the surface loader with the instance (each `VulkanSurface` keeps a copy), the swapchain loader with the device.
-- Fixed by the Vulkan model, not a choice yet: one array layer, `EXCLUSIVE` sharing on the graphics family, `clipped`, `pre_transform` = the surface's current transform.
+- `create` takes the surface and creates the acquire semaphores. A failure destroys what `create` made and the surface. The renderer has picked a card that can present to the surface; a card that cannot is caught by validation when the swapchain is built.
+- One flag, as in legacy: the target is out of date after `create`, `resize`, `set_settings` and a suboptimal or out-of-date acquire or present. `acquire_next_image` rebuilds an out-of-date target first:
+  - `SwapchainConfig::select` takes every value from the settings, as before: the first supported format with its color space, present mode and composite alpha, the usage, the image count clamped to the surface, the extent from the surface or the window size;
+  - a zero extent (minimized) gives no image, and the target stays out of date;
+  - a rebuild waits for the graphics queue to be idle (it also presents), builds the new swapchain from the old one and destroys the old one, which is retired even when the new one fails.
+- Out-of-date from `vkAcquireNextImageKHR` gives no image: the frame is skipped, the next acquire rebuilds. Suboptimal gives the image.
+- A swapchain image is a `SwapchainImage`: a `VulkanImage` and its present semaphore. `VulkanImage::wrap` takes the `VkImage` the swapchain owns and creates its view; `destroy` destroys the view. The swapchain keeps its images in `Arc`s, and the target's image for a frame holds the same `SwapchainImage`.
+- Acquire semaphores are a ring of `frames_in_flight + 1` binary semaphores taken in turn. One comes back after `frames_in_flight + 1` acquires, when the submission that waited on it is done: every `FrameRing::acquire_next` waits for the submission `frames_in_flight` frames back, and the extra semaphore covers an image acquired before its frame. Present semaphores belong to the swapchain images.
+- `present` waits on the image's present semaphore. Out-of-date there is not an error: the next acquire rebuilds.
+- `destroy` waits for the graphics queue to be idle, then destroys the swapchain, the acquire semaphores and the surface.
+
+### Frames
+
+- `acquire_next` takes the next slot and resets it: the frame waits on the timeline for its last submission, its command buffer resets its pool. The renderer begins the command buffer itself.
+- `Frame::submit` ends the command buffer and submits it on the graphics queue, waiting on the acquire semaphore at `COLOR_ATTACHMENT_OUTPUT` and signaling the present semaphore and the next timeline value. The target image is already in `PRESENT_SRC_KHR`: the renderer moved it through the tracker.
+- A frame's `destroy` waits on the timeline for its last submission and destroys its command buffer; the ring's `destroy` destroys every frame.
+
+### Pass
+
+- `begin` begins dynamic rendering in `COLOR_ATTACHMENT_OPTIMAL` with the load and store ops and the clear color. The image is already in that layout: the renderer moved it through the tracker.
+
+### Resource states
+
+- The device creates the tracker through `ResourceStateTracker::create` and owns it. The tracker keeps one map from an image's `VkImage` handle to its state: `VulkanImageState`, a layout, an access and a stage. `VulkanImageState::create` turns an `ImageState` into those three.
+- An image is registered with its state when it is made: `SwapchainImage::create` registers its image as `Undefined`, which is `UNDEFINED` with no access at `COLOR_ATTACHMENT_OUTPUT`. That is where the frame waits on the acquire semaphore, so the first transition happens after the image is acquired. `VulkanImage::destroy` calls `forget`.
+- `transition` keeps the last requested state per image. `flush` replaces each image's state with the requested one and writes the barriers in one `vkCmdPipelineBarrier2`. It skips a request when the layout stays, neither side writes and the current access and stage already cover the requested ones.
+- `ColorAttachment` is `COLOR_ATTACHMENT_OPTIMAL` with color attachment read and write at `COLOR_ATTACHMENT_OUTPUT`. `Present` is `PRESENT_SRC_KHR` with no access at `COLOR_ATTACHMENT_OUTPUT`, so the transition after the next acquire also waits on the acquire semaphore.

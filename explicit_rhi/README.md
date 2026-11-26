@@ -9,7 +9,7 @@ The explicit RHI: the traits every low-level graphics API backend implements for
 ## Why
 
 - **The explicit renderer does not know Vulkan.** It works only through these traits. A new capability is added here first, then implemented in each backend, then used by `explicit_render`.
-- **One trait per part, one object per trait.** The API itself, a card, the device on it, the window, the target, the frame ring, a frame, a pass. Each part holds its own state and does its own work. A part is created by its own constructor from the part it needs.
+- **One trait per part, one object per trait.** The API itself, a card, the device on it, the window, the target, an image, the resource state tracker, the frame ring, a frame, a command buffer, a pass. Each part holds its own state and does its own work. A part is created by its own constructor from the part it needs.
 - **Parts are tied by associated types.** `ExplicitRhi` names every part of its backend. A part accepts only the parts of the same backend, so a Metal frame cannot reach a Vulkan target. The renderer is `ExplicitRender<Rhi: ExplicitRhi>`; every call is static: no `dyn`, no casts.
 - **The renderer sees only the traits.** Inside a backend the parts know each other's concrete types and talk through each other's methods, as in wgpu-hal.
 - **Errors say what can happen in that part.** Each part has its own error type with only the cases that part can produce.
@@ -25,14 +25,20 @@ The explicit RHI: the traits every low-level graphics API backend implements for
 let rhi = Rhi::create(ExplicitRhiSettings { validation: Validation::OFF, frames_in_flight: 2 })?;
 let surface = Rhi::Surface::create(&rhi, window)?;
 let physical_devices = rhi.physical_devices()?;
-let device = Rhi::Device::create(&physical_devices[0])?;
+let device = Arc::new(Rhi::Device::create(&physical_devices[0])?);
+let tracker = device.resource_state_tracker();
 let mut target = Rhi::Target::create(&device, surface, PresentSettings::default())?;
 let mut frame_ring = Rhi::FrameRing::create(&device)?;
 
 let frame = frame_ring.acquire_next()?;
 let Some(image) = target.acquire_next_image()? else { return Ok(()) };
-let pass = Rhi::Pass::begin(frame.command_buffer(), image.image(), LoadOp::Clear(color), StoreOp::Store)?;
+frame.command_buffer().begin()?;
+tracker.transition(image.image(), ImageState::ColorAttachment);
+tracker.flush(frame.command_buffer());
+let pass = Rhi::Pass::begin(frame.command_buffer(), image.image(), LoadOp::Clear(color), StoreOp::Store);
 pass.end(frame.command_buffer());
+tracker.transition(image.image(), ImageState::Present);
+tracker.flush(frame.command_buffer());
 frame.submit(&image)?;
 target.present(image)?;
 ```
@@ -44,22 +50,27 @@ target.present(image)?;
 | `ExplicitRhi` | The API itself: instance, validation, settings | `ExplicitRhi::create(settings)` |
 | `PhysicalDevice` | A card: its name, its kind, whether it can show frames in a surface | `rhi.physical_devices()` |
 | `Device` | The logical device on a card with its queues | `Device::create(&physical_device)` |
+| `ResourceStateTracker` | The current state of every resource of the device: registers a resource with its state, takes the wanted state, works out the transition, writes the barriers into a command buffer, forgets a destroyed resource | `ResourceStateTracker::create()` in the device; the renderer takes it from `device.resource_state_tracker()` |
 | `Surface` | The window as the API sees it, with its size | `Surface::create(&rhi, window)` |
 | `Target` | Where frames are drawn and shown: a window through its surface now, headless images later | `Target::create(&device, surface, settings)` |
 | `TargetImage` | The target's image for one frame | `target.acquire_next_image()` |
+| `Image` | An image that describes itself: its size and format | `target_image.image()` |
 | `FrameRing` | Frames in flight: a slot per frame with its command buffer | `FrameRing::create(&device)` |
-| `Frame` | One frame: its command buffer and its submission | `frame_ring.acquire_next()` |
-| `CommandBuffer` | The list of a frame's commands; other parts write into it | `frame.command_buffer()` |
+| `Frame` | One frame: its command buffer and its submission | `Frame::create(&device)` in the frame ring; the renderer takes it from `frame_ring.acquire_next()` |
+| `CommandBuffer` | The list of a frame's commands: `reset`, `begin` and `end` of its recording, other parts write into it in between; `acquire_next` resets it, the renderer begins it, `Frame::submit` ends it | `CommandBuffer::create(&device)` in the frame; the renderer takes it from `frame.command_buffer()` |
 | `Pass` | One render pass into an image | `Pass::begin(command_buffer, image, load, store)` |
 
 - **The renderer picks the card.** It takes one from `physical_devices` by its kind and by `supports_surface` for its window; the surface comes before the device for that.
-- **Frames and images are two queues.** `FrameRing::acquire_next` hands out the slot `k mod frames_in_flight` once the GPU is done with it, its command buffer reset and begun. `Target::acquire_next_image` takes the next image the target can show. They meet in `Frame::submit`, which waits until the image is free and marks it drawn; `Target::present` shows it.
+- **Frames and images are two queues.** `FrameRing::acquire_next` hands out the slot `k mod frames_in_flight` once the GPU is done with it, its command buffer reset; the renderer begins it. `Target::acquire_next_image` takes the next image the target can show. They meet in `Frame::submit`, which waits until the image is free and marks it drawn; `Target::present` shows it.
 - **A frame gets its timeline value only at `submit`.** A frame that was not submitted breaks nothing: its slot is reset when its turn comes again.
 - **`None` from `acquire_next_image`:** the window is minimized or still being resized, the frame is skipped.
-- **`resize` and `set_settings` only store.** The target is rebuilt in the next `acquire_next_image`. Out-of-date rebuilds there even if nothing changed; a suboptimal image is shown, and the target is rebuilt in the next acquire if the picked config changed.
-- **An acquired image is always presented.** If building the frame failed, the frame is still submitted and the image presented: `submit` closes a pass left open and sends what was recorded. A second acquire without a present is `TargetError::ImageNotPresented`.
-- **`LoadOp` and `StoreOp` come with every pass.** `Clear(color)`, `Load` or `DontCare` for the old contents, `Store` or `DontCare` for the new ones. `Load` on a freshly acquired image is `PassError::UndefinedLoad`: its contents are undefined.
-- **Parts are destroyed before the part they come from;** otherwise `destroy` is `InUse` and nothing is destroyed.
+- **`resize` and `set_settings` only store.** The target is rebuilt in the next `acquire_next_image`, as after a suboptimal or out-of-date result; the first swapchain is built there too. Out-of-date on acquire skips the frame.
+- **An acquired image goes through a pass, `submit` and `present`, in this order.** Before its pass it is moved to `ColorAttachment`, before `submit` to `Present`; the pass and `submit` move nothing. The interface does not check it: the API's validation does.
+- **States are requested, the tracker writes the barriers.** `transition(image, state)` stores the wanted state; requests for one image before a `flush` merge into the last one. `flush(command_buffer)` writes everything pending as one barrier into that command buffer: nothing for a read state the image is already in, a barrier for a write state requested again (`ColorAttachment`: the next pass waits for the previous one), a transition otherwise. `flush` takes every pending request, so whoever knows the command boundaries (the graph, before each node) requests and flushes, then records.
+- **The tracker belongs to the device.** Resources are created from the device, so their states live there too: two renderers on two devices never share states. A resource is registered with its state when it is made; a new image is `Undefined`.
+- **`LoadOp` and `StoreOp` come with every pass.** `Clear(color)`, `Load` or `DontCare` for the old contents, `Store` or `DontCare` for the new ones. `Load` reads what an earlier pass of the same frame drew: a freshly acquired image is undefined.
+- **Parts are destroyed before the part they come from;** otherwise the RHI's `destroy` is `InUse` and nothing is destroyed.
+- **`Device::create` returns the device itself.** The renderer wraps it in an `Arc` for the parts that keep it and takes it back with `Arc::try_unwrap` before `destroy`.
 - **Present settings are preference lists.** The backend takes the first entry the target supports, none supported is `TargetError::Unsupported`. `PresentSettings::default()` holds the defaults; the backend has no defaults and no fallbacks of its own.
 - Objects created later (buffers, images, pipelines) are typed handles: an index and a generation. The data lives in the backend's own tables.
 
@@ -69,11 +80,11 @@ target.present(image)?;
 |---|---|
 | `ExplicitRhiError` | `Unavailable`, `Unsupported`, `InUse`, `OutOfMemory`, `Unexpected` |
 | `PhysicalDeviceError` | `SurfaceLost`, `OutOfMemory`, `Unexpected` |
-| `DeviceError` | `Unsupported`, `InUse`, `DeviceLost`, `OutOfMemory`, `Unexpected` |
+| `DeviceError` | `Unsupported`, `DeviceLost`, `OutOfMemory`, `Unexpected` |
 | `SurfaceError` | `Unsupported`, `WindowInUse`, `OutOfMemory`, `Unexpected` |
-| `TargetError` | `Unsupported`, `ImageNotPresented`, `SurfaceLost`, `DeviceLost`, `OutOfMemory`, `Unexpected` |
+| `TargetError` | `Unsupported`, `SurfaceLost`, `DeviceLost`, `OutOfMemory`, `Unexpected` |
 | `FrameError` | `DeviceLost`, `OutOfMemory`, `Unexpected` |
-| `PassError` | `AlreadyOpen`, `UndefinedLoad` |
+| `CommandBufferError` | `OutOfMemory`, `Unexpected` |
 
 `Unexpected` carries what the API returned when it fits no other case.
 
@@ -83,8 +94,9 @@ target.present(image)?;
 ExplicitRhiSettings { validation: Validation, frames_in_flight }
 Validation { api, synchronization, best_practices, gpu_assisted }
 PhysicalDeviceKind { Discrete, Integrated, Virtual, Software, Other }
-Window { display, window, size: WindowSize }
-WindowSize { width, height }
+Window { display, window, size: Extent2D }
+Extent2D { width, height }
+ImageState { Undefined, ColorAttachment, Present }
 PresentSettings { formats: Vec<PresentFormat>, present_modes: Vec<PresentMode>, composite_alphas: Vec<CompositeAlpha>, image_count, usage: ImageUsage }
 PresentFormat { format: Format, color_space: ColorSpace }
 PresentMode { Fifo, Mailbox, Immediate }
@@ -101,6 +113,7 @@ ClearColor { red, green, blue, alpha }
 - `frames_in_flight` is how many frames are prepared ahead; the target's image count is how many drawn images can wait to be shown. More frames than free images do not go further: a frame waits on acquire.
 - `Format` names formats the way DXGI, Metal and WebGPU do. `Format`, `ColorSpace` and `ImageUsage` hold only what is in use.
 - `PresentSettings::default()`: `Bgra8UnormSrgb`, then `Rgba8UnormSrgb`, both `SrgbNonlinear`; `Fifo`; `Opaque`, `Inherit`, `PreMultiplied`, `PostMultiplied`; 3 images; color attachment. `image_count` is clamped to what the target allows.
+- `Extent2D` carries the extent math: `is_empty` (a zero side) and `clamp` between two extents.
 - `Window` carries the raw handles from `raw-window-handle`. The platform keeps the window alive while its surface lives.
 
 ### On each API
@@ -117,6 +130,6 @@ ClearColor { red, green, blue, alpha }
 | `FrameRing` | a command pool per slot, a wait on the timeline | a command allocator per slot, a wait on the fence | a command buffer per frame from the queue, a wait on the shared event |
 | `Frame::submit` | `vkQueueSubmit2`: waits on the image, signals it drawn and the timeline | `ExecuteCommandLists`, `Signal` | `commit`, `encodeSignalEvent` |
 | `Pass` | `vkCmdBeginRendering` with load and store ops | `BeginRenderPass` with beginning and ending access | a render command encoder from a render pass descriptor |
-| Image transitions | image barriers | resource barriers | none: Metal tracks hazards itself |
+| `ResourceStateTracker` | `vkCmdPipelineBarrier2` with layouts, access and stages | `ResourceBarrier` with resource states, or enhanced barriers with layout, access and sync | nothing for tracked resources: Metal tracks hazards itself; stage barriers on the encoder for untracked resources and in Metal 4 |
 
 MoltenVK runs the Vulkan backend on Metal; a native Metal backend would be its own crate.

@@ -1,10 +1,11 @@
-use anyhow::Result;
+use crate::instance::explicit_rhi_error::explicit_rhi_error;
 use ash::ext::debug_utils;
 use ash::vk::{
     Bool32, DebugUtilsMessageSeverityFlagsEXT, DebugUtilsMessageTypeFlagsEXT,
     DebugUtilsMessengerCallbackDataEXT, DebugUtilsMessengerCreateInfoEXT, DebugUtilsMessengerEXT, FALSE,
 };
 use ash::{Entry, Instance};
+use explicit_rhi::ExplicitRhiError;
 use logger::{error, warn};
 use std::ffi::{CStr, c_void};
 
@@ -14,7 +15,7 @@ pub(crate) struct DebugMessenger {
 }
 
 impl DebugMessenger {
-    pub fn create(entry: &Entry, instance: &Instance) -> Result<Self> {
+    pub fn create(entry: &Entry, instance: &Instance) -> Result<Self, ExplicitRhiError> {
         let loader = debug_utils::Instance::new(entry, instance);
 
         let create_info = DebugUtilsMessengerCreateInfoEXT::default()
@@ -26,7 +27,7 @@ impl DebugMessenger {
             )
             .pfn_user_callback(Some(Self::callback));
 
-        let messenger = unsafe { loader.create_debug_utils_messenger(&create_info, None)? };
+        let messenger = unsafe { loader.create_debug_utils_messenger(&create_info, None) }.map_err(explicit_rhi_error)?;
 
         Ok(Self { loader, messenger })
     }

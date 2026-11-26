@@ -1,11 +1,10 @@
-use anyhow::{Result, bail};
 use ash::vk::{ImageUsageFlags, SurfaceCapabilitiesKHR};
-use explicit_rhi::ImageUsage;
+use explicit_rhi::{ImageUsage, TargetError};
 
 pub(crate) struct SurfaceImageUsage;
 
 impl SurfaceImageUsage {
-    pub fn select(capabilities: &SurfaceCapabilitiesKHR, usage: ImageUsage) -> Result<ImageUsageFlags> {
+    pub fn select(capabilities: &SurfaceCapabilitiesKHR, usage: ImageUsage) -> Result<ImageUsageFlags, TargetError> {
         let mut flags = ImageUsageFlags::empty();
 
         if usage.color_attachment {
@@ -13,11 +12,14 @@ impl SurfaceImageUsage {
         }
 
         if flags.is_empty() {
-            bail!("No image usage requested");
+            return Err(TargetError::Unsupported("no image usage".into()));
         }
 
         if !capabilities.supported_usage_flags.contains(flags) {
-            bail!("Image usage {:?} is not supported by the surface, supported: {:?}", flags, capabilities.supported_usage_flags);
+            return Err(TargetError::Unsupported(format!(
+                "image usage {:?}, supported: {:?}",
+                flags, capabilities.supported_usage_flags
+            )));
         }
 
         Ok(flags)

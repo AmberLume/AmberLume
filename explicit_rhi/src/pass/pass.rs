@@ -1,6 +1,5 @@
 use crate::explicit_rhi::ExplicitRhi;
 use crate::pass::load_op::LoadOp;
-use crate::pass::pass_error::PassError;
 use crate::pass::store_op::StoreOp;
 
 pub trait Pass<Rhi: ExplicitRhi>: Sized {
@@ -9,7 +8,7 @@ pub trait Pass<Rhi: ExplicitRhi>: Sized {
         image: &Rhi::Image,
         load: LoadOp,
         store: StoreOp,
-    ) -> Result<Self, PassError>;
+    ) -> Self;
 
     fn end(self, command_buffer: &mut Rhi::CommandBuffer);
 }

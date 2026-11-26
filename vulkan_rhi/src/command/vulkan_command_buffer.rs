@@ -1,0 +1,81 @@
+use crate::command::command_buffer_error::command_buffer_error;
+use crate::device::vulkan_device::VulkanDevice;
+use crate::vulkan_rhi::VulkanRhi;
+use ash::vk::{
+    self, CommandBufferAllocateInfo, CommandBufferBeginInfo, CommandBufferLevel,
+    CommandBufferUsageFlags, CommandPool, CommandPoolCreateFlags, CommandPoolCreateInfo,
+    CommandPoolResetFlags,
+};
+use explicit_rhi::{CommandBuffer, CommandBufferError};
+use std::sync::Arc;
+
+pub struct VulkanCommandBuffer {
+    pub(crate) device: Arc<VulkanDevice>,
+
+    pool: CommandPool,
+    pub(crate) handle: vk::CommandBuffer,
+}
+
+impl CommandBuffer<VulkanRhi> for VulkanCommandBuffer {
+    fn create(device: &Arc<VulkanDevice>) -> Result<Self, CommandBufferError> {
+        let pool_create_info = CommandPoolCreateInfo::default()
+            .queue_family_index(device.queues.graphics.family)
+            .flags(CommandPoolCreateFlags::TRANSIENT);
+
+        let pool = unsafe { device.handle.create_command_pool(&pool_create_info, None) }
+            .map_err(command_buffer_error)?;
+
+        let allocate_info = CommandBufferAllocateInfo::default()
+            .command_pool(pool)
+            .level(CommandBufferLevel::PRIMARY)
+            .command_buffer_count(1);
+
+        let handle = match unsafe { device.handle.allocate_command_buffers(&allocate_info) } {
+            Ok(handles) => handles[0],
+            Err(result) => {
+                unsafe { device.handle.destroy_command_pool(pool, None) };
+
+                return Err(command_buffer_error(result));
+            }
+        };
+
+        device.name(pool, "command pool");
+        device.name(handle, "command buffer");
+
+        Ok(Self {
+            device: device.clone(),
+
+            pool,
+            handle,
+        })
+    }
+
+    fn reset(&mut self) -> Result<(), CommandBufferError> {
+        unsafe {
+            self.device
+                .handle
+                .reset_command_pool(self.pool, CommandPoolResetFlags::empty())
+        }
+        .map_err(command_buffer_error)
+    }
+
+    fn begin(&mut self) -> Result<(), CommandBufferError> {
+        let begin_info = CommandBufferBeginInfo::default()
+            .flags(CommandBufferUsageFlags::ONE_TIME_SUBMIT);
+
+        unsafe {
+            self.device
+                .handle
+                .begin_command_buffer(self.handle, &begin_info)
+        }
+        .map_err(command_buffer_error)
+    }
+
+    fn end(&mut self) -> Result<(), CommandBufferError> {
+        unsafe { self.device.handle.end_command_buffer(self.handle) }.map_err(command_buffer_error)
+    }
+
+    fn destroy(self) {
+        unsafe { self.device.handle.destroy_command_pool(self.pool, None) };
+    }
+}

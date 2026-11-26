@@ -1,36 +1,35 @@
-use anyhow::{Result, anyhow};
-use ash::khr::surface;
-use ash::vk::{PhysicalDevice, PresentModeKHR, SurfaceKHR};
-use explicit_rhi::PresentMode;
-use surface::Instance;
+use crate::device::vulkan_physical_device::VulkanPhysicalDevice;
+use crate::surface::vulkan_surface::VulkanSurface;
+use crate::swapchain::vulkan_present_mode::vulkan_present_mode;
+use crate::target::target_error::target_error;
+use ash::vk::PresentModeKHR;
+use explicit_rhi::{PresentMode, TargetError};
 
 pub(crate) struct SurfacePresentMode;
 
 impl SurfacePresentMode {
     pub fn select(
-        surface_loader: &Instance,
-        physical_device: PhysicalDevice,
-        surface: SurfaceKHR,
+        surface: &VulkanSurface,
+        physical_device: &VulkanPhysicalDevice,
         present_modes: &[PresentMode],
-    ) -> Result<PresentModeKHR> {
+    ) -> Result<PresentModeKHR, TargetError> {
         let supported = unsafe {
-            surface_loader.get_physical_device_surface_present_modes(physical_device, surface)?
-        };
+            surface
+                .instance
+                .surface_loader
+                .get_physical_device_surface_present_modes(physical_device.handle, surface.handle)
+        }
+        .map_err(target_error)?;
 
         present_modes
             .iter()
-            .map(|&present_mode| Self::vulkan_present_mode(present_mode))
+            .map(|&present_mode| vulkan_present_mode(present_mode))
             .find(|present_mode| supported.contains(present_mode))
             .ok_or_else(|| {
-                anyhow!("None of the present modes {:?} is supported by the surface, supported: {:?}", present_modes, supported)
+                TargetError::Unsupported(format!(
+                    "none of the present modes {:?}, supported: {:?}",
+                    present_modes, supported
+                ))
             })
-    }
-
-    fn vulkan_present_mode(present_mode: PresentMode) -> PresentModeKHR {
-        match present_mode {
-            PresentMode::Fifo => PresentModeKHR::FIFO,
-            PresentMode::Mailbox => PresentModeKHR::MAILBOX,
-            PresentMode::Immediate => PresentModeKHR::IMMEDIATE,
-        }
     }
 }
