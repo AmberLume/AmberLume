@@ -57,7 +57,7 @@ impl VulkanQueue {
         device: &VulkanDevice,
         command_buffer: &VulkanCommandBuffer,
         waits: &[SemaphoreSubmitInfo],
-        signals: &[SemaphoreSubmitInfo],
+        signal: SemaphoreSubmitInfo,
     ) -> VkResult<u64> {
         let queue = self.queue.lock();
 
@@ -67,11 +67,7 @@ impl VulkanQueue {
             .value(value)
             .stage_mask(PipelineStageFlags2::ALL_COMMANDS);
 
-        let signals = signals
-            .iter()
-            .copied()
-            .chain([timeline])
-            .collect::<Vec<SemaphoreSubmitInfo>>();
+        let signals = [signal, timeline];
         let command_buffers = [
             CommandBufferSubmitInfo::default()
                 .command_buffer(command_buffer.handle)

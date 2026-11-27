@@ -9,10 +9,10 @@ The explicit RHI: the traits every low-level graphics API backend implements for
 ## Why
 
 - **The explicit renderer does not know Vulkan.** It works only through these traits. A new capability is added here first, then implemented in each backend, then used by `explicit_render`.
-- **One trait per part, one object per trait.** The API itself, a card, the device on it, the window, the target, an image, the resource state tracker, the frame ring, a frame, a command buffer, a pass. Each part holds its own state and does its own work. A part is created by its own constructor from the part it needs.
+- **One trait per part, one object per trait.** The API itself, a card, the device on it, the window, the target, the target's image for a frame, an image, the resource state tracker, the frame ring, a frame, a command buffer, a pass. Each part holds its own state and does its own work. Its whole lifecycle is in its trait (`create`, `reset`, `begin` and `end`, `destroy`); a card, a target image and an image are handed out by the part they belong to.
 - **Parts are tied by associated types.** `ExplicitRhi` names every part of its backend. A part accepts only the parts of the same backend, so a Metal frame cannot reach a Vulkan target. The renderer is `ExplicitRender<Rhi: ExplicitRhi>`; every call is static: no `dyn`, no casts.
-- **The renderer sees only the traits.** Inside a backend the parts know each other's concrete types and talk through each other's methods, as in wgpu-hal.
-- **Errors say what can happen in that part.** Each part has its own error type with only the cases that part can produce.
+- **The renderer sees only the traits.** Inside a backend the parts know each other's concrete types: they read each other's fields and call each other's methods, as in wgpu-hal.
+- **Errors say what can happen in that part.** A part that can fail has its own error type with only the cases it can produce; the frame ring and its frames share `FrameError`.
 - **Build flags decide what is compiled, startup flags pick from it.** A build can carry several backends; each compiled backend is its own copy of the explicit renderer.
 - **Explicit APIs only:** memory, synchronization, buffer addresses and bindless are ours to manage. Implicit APIs go to the implicit renderer.
 - **The crate knows only itself.** It has its own window, format and settings types; the explicit renderer converts the `render` types into them.
@@ -24,8 +24,8 @@ The explicit RHI: the traits every low-level graphics API backend implements for
 ```rust
 let rhi = Rhi::create(ExplicitRhiSettings { validation: Validation::OFF, frames_in_flight: 2 })?;
 let surface = Rhi::Surface::create(&rhi, window)?;
-let physical_devices = rhi.physical_devices()?;
-let device = Arc::new(Rhi::Device::create(&physical_devices[0])?);
+let physical_device = Original::create(rhi.physical_devices()?.remove(0));
+let device = Original::create(Rhi::Device::create(&physical_device)?);
 let tracker = device.resource_state_tracker();
 let mut target = Rhi::Target::create(&device, surface, PresentSettings::default())?;
 let mut frame_ring = Rhi::FrameRing::create(&device)?;
@@ -41,6 +41,12 @@ tracker.transition(image.image(), ImageState::Present);
 tracker.flush(frame.command_buffer());
 frame.submit(&image)?;
 target.present(image)?;
+
+frame_ring.destroy()?;
+target.destroy()?;
+device.unwrap().destroy()?;
+drop(physical_device.unwrap());
+rhi.destroy();
 ```
 
 ### Parts
@@ -69,16 +75,17 @@ target.present(image)?;
 - **States are requested, the tracker writes the barriers.** `transition(image, state)` stores the wanted state; requests for one image before a `flush` merge into the last one. `flush(command_buffer)` writes everything pending as one barrier into that command buffer: nothing for a read state the image is already in, a barrier for a write state requested again (`ColorAttachment`: the next pass waits for the previous one), a transition otherwise. `flush` takes every pending request, so whoever knows the command boundaries (the graph, before each node) requests and flushes, then records.
 - **The tracker belongs to the device.** Resources are created from the device, so their states live there too: two renderers on two devices never share states. A resource is registered with its state when it is made; a new image is `Undefined`.
 - **`LoadOp` and `StoreOp` come with every pass.** `Clear(color)`, `Load` or `DontCare` for the old contents, `Store` or `DontCare` for the new ones. `Load` reads what an earlier pass of the same frame drew: a freshly acquired image is undefined.
-- **Parts are destroyed before the part they come from;** otherwise the RHI's `destroy` is `InUse` and nothing is destroyed.
-- **`Device::create` returns the device itself.** The renderer wraps it in an `Arc` for the parts that keep it and takes it back with `Arc::try_unwrap` before `destroy`.
+- **A part made from another keeps a `Duplicate` of it.** `create` returns the part itself; whoever keeps it wraps it in an `Original` from `utils` and passes `&Original` to the parts made from it: the card to `Device::create`, the device to `Target`, `FrameRing`, `Frame` and `CommandBuffer`. Cards and surfaces keep a duplicate of the RHI's instance.
+- **Parts are destroyed before the part they come from.** `unwrap` gives a part back for its `destroy` and panics while a duplicate of it is alive, naming each holder by its label and line; the RHI's `destroy` panics the same way while a card or a surface lives. A card has no `destroy`: it is unwrapped and dropped after its device, and the cards not picked are dropped before the RHI.
+- **The target owns its surface.** `Target::destroy` destroys it, and so does a failed `Target::create`.
 - **Present settings are preference lists.** The backend takes the first entry the target supports, none supported is `TargetError::Unsupported`. `PresentSettings::default()` holds the defaults; the backend has no defaults and no fallbacks of its own.
-- Objects created later (buffers, images, pipelines) are typed handles: an index and a generation. The data lives in the backend's own tables.
+- **An image is passed as itself, `&Rhi::Image`, not by an id;** the tracker keeps its state by that image.
 
 ### Errors
 
 | Type | Cases |
 |---|---|
-| `ExplicitRhiError` | `Unavailable`, `Unsupported`, `InUse`, `OutOfMemory`, `Unexpected` |
+| `ExplicitRhiError` | `Unavailable`, `Unsupported`, `OutOfMemory`, `Unexpected` |
 | `PhysicalDeviceError` | `SurfaceLost`, `OutOfMemory`, `Unexpected` |
 | `DeviceError` | `Unsupported`, `DeviceLost`, `OutOfMemory`, `Unexpected` |
 | `SurfaceError` | `Unsupported`, `WindowInUse`, `OutOfMemory`, `Unexpected` |
@@ -127,9 +134,10 @@ ClearColor { red, green, blue, alpha }
 | `Target` | `VkSwapchainKHR`, rebuilt from the old one | `IDXGISwapChain` from the factory and the direct queue, `ResizeBuffers` | the layer's `drawableSize` and `maximumDrawableCount` |
 | `acquire_next_image` | `vkAcquireNextImageKHR` with a binary semaphore | the frame latency waitable object, `GetCurrentBackBufferIndex` | `nextDrawable` |
 | `present` | `vkQueuePresentKHR` | `Present1` | the drawable presented by a command buffer after the frame's one |
+| `Image` | `VkImage` and its `VkImageView` | `ID3D12Resource` and its render target view | `MTLTexture` |
 | `FrameRing` | a command pool per slot, a wait on the timeline | a command allocator per slot, a wait on the fence | a command buffer per frame from the queue, a wait on the shared event |
 | `Frame::submit` | `vkQueueSubmit2`: waits on the image, signals it drawn and the timeline | `ExecuteCommandLists`, `Signal` | `commit`, `encodeSignalEvent` |
 | `Pass` | `vkCmdBeginRendering` with load and store ops | `BeginRenderPass` with beginning and ending access | a render command encoder from a render pass descriptor |
 | `ResourceStateTracker` | `vkCmdPipelineBarrier2` with layouts, access and stages | `ResourceBarrier` with resource states, or enhanced barriers with layout, access and sync | nothing for tracked resources: Metal tracks hazards itself; stage barriers on the encoder for untracked resources and in Metal 4 |
 
-MoltenVK runs the Vulkan backend on Metal; a native Metal backend would be its own crate.
+MoltenVK runs the Vulkan backend on Metal only with the portability extensions, which the backend does not enable; a native Metal backend would be its own crate.

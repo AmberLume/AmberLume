@@ -9,11 +9,10 @@ use ash::vk::{self, API_VERSION_1_3, PhysicalDeviceProperties, PhysicalDeviceTyp
 use explicit_rhi::{ExplicitRhiError, PhysicalDevice, PhysicalDeviceError, PhysicalDeviceKind};
 use logger::info;
 use std::ffi::CStr;
-use std::sync::Arc;
+use utils::{Duplicate, Original};
 
-#[derive(Clone)]
 pub struct VulkanPhysicalDevice {
-    pub(crate) instance: Arc<VulkanInstance>,
+    pub(crate) instance: Duplicate<VulkanInstance>,
     pub(crate) handle: vk::PhysicalDevice,
 
     name: String,
@@ -25,7 +24,7 @@ pub struct VulkanPhysicalDevice {
 impl VulkanPhysicalDevice {
     pub(crate) const EXTENSIONS: [&'static CStr; 1] = [swapchain::NAME];
 
-    pub(crate) fn enumerate(instance: &Arc<VulkanInstance>) -> Result<Vec<Self>, ExplicitRhiError> {
+    pub(crate) fn enumerate(instance: &Original<VulkanInstance>) -> Result<Vec<Self>, ExplicitRhiError> {
         let handles = unsafe { instance.instance.enumerate_physical_devices() }.map_err(explicit_rhi_error)?;
 
         let mut physical_devices = Vec::with_capacity(handles.len());
@@ -52,7 +51,7 @@ impl VulkanPhysicalDevice {
             info!("Physical device {} is suitable: {:?}, {:?}", name, kind, queue_families);
 
             physical_devices.push(Self {
-                instance: instance.clone(),
+                instance: instance.duplicate("physical device"),
                 handle,
 
                 name,

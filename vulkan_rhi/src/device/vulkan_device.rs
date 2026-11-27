@@ -12,10 +12,10 @@ use ash::vk::{
 };
 use explicit_rhi::{Device, DeviceError, PhysicalDevice, ResourceStateTracker};
 use logger::info;
-use std::ffi::c_char;
+use utils::{Duplicate, Original, c_string_pointers};
 
 pub struct VulkanDevice {
-    pub(crate) physical_device: VulkanPhysicalDevice,
+    pub(crate) physical_device: Duplicate<VulkanPhysicalDevice>,
 
     pub(crate) handle: ash::Device,
     pub(crate) swapchain_loader: swapchain::Device,
@@ -34,7 +34,7 @@ impl VulkanDevice {
 }
 
 impl Device<VulkanRhi> for VulkanDevice {
-    fn create(physical_device: &VulkanPhysicalDevice) -> Result<Self, DeviceError> {
+    fn create(physical_device: &Original<VulkanPhysicalDevice>) -> Result<Self, DeviceError> {
         let priorities = [1.0f32];
         let queue_create_infos = physical_device
             .queue_families
@@ -47,10 +47,7 @@ impl Device<VulkanRhi> for VulkanDevice {
             })
             .collect::<Vec<DeviceQueueCreateInfo>>();
 
-        let extensions = VulkanPhysicalDevice::EXTENSIONS
-            .iter()
-            .map(|name| name.as_ptr())
-            .collect::<Vec<*const c_char>>();
+        let extensions = c_string_pointers(VulkanPhysicalDevice::EXTENSIONS);
 
         let mut features_1_2 = PhysicalDeviceVulkan12Features::default().timeline_semaphore(true);
         let mut features_1_3 = PhysicalDeviceVulkan13Features::default()
@@ -92,7 +89,7 @@ impl Device<VulkanRhi> for VulkanDevice {
         info!("Device created: {}", physical_device.name());
 
         Ok(VulkanDevice {
-            physical_device: physical_device.clone(),
+            physical_device: physical_device.duplicate("device"),
 
             handle,
             swapchain_loader,

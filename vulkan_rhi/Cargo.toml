@@ -6,6 +6,7 @@ edition = "2024"
 [dependencies]
 explicit_rhi = { path = "../explicit_rhi" }
 logger = { path = "../logger" }
+utils = { path = "../utils" }
 ash = { workspace = true }
 ash-window = { workspace = true }
 parking_lot = { workspace = true }

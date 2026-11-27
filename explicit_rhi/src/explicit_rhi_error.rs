@@ -5,7 +5,6 @@ use std::fmt::{self, Display, Formatter};
 pub enum ExplicitRhiError {
     Unavailable,
     Unsupported(String),
-    InUse,
     OutOfMemory,
     Unexpected(String),
 }
@@ -15,7 +14,6 @@ impl Display for ExplicitRhiError {
         match self {
             Self::Unavailable => write!(formatter, "The graphics API is not available"),
             Self::Unsupported(what) => write!(formatter, "Not supported: {}", what),
-            Self::InUse => write!(formatter, "Still in use by the parts created from it"),
             Self::OutOfMemory => write!(formatter, "Out of memory"),
             Self::Unexpected(what) => write!(formatter, "Unexpected error: {}", what),
         }

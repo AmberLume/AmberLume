@@ -6,13 +6,12 @@ use crate::swapchain::vulkan_surface_format::vulkan_surface_format;
 use crate::target::target_error::target_error;
 use ash::vk::{Extent2D, SharingMode, SwapchainCreateInfoKHR, SwapchainKHR};
 use explicit_rhi::TargetError;
-use logger::{info, warn};
-use std::sync::Arc;
+use logger::info;
 
 pub(crate) struct VulkanSwapchain {
     pub swapchain: SwapchainKHR,
 
-    pub images: Vec<Arc<SwapchainImage>>,
+    pub images: Vec<SwapchainImage>,
 }
 
 impl VulkanSwapchain {
@@ -89,16 +88,13 @@ impl VulkanSwapchain {
         Ok(Self {
             swapchain,
 
-            images: swapchain_images.into_iter().map(Arc::new).collect(),
+            images: swapchain_images,
         })
     }
 
     pub fn destroy(self, device: &VulkanDevice) {
         for image in self.images {
-            match Arc::try_unwrap(image) {
-                Ok(image) => image.destroy(device),
-                Err(_) => warn!("A swapchain image is still held by a target image and is not destroyed"),
-            }
+            image.destroy(device);
         }
 
         unsafe { device.swapchain_loader.destroy_swapchain(self.swapchain, None) };

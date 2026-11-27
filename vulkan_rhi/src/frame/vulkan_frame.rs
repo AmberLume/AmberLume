@@ -5,10 +5,10 @@ use crate::target::vulkan_target_image::VulkanTargetImage;
 use crate::vulkan_rhi::VulkanRhi;
 use ash::vk::{PipelineStageFlags2, SemaphoreSubmitInfo};
 use explicit_rhi::{CommandBuffer, Frame, FrameError};
-use std::sync::Arc;
+use utils::{Duplicate, Original};
 
 pub struct VulkanFrame {
-    device: Arc<VulkanDevice>,
+    device: Duplicate<VulkanDevice>,
 
     command_buffer: VulkanCommandBuffer,
 
@@ -16,12 +16,12 @@ pub struct VulkanFrame {
 }
 
 impl Frame<VulkanRhi> for VulkanFrame {
-    fn create(device: &Arc<VulkanDevice>) -> Result<Self, FrameError> {
+    fn create(device: &Original<VulkanDevice>) -> Result<Self, FrameError> {
         let command_buffer = VulkanCommandBuffer::create(device)
             .map_err(command_buffer_frame_error)?;
 
         Ok(Self {
-            device: device.clone(),
+            device: device.duplicate("frame"),
 
             command_buffer,
 
@@ -49,15 +49,15 @@ impl Frame<VulkanRhi> for VulkanFrame {
         let waits = [SemaphoreSubmitInfo::default()
             .semaphore(image.acquire_semaphore)
             .stage_mask(PipelineStageFlags2::COLOR_ATTACHMENT_OUTPUT)];
-        let signals = [SemaphoreSubmitInfo::default()
-            .semaphore(image.swapchain_image.present_semaphore)
-            .stage_mask(PipelineStageFlags2::ALL_COMMANDS)];
+        let signal = SemaphoreSubmitInfo::default()
+            .semaphore(image.swapchain.images[image.index as usize].present_semaphore)
+            .stage_mask(PipelineStageFlags2::ALL_COMMANDS);
 
         let submitted = self
             .device
             .queues
             .graphics
-            .submit(&self.device, &self.command_buffer, &waits, &signals)
+            .submit(&self.device, &self.command_buffer, &waits, signal)
             .map_err(frame_error)?;
 
         self.submitted = submitted;

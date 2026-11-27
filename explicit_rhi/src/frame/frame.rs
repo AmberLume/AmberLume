@@ -1,9 +1,9 @@
 use crate::explicit_rhi::ExplicitRhi;
 use crate::frame::frame_error::FrameError;
-use std::sync::Arc;
+use utils::Original;
 
 pub trait Frame<Rhi: ExplicitRhi>: Sized {
-    fn create(device: &Arc<Rhi::Device>) -> Result<Self, FrameError>;
+    fn create(device: &Original<Rhi::Device>) -> Result<Self, FrameError>;
 
     fn reset(&mut self) -> Result<(), FrameError>;
 

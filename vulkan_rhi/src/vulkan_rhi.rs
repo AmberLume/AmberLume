@@ -11,10 +11,10 @@ use crate::surface::vulkan_surface::VulkanSurface;
 use crate::target::vulkan_target::VulkanTarget;
 use crate::target::vulkan_target_image::VulkanTargetImage;
 use explicit_rhi::{ExplicitRhi, ExplicitRhiError, ExplicitRhiSettings};
-use std::sync::Arc;
+use utils::Original;
 
 pub struct VulkanRhi {
-    pub(crate) instance: Arc<VulkanInstance>,
+    pub(crate) instance: Original<VulkanInstance>,
 }
 
 impl ExplicitRhi for VulkanRhi {
@@ -34,7 +34,7 @@ impl ExplicitRhi for VulkanRhi {
         let instance = VulkanInstance::create(settings)?;
 
         Ok(Self {
-            instance: Arc::new(instance),
+            instance: Original::create(instance),
         })
     }
 
@@ -42,11 +42,7 @@ impl ExplicitRhi for VulkanRhi {
         VulkanPhysicalDevice::enumerate(&self.instance)
     }
 
-    fn destroy(self) -> Result<(), ExplicitRhiError> {
-        let instance = Arc::try_unwrap(self.instance).map_err(|_| ExplicitRhiError::InUse)?;
-
-        instance.destroy();
-
-        Ok(())
+    fn destroy(self) {
+        self.instance.unwrap().destroy();
     }
 }

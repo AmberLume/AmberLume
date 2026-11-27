@@ -29,5 +29,5 @@ pub trait ExplicitRhi: Sized {
 
     fn physical_devices(&self) -> Result<Vec<Self::PhysicalDevice>, ExplicitRhiError>;
 
-    fn destroy(self) -> Result<(), ExplicitRhiError>;
+    fn destroy(self);
 }

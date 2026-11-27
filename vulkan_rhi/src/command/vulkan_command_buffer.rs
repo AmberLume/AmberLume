@@ -7,17 +7,17 @@ use ash::vk::{
     CommandPoolResetFlags,
 };
 use explicit_rhi::{CommandBuffer, CommandBufferError};
-use std::sync::Arc;
+use utils::{Duplicate, Original};
 
 pub struct VulkanCommandBuffer {
-    pub(crate) device: Arc<VulkanDevice>,
+    pub(crate) device: Duplicate<VulkanDevice>,
 
     pool: CommandPool,
     pub(crate) handle: vk::CommandBuffer,
 }
 
 impl CommandBuffer<VulkanRhi> for VulkanCommandBuffer {
-    fn create(device: &Arc<VulkanDevice>) -> Result<Self, CommandBufferError> {
+    fn create(device: &Original<VulkanDevice>) -> Result<Self, CommandBufferError> {
         let pool_create_info = CommandPoolCreateInfo::default()
             .queue_family_index(device.queues.graphics.family)
             .flags(CommandPoolCreateFlags::TRANSIENT);
@@ -43,7 +43,7 @@ impl CommandBuffer<VulkanRhi> for VulkanCommandBuffer {
         device.name(handle, "command buffer");
 
         Ok(Self {
-            device: device.clone(),
+            device: device.duplicate("command buffer"),
 
             pool,
             handle,

@@ -3,7 +3,7 @@ use crate::frame::vulkan_frame::VulkanFrame;
 use crate::vulkan_rhi::VulkanRhi;
 use explicit_rhi::{Frame, FrameError, FrameRing};
 use logger::{info, warn};
-use std::sync::Arc;
+use utils::Original;
 
 pub struct VulkanFrameRing {
     frames: Vec<VulkanFrame>,
@@ -11,7 +11,7 @@ pub struct VulkanFrameRing {
 }
 
 impl FrameRing<VulkanRhi> for VulkanFrameRing {
-    fn create(device: &Arc<VulkanDevice>) -> Result<Self, FrameError> {
+    fn create(device: &Original<VulkanDevice>) -> Result<Self, FrameError> {
         let count = device.physical_device.instance.frames_in_flight;
 
         let mut frames = Vec::with_capacity(count as usize);

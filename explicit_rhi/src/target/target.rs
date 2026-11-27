@@ -2,11 +2,11 @@ use crate::explicit_rhi::ExplicitRhi;
 use crate::extent::extent_2d::Extent2D;
 use crate::target::present_settings::PresentSettings;
 use crate::target::target_error::TargetError;
-use std::sync::Arc;
+use utils::Original;
 
 pub trait Target<Rhi: ExplicitRhi>: Sized {
     fn create(
-        device: &Arc<Rhi::Device>,
+        device: &Original<Rhi::Device>,
         surface: Rhi::Surface,
         settings: PresentSettings,
     ) -> Result<Self, TargetError>;

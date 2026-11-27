@@ -6,10 +6,10 @@ use ash_window::{create_surface, enumerate_required_extensions};
 use explicit_rhi::{Extent2D, Surface, SurfaceError, Window};
 use logger::info;
 use std::ffi::CStr;
-use std::sync::Arc;
+use utils::Duplicate;
 
 pub struct VulkanSurface {
-    pub(crate) instance: Arc<VulkanInstance>,
+    pub(crate) instance: Duplicate<VulkanInstance>,
     pub(crate) handle: SurfaceKHR,
 
     pub(crate) size: Extent2D,
@@ -43,7 +43,7 @@ impl Surface<VulkanRhi> for VulkanSurface {
         info!("Surface created");
 
         Ok(Self {
-            instance: instance.clone(),
+            instance: instance.duplicate("surface"),
             handle,
 
             size: window.size,

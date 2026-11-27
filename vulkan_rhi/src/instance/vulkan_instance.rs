@@ -12,7 +12,8 @@ use ash::vk::{
 use ash::{Entry, Instance};
 use explicit_rhi::{ExplicitRhiError, ExplicitRhiSettings};
 use logger::info;
-use std::ffi::{CStr, c_char};
+use std::ffi::CStr;
+use utils::c_string_pointers;
 
 pub(crate) struct VulkanInstance {
     pub entry: Entry,
@@ -53,16 +54,10 @@ impl VulkanInstance {
             .into_iter()
             .filter(|name| Self::is_available(&available, name))
             .collect::<Vec<&'static CStr>>();
-        let extension_names = extensions
-            .iter()
-            .map(|name| name.as_ptr())
-            .collect::<Vec<*const c_char>>();
+        let extension_names = c_string_pointers(extensions.iter().copied());
 
         let validation_layer = ValidationLayer::create(&entry, settings.validation)?;
-        let layers = validation_layer
-            .iter()
-            .map(|_| ValidationLayer::NAME.as_ptr())
-            .collect::<Vec<*const c_char>>();
+        let layers = c_string_pointers(validation_layer.iter().map(|_| ValidationLayer::NAME));
 
         let application_info = ApplicationInfo::default()
             .application_name(c"Lume")
