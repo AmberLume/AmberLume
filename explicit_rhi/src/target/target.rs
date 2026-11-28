@@ -8,6 +8,7 @@ pub trait Target<Rhi: ExplicitRhi>: Sized {
     fn create(
         device: &Original<Rhi::Device>,
         surface: Rhi::Surface,
+        size: Extent2D,
         settings: PresentSettings,
     ) -> Result<Self, TargetError>;
 

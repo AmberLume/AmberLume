@@ -26,8 +26,8 @@ let renderer = ExplicitRender::<vulkan_rhi::VulkanRhi>::create(settings)?;
 | `PhysicalDevice` | `VulkanPhysicalDevice` | a duplicate of the instance, the `VkPhysicalDevice`, its name, kind and queue families |
 | `Device` | `VulkanDevice` | a duplicate of its card, the `VkDevice`, the swapchain loader, `DebugUtils`, `VulkanQueues`, the `VulkanResourceStateTracker` |
 | `ResourceStateTracker` | `VulkanResourceStateTracker` | the current and the pending state of each image of the device, keyed by the `VkImage` handle of the `VulkanImage`, each behind a lock |
-| `Surface` | `VulkanSurface` | a duplicate of the instance, the `VkSurfaceKHR`, the window size |
-| `Target` | `VulkanTarget` | a duplicate of the device, its surface, the wanted size and settings, the `VulkanSwapchain` in an `Original` once it is built, the ring of acquire semaphores and the next one, the out-of-date flag |
+| `Surface` | `VulkanSurface` | a duplicate of the instance, the `VkSurfaceKHR` |
+| `Target` | `VulkanTarget` | a duplicate of the device, its surface, the desired size and settings, the `VulkanSwapchain` in an `Original` once it is built, the ring of acquire semaphores and the next one, the out-of-date flag |
 | `TargetImage` | `VulkanTargetImage` | a duplicate of the swapchain and the index of its `SwapchainImage` (a `VulkanImage` and a present semaphore), its acquire semaphore |
 | `Image` | `VulkanImage` | the `VkImage`, its view, extent and format |
 | `FrameRing` | `VulkanFrameRing` | a `VulkanFrame` per frame in flight, the next slot |
@@ -60,14 +60,14 @@ Files follow the parts: `instance/`, `device/`, `queue/`, `surface/`, `target/`,
 
 ### Surface
 
-- `create` checks that the instance has every extension `ash_window` needs for the window's display, `Unsupported` otherwise, then creates the `VkSurfaceKHR` through `ash_window`. It keeps the window size for the target.
+- `create` checks that the instance has every extension `ash_window` needs for the window's display, `Unsupported` otherwise, then creates the `VkSurfaceKHR` through `ash_window`.
 - The target takes the surface and destroys it in its own `destroy`, or when its `create` fails.
 
 ### Target
 
 - `create` takes the surface and creates the acquire semaphores. A failure destroys what `create` made and the surface. The renderer has picked a card that can present to the surface; a card that cannot is caught by validation when the swapchain is built.
 - One flag: the target is out of date after `create`, `resize`, `set_settings` and a suboptimal or out-of-date acquire or present. `acquire_next_image` rebuilds an out-of-date target first:
-  - `SwapchainConfig::select` takes from the settings the first supported format with its color space, present mode and composite alpha, the usage and the image count clamped to the surface; the extent comes from the surface or the window size. The transform is the surface's current one; one layer, exclusive sharing and clipping are fixed;
+  - `SwapchainConfig::select` takes from the settings the first supported format with its color space, present mode and composite alpha, the usage and the image count clamped to the surface; the extent comes from the surface or the desired size. The transform is the surface's current one; one layer, exclusive sharing and clipping are fixed;
   - a zero extent (minimized) gives no image, and the target stays out of date;
   - a rebuild waits for the graphics queue to be idle (it also presents), builds the new swapchain from the old one and destroys the old one, which is retired even when the new one fails.
 - Out-of-date from `vkAcquireNextImageKHR` gives no image: the frame is skipped, the next acquire rebuilds. Suboptimal gives the image.

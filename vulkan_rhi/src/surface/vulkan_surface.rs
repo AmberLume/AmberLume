@@ -3,7 +3,7 @@ use crate::surface::surface_error::surface_error;
 use crate::vulkan_rhi::VulkanRhi;
 use ash::vk::SurfaceKHR;
 use ash_window::{create_surface, enumerate_required_extensions};
-use explicit_rhi::{Extent2D, Surface, SurfaceError, Window};
+use explicit_rhi::{Surface, SurfaceError, Window};
 use logger::info;
 use std::ffi::CStr;
 use utils::Duplicate;
@@ -11,8 +11,6 @@ use utils::Duplicate;
 pub struct VulkanSurface {
     pub(crate) instance: Duplicate<VulkanInstance>,
     pub(crate) handle: SurfaceKHR,
-
-    pub(crate) size: Extent2D,
 }
 
 impl Surface<VulkanRhi> for VulkanSurface {
@@ -45,8 +43,6 @@ impl Surface<VulkanRhi> for VulkanSurface {
         Ok(Self {
             instance: instance.duplicate("surface"),
             handle,
-
-            size: window.size,
         })
     }
 

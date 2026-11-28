@@ -27,7 +27,7 @@ let surface = Rhi::Surface::create(&rhi, window)?;
 let physical_device = Original::create(rhi.physical_devices()?.remove(0));
 let device = Original::create(Rhi::Device::create(&physical_device)?);
 let tracker = device.resource_state_tracker();
-let mut target = Rhi::Target::create(&device, surface, PresentSettings::default())?;
+let mut target = Rhi::Target::create(&device, surface, size, PresentSettings::default())?;
 let mut frame_ring = Rhi::FrameRing::create(&device)?;
 
 let frame = frame_ring.acquire_next()?;
@@ -57,8 +57,8 @@ rhi.destroy();
 | `PhysicalDevice` | A card: its name, its kind, whether it can show frames in a surface | `rhi.physical_devices()` |
 | `Device` | The logical device on a card with its queues | `Device::create(&physical_device)` |
 | `ResourceStateTracker` | The current state of every resource of the device: registers a resource with its state, takes the wanted state, works out the transition, writes the barriers into a command buffer, forgets a destroyed resource | `ResourceStateTracker::create()` in the device; the renderer takes it from `device.resource_state_tracker()` |
-| `Surface` | The window as the API sees it, with its size | `Surface::create(&rhi, window)` |
-| `Target` | Where frames are drawn and shown: a window through its surface now, headless images later | `Target::create(&device, surface, settings)` |
+| `Surface` | The window as the API sees it | `Surface::create(&rhi, window)` |
+| `Target` | Where frames are drawn and shown: a window through its surface now, headless images later | `Target::create(&device, surface, size, settings)` |
 | `TargetImage` | The target's image for one frame | `target.acquire_next_image()` |
 | `Image` | An image that describes itself: its size and format | `target_image.image()` |
 | `FrameRing` | Frames in flight: a slot per frame with its command buffer | `FrameRing::create(&device)` |
@@ -101,7 +101,7 @@ rhi.destroy();
 ExplicitRhiSettings { validation: Validation, frames_in_flight }
 Validation { api, synchronization, best_practices, gpu_assisted }
 PhysicalDeviceKind { Discrete, Integrated, Virtual, Software, Other }
-Window { display, window, size: Extent2D }
+Window { display, window }
 Extent2D { width, height }
 ImageState { Undefined, ColorAttachment, Present }
 PresentSettings { formats: Vec<PresentFormat>, present_modes: Vec<PresentMode>, composite_alphas: Vec<CompositeAlpha>, image_count, usage: ImageUsage }

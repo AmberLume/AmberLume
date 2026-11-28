@@ -15,7 +15,7 @@ pub struct VulkanTarget {
     surface: VulkanSurface,
 
     settings: PresentSettings,
-    size: Extent2D,
+    desired_size: Extent2D,
 
     swapchain: Option<Original<VulkanSwapchain>>,
     acquire_semaphores: Vec<Semaphore>,
@@ -28,6 +28,7 @@ impl Target<VulkanRhi> for VulkanTarget {
     fn create(
         device: &Original<VulkanDevice>,
         surface: VulkanSurface,
+        size: Extent2D,
         settings: PresentSettings,
     ) -> Result<Self, TargetError> {
         let count = device.physical_device.instance.frames_in_flight + 1;
@@ -58,10 +59,10 @@ impl Target<VulkanRhi> for VulkanTarget {
 
         Ok(Self {
             device: device.duplicate("target"),
-            size: surface.size,
             surface,
 
             settings,
+            desired_size: size,
 
             swapchain: None,
             acquire_semaphores,
@@ -72,7 +73,7 @@ impl Target<VulkanRhi> for VulkanTarget {
     }
 
     fn resize(&mut self, size: Extent2D) {
-        self.size = size;
+        self.desired_size = size;
         self.out_of_date = true;
     }
 
@@ -86,7 +87,7 @@ impl Target<VulkanRhi> for VulkanTarget {
             let config = SwapchainConfig::select(
                 &self.surface,
                 &self.device.physical_device,
-                self.size,
+                self.desired_size,
                 &self.settings,
             )?;
 
