@@ -2,7 +2,7 @@ use crate::device::physical_device_error::physical_device_error;
 use crate::device::queue_families::QueueFamilies;
 use crate::instance::explicit_rhi_error::explicit_rhi_error;
 use crate::instance::vulkan_instance::VulkanInstance;
-use crate::surface::vulkan_surface::VulkanSurface;
+use crate::render_surface::vulkan_window_render_surface::VulkanWindowRenderSurface;
 use crate::vulkan_rhi::VulkanRhi;
 use ash::khr::swapchain;
 use ash::vk::{self, API_VERSION_1_3, PhysicalDeviceProperties, PhysicalDeviceType};
@@ -106,7 +106,7 @@ impl PhysicalDevice<VulkanRhi> for VulkanPhysicalDevice {
         self.kind
     }
 
-    fn supports_surface(&self, surface: &VulkanSurface) -> Result<bool, PhysicalDeviceError> {
+    fn supports_surface(&self, surface: &VulkanWindowRenderSurface) -> Result<bool, PhysicalDeviceError> {
         let graphics = self.queue_families.graphics;
 
         unsafe {

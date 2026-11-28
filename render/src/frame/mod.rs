@@ -1,1 +1,1 @@
-pub(crate) mod render_frame;
+pub(crate) mod frame_snapshot;

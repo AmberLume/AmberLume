@@ -1,5 +1,5 @@
 use ash::vk::SurfaceCapabilitiesKHR;
-use explicit_rhi::Extent2D;
+use math::Extent2D;
 
 pub(crate) struct SurfaceExtent;
 

@@ -1,14 +1,13 @@
 use crate::explicit_rhi::ExplicitRhi;
-use crate::extent::extent_2d::Extent2D;
 use crate::target::present_settings::PresentSettings;
 use crate::target::target_error::TargetError;
+use math::Extent2D;
 use utils::Original;
 
 pub trait Target<Rhi: ExplicitRhi>: Sized {
     fn create(
         device: &Original<Rhi::Device>,
-        surface: Rhi::Surface,
-        size: Extent2D,
+        surface: Rhi::RenderSurface,
         settings: PresentSettings,
     ) -> Result<Self, TargetError>;
 

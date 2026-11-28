@@ -1,29 +1,31 @@
 use crate::instance::vulkan_instance::VulkanInstance;
-use crate::surface::surface_error::surface_error;
+use crate::render_surface::render_surface_error::render_surface_error;
 use crate::vulkan_rhi::VulkanRhi;
 use ash::vk::SurfaceKHR;
 use ash_window::{create_surface, enumerate_required_extensions};
-use explicit_rhi::{Surface, SurfaceError, Window};
+use explicit_rhi::{RenderSurface, RenderSurfaceError};
 use logger::info;
+use math::Extent2D;
 use std::ffi::CStr;
-use utils::Duplicate;
+use surface::WindowSurface;
+use utils::{Duplicate, Original};
 
-pub struct VulkanSurface {
+pub struct VulkanWindowRenderSurface {
     pub(crate) instance: Duplicate<VulkanInstance>,
     pub(crate) handle: SurfaceKHR,
+
+    pub(crate) size: Extent2D,
 }
 
-impl Surface<VulkanRhi> for VulkanSurface {
-    fn create(rhi: &VulkanRhi, window: Window) -> Result<Self, SurfaceError> {
-        let instance = &rhi.instance;
-
-        let required = enumerate_required_extensions(window.display).map_err(surface_error)?;
+impl VulkanWindowRenderSurface {
+    pub(crate) fn create(instance: &Original<VulkanInstance>, surface: &WindowSurface) -> Result<Self, RenderSurfaceError> {
+        let required = enumerate_required_extensions(surface.display).map_err(render_surface_error)?;
 
         for &name in required {
             let name = unsafe { CStr::from_ptr(name) };
 
             if !instance.extensions.contains(&name) {
-                return Err(SurfaceError::Unsupported(format!("{:?} is not available", name)));
+                return Err(RenderSurfaceError::Unsupported(format!("{:?} is not available", name)));
             }
         }
 
@@ -31,19 +33,27 @@ impl Surface<VulkanRhi> for VulkanSurface {
             create_surface(
                 &instance.entry,
                 &instance.instance,
-                window.display,
-                window.window,
+                surface.display,
+                surface.window,
                 None,
             )
         }
-        .map_err(surface_error)?;
+        .map_err(render_surface_error)?;
 
         info!("Surface created");
 
         Ok(Self {
             instance: instance.duplicate("surface"),
             handle,
+
+            size: surface.size,
         })
+    }
+}
+
+impl RenderSurface<VulkanRhi> for VulkanWindowRenderSurface {
+    fn resize(&mut self, size: Extent2D) {
+        self.size = size;
     }
 
     fn destroy(self) {

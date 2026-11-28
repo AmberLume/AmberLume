@@ -70,6 +70,8 @@ dependencies = [
  "arc-swap",
  "ash",
  "bytemuck",
+ "explicit_render",
+ "explicit_rhi",
  "gpu",
  "gpu_data",
  "index_allocator",
@@ -92,8 +94,10 @@ dependencies = [
  "settings",
  "shipyard",
  "statistics",
+ "surface",
  "terrain",
  "ui",
+ "vulkan_rhi",
 ]
 
 [[package]]
@@ -534,6 +538,7 @@ dependencies = [
  "settings",
  "shipyard",
  "statistics",
+ "surface",
  "ui",
  "yakui",
 ]
@@ -661,11 +666,13 @@ dependencies = [
  "input",
  "log",
  "logger",
+ "math",
  "memmap2",
  "parking_lot",
  "resource_reader",
  "settings",
  "statistics",
+ "surface",
  "tracing",
  "tracing-subscriber",
  "ui",
@@ -738,10 +745,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "explicit_render"
+version = "0.0.1"
+dependencies = [
+ "anyhow",
+ "explicit_rhi",
+ "logger",
+ "math",
+ "render",
+ "surface",
+ "utils",
+]
+
+[[package]]
 name = "explicit_rhi"
 version = "0.0.1"
 dependencies = [
- "raw-window-handle",
+ "math",
+ "surface",
  "utils",
 ]
 
@@ -2301,8 +2322,9 @@ name = "render"
 version = "0.0.1"
 dependencies = [
  "anyhow",
- "raw-window-handle",
+ "math",
  "render_snapshot",
+ "surface",
 ]
 
 [[package]]
@@ -2734,6 +2756,14 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6637bab7722d379c8b41ba849228d680cc12d0a45ba1fa2b48f2a30577a06731"
 
 [[package]]
+name = "surface"
+version = "0.0.1"
+dependencies = [
+ "math",
+ "raw-window-handle",
+]
+
+[[package]]
 name = "syn"
 version = "2.0.119"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3057,7 +3087,9 @@ dependencies = [
  "ash-window",
  "explicit_rhi",
  "logger",
+ "math",
  "parking_lot",
+ "surface",
  "utils",
 ]
 

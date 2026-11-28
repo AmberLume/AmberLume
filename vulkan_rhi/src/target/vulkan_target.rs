@@ -1,21 +1,21 @@
 use crate::device::vulkan_device::VulkanDevice;
-use crate::surface::vulkan_surface::VulkanSurface;
+use crate::render_surface::vulkan_window_render_surface::VulkanWindowRenderSurface;
 use crate::swapchain::swapchain_config::SwapchainConfig;
 use crate::swapchain::vulkan_swapchain::VulkanSwapchain;
 use crate::target::target_error::target_error;
 use crate::target::vulkan_target_image::VulkanTargetImage;
 use crate::vulkan_rhi::VulkanRhi;
 use ash::vk::{self, Fence, PresentInfoKHR, Semaphore, SemaphoreCreateInfo};
-use explicit_rhi::{Extent2D, PresentSettings, Surface, Target, TargetError};
+use explicit_rhi::{PresentSettings, RenderSurface, Target, TargetError};
 use logger::info;
+use math::Extent2D;
 use utils::{Duplicate, Original};
 
 pub struct VulkanTarget {
     device: Duplicate<VulkanDevice>,
-    surface: VulkanSurface,
+    surface: VulkanWindowRenderSurface,
 
     settings: PresentSettings,
-    desired_size: Extent2D,
 
     swapchain: Option<Original<VulkanSwapchain>>,
     acquire_semaphores: Vec<Semaphore>,
@@ -27,8 +27,7 @@ pub struct VulkanTarget {
 impl Target<VulkanRhi> for VulkanTarget {
     fn create(
         device: &Original<VulkanDevice>,
-        surface: VulkanSurface,
-        size: Extent2D,
+        surface: VulkanWindowRenderSurface,
         settings: PresentSettings,
     ) -> Result<Self, TargetError> {
         let count = device.physical_device.instance.frames_in_flight + 1;
@@ -62,7 +61,6 @@ impl Target<VulkanRhi> for VulkanTarget {
             surface,
 
             settings,
-            desired_size: size,
 
             swapchain: None,
             acquire_semaphores,
@@ -73,7 +71,11 @@ impl Target<VulkanRhi> for VulkanTarget {
     }
 
     fn resize(&mut self, size: Extent2D) {
-        self.desired_size = size;
+        if size == self.surface.size {
+            return;
+        }
+
+        self.surface.resize(size);
         self.out_of_date = true;
     }
 
@@ -87,7 +89,6 @@ impl Target<VulkanRhi> for VulkanTarget {
             let config = SwapchainConfig::select(
                 &self.surface,
                 &self.device.physical_device,
-                self.desired_size,
                 &self.settings,
             )?;
 

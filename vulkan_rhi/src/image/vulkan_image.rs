@@ -4,7 +4,8 @@ use crate::swapchain::swapchain_config::SwapchainConfig;
 use crate::vulkan_rhi::VulkanRhi;
 use ash::prelude::VkResult;
 use ash::vk::{self, ImageAspectFlags, ImageSubresourceRange, ImageView, ImageViewCreateInfo, ImageViewType};
-use explicit_rhi::{Extent2D, Format, Image, ResourceStateTracker};
+use explicit_rhi::{Format, Image, ResourceStateTracker};
+use math::Extent2D;
 
 pub struct VulkanImage {
     pub(crate) handle: vk::Image,

@@ -5,8 +5,9 @@ edition = "2024"
 
 [dependencies]
 render_snapshot = { path = "../render_snapshot" }
+math = { path = "../math" }
+surface = { path = "../surface" }
 anyhow = { workspace = true }
-raw-window-handle = { workspace = true }
 
 [lib]
 path = "src/lib.rs"

@@ -1,5 +1,5 @@
 use crate::device::vulkan_device::VulkanDevice;
-use crate::surface::vulkan_surface::VulkanSurface;
+use crate::render_surface::vulkan_window_render_surface::VulkanWindowRenderSurface;
 use crate::swapchain::swapchain_config::SwapchainConfig;
 use crate::swapchain::swapchain_image::SwapchainImage;
 use crate::swapchain::vulkan_surface_format::vulkan_surface_format;
@@ -18,7 +18,7 @@ impl VulkanSwapchain {
     pub fn create(
         old: Option<&Self>,
         device: &VulkanDevice,
-        surface: &VulkanSurface,
+        surface: &VulkanWindowRenderSurface,
         config: SwapchainConfig,
     ) -> Result<Self, TargetError> {
         let surface_format = vulkan_surface_format(config.present_format);

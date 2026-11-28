@@ -184,6 +184,16 @@ impl TransferContext {
 
         match task {
             TransferTask::Buffer { handle, data, offset } => {
+                let overlaps = buffer_copies.get(&handle).is_some_and(|regions| {
+                    regions.iter().any(|region| {
+                        offset < region.dst_offset + region.size && region.dst_offset < offset + data_size
+                    })
+                });
+
+                if overlaps {
+                    self.submit(buffer_copies, buffer_image_copies)?;
+                }
+
                 let src_offset = self.staging_buffer_offset.fetch_add(reserved_size, Ordering::Relaxed);
                 self.staging_buffer.range(src_offset, data_size).write(&data)?;
 

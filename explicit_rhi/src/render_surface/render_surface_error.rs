@@ -2,14 +2,14 @@ use std::error::Error;
 use std::fmt::{self, Display, Formatter};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum SurfaceError {
+pub enum RenderSurfaceError {
     Unsupported(String),
     WindowInUse,
     OutOfMemory,
     Unexpected(String),
 }
 
-impl Display for SurfaceError {
+impl Display for RenderSurfaceError {
     fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
         match self {
             Self::Unsupported(what) => write!(formatter, "Not supported: {}", what),
@@ -20,4 +20,4 @@ impl Display for SurfaceError {
     }
 }
 
-impl Error for SurfaceError {}
+impl Error for RenderSurfaceError {}

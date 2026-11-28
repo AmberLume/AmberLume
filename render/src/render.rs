@@ -1,19 +1,19 @@
-use crate::frame::render_frame::RenderFrame;
+use crate::frame::frame_snapshot::FrameSnapshot;
 use crate::settings::render_settings::RenderSettings;
-use crate::window::render_window::RenderWindow;
-use crate::window::window_size::WindowSize;
 use anyhow::Result;
+use math::Extent2D;
+use surface::Surface;
 
 pub trait Render {
-    fn attach(&mut self, window: RenderWindow) -> Result<()>;
+    fn attach(&mut self, surface: &Surface) -> Result<()>;
 
     fn detach(&mut self) -> Result<()>;
 
-    fn resize(&mut self, size: WindowSize) -> Result<()>;
+    fn resize(&mut self, size: Extent2D) -> Result<()>;
 
     fn update_settings(&mut self, settings: RenderSettings) -> Result<()>;
 
-    fn render_frame(&mut self, frame: RenderFrame) -> Result<()>;
+    fn render(&mut self, frame: FrameSnapshot) -> Result<()>;
 
     fn destroy(self: Box<Self>) -> Result<()>;
 }

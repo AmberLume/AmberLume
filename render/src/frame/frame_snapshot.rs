@@ -1,6 +1,6 @@
 use render_snapshot::{RenderSnapshot, TerrainFrame};
 
-pub struct RenderFrame {
+pub struct FrameSnapshot {
     pub snapshot: RenderSnapshot,
     pub terrain: TerrainFrame,
 }

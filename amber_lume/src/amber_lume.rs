@@ -41,7 +41,7 @@ use crate::world::unique::global_shadow_unique::GlobalShadowUnique;
 use crate::world::unique::player_control_unique::PlayerControlUnique;
 use crate::world::unique::render_snapshot_unique::RenderSnapshotUnique;
 use crate::world::unique::render_view_unique::RenderViewUnique;
-use math::Vec2;
+use math::{Extent2D, Vec2};
 use crate::world::unique::settings_unique::SettingsUnique;
 use crate::world::unique::resource_loader_unique::ResourceLoaderUnique;
 use crate::world::unique::resource_resolver_unique::ResourceResolverUnique;
@@ -49,6 +49,12 @@ use crate::world::unique::terrain_unique::TerrainUnique;
 use crate::terrain::terrain::Terrain;
 use crate::world::unique::user_input_unique::UserInputUnique;
 use crate::world::unique::world_time_unique::WorldTimeUnique;
+use crate::explicit::explicit_rhi_settings::explicit_rhi_settings;
+use explicit_render::ExplicitRender;
+use render::{FrameSnapshot, Render};
+use settings::RenderKind;
+use surface::Surface;
+use vulkan_rhi::VulkanRhi;
 
 pub struct AmberLume {
     limits: AmberLumeLimits,
@@ -68,6 +74,7 @@ pub struct AmberLume {
 
     render_state: Option<RenderState>,
     renderer: Option<LegacyRender>,
+    render: Option<Box<dyn Render>>,
 
     binding_layout: Arc<BindingLayout>,
 
@@ -98,6 +105,8 @@ impl AmberLume {
         let frame_counter = Arc::new(AtomicU64::new(0));
         let deferred_destroy = Arc::new(DeferredDestroy::new(limits.render.frames_in_flight, frame_counter.clone()));
         let input = Some(InputHandler::new());
+
+        let explicit_rhi_settings = explicit_rhi_settings(&layers, &validation_features, limits.render.frames_in_flight);
 
         let context_profile = ContextProfile::from(display_handle, layers, validation_features)?;
 
@@ -192,6 +201,15 @@ impl AmberLume {
             limits.render.profiler_limits.max_gpu_zones,
         )?);
 
+        let render: Option<Box<dyn Render>> = match engine_settings.render_kind {
+            RenderKind::Explicit => {
+                let explicit_render = ExplicitRender::<VulkanRhi>::create(explicit_rhi_settings)?;
+                
+                Some(Box::new(explicit_render))
+            },
+            RenderKind::Legacy => None,
+        };
+
         let applied_render_settings = settings_handler.current().load().render;
 
         info!("AmberLume created");
@@ -214,6 +232,7 @@ impl AmberLume {
 
             render_state,
             renderer: None,
+            render,
 
             binding_layout,
 
@@ -273,6 +292,39 @@ impl AmberLume {
 
     pub fn render(&mut self) -> Result<()> {
         if self.is_paused.load(Ordering::Relaxed) {
+            return Ok(());
+        }
+
+        if let Some(render) = self.render.as_mut() {
+            let snapshot = self.world.run(|mut snapshot_unique: UniqueViewMut<RenderSnapshotUnique>| {
+                snapshot_unique.snapshot.take()
+            });
+
+            let Some(snapshot) = snapshot else {
+                warn!("Failed to take render snapshot. Value is None");
+
+                return Ok(());
+            };
+
+            self.resource_store.update();
+
+            self.resource_context.resource_transfer.flush_blocking()?;
+
+            let terrain = self.world.run(|mut terrain_unique: UniqueViewMut<TerrainUnique>| {
+                terrain_unique.terrain.take_frame()
+            });
+
+            render.render(FrameSnapshot {
+                snapshot,
+                terrain,
+            })?;
+
+            self.pipeline_store.update();
+
+            self.deferred_destroy.cleanup()?;
+
+            self.frame_counter.fetch_add(1, Ordering::Relaxed);
+
             return Ok(());
         }
 
@@ -427,6 +479,10 @@ impl AmberLume {
     }
 
     pub fn destroy(mut self) -> Result<()> {
+        if let Some(render) = self.render.take() {
+            render.destroy()?;
+        }
+
         self.device_context.queues.all_wait_idle()?;
 
         if let Some(renderer) = self.renderer.take() {
@@ -522,6 +578,30 @@ impl AmberLumeLifecycle for AmberLume {
 
     fn is_render_target_attached(&self) -> bool {
         self.renderer.is_some()
+    }
+
+    fn attach_surface(&mut self, surface: &Surface) -> Result<()> {
+        let Some(render) = self.render.as_mut() else {
+            return Ok(());
+        };
+
+        render.attach(surface)
+    }
+
+    fn resize_surface(&mut self, size: Extent2D) -> Result<()> {
+        let Some(render) = self.render.as_mut() else {
+            return Ok(());
+        };
+
+        render.resize(size)
+    }
+
+    fn detach_surface(&mut self) -> Result<()> {
+        let Some(render) = self.render.as_mut() else {
+            return Ok(());
+        };
+
+        render.detach()
     }
 
     fn pause(&mut self) {

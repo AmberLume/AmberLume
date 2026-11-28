@@ -7,5 +7,5 @@ pub trait PhysicalDevice<Rhi: ExplicitRhi> {
 
     fn kind(&self) -> PhysicalDeviceKind;
 
-    fn supports_surface(&self, surface: &Rhi::Surface) -> Result<bool, PhysicalDeviceError>;
+    fn supports_surface(&self, surface: &Rhi::RenderSurface) -> Result<bool, PhysicalDeviceError>;
 }

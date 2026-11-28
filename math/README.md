@@ -2,7 +2,7 @@
 
 # math
 
-Math types for the whole engine: `Vec2`, `Vec3`, `Vec4`, `Quat`, `Mat4`, plus `EulerOrder`. One type per meaning, from the world down to the renderer and the GPU, with no conversions between crates.
+Math types for the whole engine: `Vec2`, `Vec3`, `Vec4`, `Quat`, `Mat4`, plus `EulerOrder` and `Extent2D`. One type per meaning, from the world down to the renderer and the GPU, with no conversions between crates.
 
 ---
 
@@ -36,6 +36,7 @@ let forward = rotation * Vec3::Z;
 | `Quat` | 16 bytes, align 4 | `x, y, z, w`; `IDENTITY`, `from_xyzw`, `from_array`, `from_euler`, `to_euler`, `to_scaled_axis`, `dot`, `inverse`, `normalize`, `slerp`, `*` with `Quat` and `Vec3`, negation |
 | `Mat4` | 64 bytes, align 4 | Columns `x_axis` … `w_axis`; `ZERO`, `from_cols`, `from_cols_array_2d`, `from_translation`, `from_scale_rotation_translation`, `perspective_rh`, `look_at_rh`, `inverse`, `row`, `transform_point3`, `*` with `Mat4` and `Vec4` |
 | `EulerOrder` | enum | `Xyz`, `Yxz` |
+| `Extent2D` | `width` and `height` in `u32` | `create`, `is_empty` (a zero side), `clamp` between two extents. One size for surfaces, targets and images |
 
 - Vectors share `+`, `-`, `*` and `/` with a vector or an `f32` on the right, negation, `+=`, `-=`, and `dot`, `length`, `distance`, `normalize`, `try_normalize`, `normalize_or_zero`, `lerp`.
 - `from_array` and `to_array` are the bridge to arrays: asset data and API calls such as Vulkan clear values.

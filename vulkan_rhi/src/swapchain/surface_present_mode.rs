@@ -1,5 +1,5 @@
 use crate::device::vulkan_physical_device::VulkanPhysicalDevice;
-use crate::surface::vulkan_surface::VulkanSurface;
+use crate::render_surface::vulkan_window_render_surface::VulkanWindowRenderSurface;
 use crate::swapchain::vulkan_present_mode::vulkan_present_mode;
 use crate::target::target_error::target_error;
 use ash::vk::PresentModeKHR;
@@ -9,7 +9,7 @@ pub(crate) struct SurfacePresentMode;
 
 impl SurfacePresentMode {
     pub fn select(
-        surface: &VulkanSurface,
+        surface: &VulkanWindowRenderSurface,
         physical_device: &VulkanPhysicalDevice,
         present_modes: &[PresentMode],
     ) -> Result<PresentModeKHR, TargetError> {

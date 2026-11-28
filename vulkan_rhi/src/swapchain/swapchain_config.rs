@@ -1,5 +1,5 @@
 use crate::device::vulkan_physical_device::VulkanPhysicalDevice;
-use crate::surface::vulkan_surface::VulkanSurface;
+use crate::render_surface::vulkan_window_render_surface::VulkanWindowRenderSurface;
 use crate::swapchain::surface_composite_alpha::SurfaceCompositeAlpha;
 use crate::swapchain::surface_extent::SurfaceExtent;
 use crate::swapchain::surface_format::SurfaceFormat;
@@ -10,7 +10,8 @@ use crate::target::target_error::target_error;
 use ash::vk::{
     CompositeAlphaFlagsKHR, ImageUsageFlags, PresentModeKHR, SurfaceTransformFlagsKHR,
 };
-use explicit_rhi::{Extent2D, PresentFormat, PresentSettings, TargetError};
+use explicit_rhi::{PresentFormat, PresentSettings, TargetError};
+use math::Extent2D;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct SwapchainConfig {
@@ -26,9 +27,8 @@ pub(crate) struct SwapchainConfig {
 
 impl SwapchainConfig {
     pub fn select(
-        surface: &VulkanSurface,
+        surface: &VulkanWindowRenderSurface,
         physical_device: &VulkanPhysicalDevice,
-        size: Extent2D,
         settings: &PresentSettings,
     ) -> Result<Self, TargetError> {
         let capabilities = unsafe {
@@ -43,7 +43,7 @@ impl SwapchainConfig {
         let present_mode = SurfacePresentMode::select(surface, physical_device, &settings.present_modes)?;
         let composite_alpha = SurfaceCompositeAlpha::select(&capabilities, &settings.composite_alphas)?;
 
-        let extent = SurfaceExtent::select(&capabilities, size);
+        let extent = SurfaceExtent::select(&capabilities, surface.size);
         let image_count = SurfaceImageCount::select(&capabilities, settings.image_count);
         let usage = SurfaceImageUsage::select(&capabilities, settings.usage)?;
         let pre_transform = capabilities.current_transform;
