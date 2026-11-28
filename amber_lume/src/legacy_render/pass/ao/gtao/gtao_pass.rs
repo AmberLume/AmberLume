@@ -1,4 +1,4 @@
-use render_graph::VirtualData;
+use legacy_render_graph::VirtualData;
 use anyhow::{bail, Result};
 use ash::vk::{
     AccessFlags, ImageLayout, Pipeline, PipelineBindPoint, PipelineLayout, PipelineStageFlags,
@@ -8,15 +8,15 @@ use std::sync::Arc;
 use logger::info;
 use gpu::ResourceFactories;
 use crate::legacy_render::pass::ao::gtao::gtao_push_constants::GtaoPushConstants;
-use render_graph::FrameContext;
+use legacy_render_graph::FrameContext;
 use crate::legacy_render::pass_resources::pass_resources::PassResources;
-use render_graph::Pass;
-use render_graph::PassResourceDeclaration;
-use render_graph::PrepareScopes;
-use render_graph::RecordScopes;
-use render_graph::DataResourceScope;
-use render_graph::VirtualBuffer;
-use render_graph::VirtualImage;
+use legacy_render_graph::Pass;
+use legacy_render_graph::PassResourceDeclaration;
+use legacy_render_graph::PrepareScopes;
+use legacy_render_graph::RecordScopes;
+use legacy_render_graph::DataResourceScope;
+use legacy_render_graph::VirtualBuffer;
+use legacy_render_graph::VirtualImage;
 use gpu::PipelineLayoutType;
 use pipeline_store::ComputePipelineConfig;
 use resource_residency::ResRef;

@@ -76,6 +76,7 @@ dependencies = [
  "gpu_data",
  "index_allocator",
  "input",
+ "legacy_render_graph",
  "logger",
  "math",
  "parking_lot",
@@ -84,7 +85,6 @@ dependencies = [
  "raw-window-handle",
  "ray_tracing",
  "render",
- "render_graph",
  "render_snapshot",
  "resource_data",
  "resource_reader",
@@ -1321,6 +1321,20 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "bbd2bcb4c963f2ddae06a2efc7e9f3591312473c50c6685e1f298068316e66fe"
 
 [[package]]
+name = "legacy_render_graph"
+version = "0.0.1"
+dependencies = [
+ "ahash",
+ "anyhow",
+ "ash",
+ "bytemuck",
+ "gpu",
+ "gpu-allocator",
+ "index_allocator",
+ "math",
+]
+
+[[package]]
 name = "libc"
 version = "0.2.189"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2328,20 +2342,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "render_graph"
-version = "0.0.1"
-dependencies = [
- "ahash",
- "anyhow",
- "ash",
- "bytemuck",
- "gpu",
- "gpu-allocator",
- "index_allocator",
- "math",
-]
-
-[[package]]
 name = "render_snapshot"
 version = "0.0.1"
 dependencies = [
@@ -2744,8 +2744,8 @@ version = "0.0.1"
 dependencies = [
  "bytemuck",
  "gpu",
+ "legacy_render_graph",
  "pipeline_store",
- "render_graph",
  "resource_store",
 ]
 

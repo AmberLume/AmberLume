@@ -1,8 +1,8 @@
 use ash::vk::DeviceSize;
 use gpu::RayTracingProperties;
-use render_graph::PassGraph;
-use render_graph::VirtualAccelerationStructure;
-use render_graph::VirtualBuffer;
+use legacy_render_graph::PassGraph;
+use legacy_render_graph::VirtualAccelerationStructure;
+use legacy_render_graph::VirtualBuffer;
 
 #[derive(Clone, Copy)]
 pub struct RayTracingHandles {

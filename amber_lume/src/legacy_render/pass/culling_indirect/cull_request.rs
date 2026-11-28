@@ -1,4 +1,4 @@
-use render_graph::DrawBucket;
+use legacy_render_graph::DrawBucket;
 
 #[derive(Copy, Clone)]
 pub struct CullRequest {

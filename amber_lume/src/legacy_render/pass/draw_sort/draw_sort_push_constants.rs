@@ -1,6 +1,6 @@
 use ash::vk::DeviceAddress;
 use bytemuck::{Pod, Zeroable};
-use render_graph::DrawBucket;
+use legacy_render_graph::DrawBucket;
 use gpu::BufferRange;
 
 #[repr(C, align(8))]

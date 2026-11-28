@@ -1,5 +1,5 @@
 [package]
-name = "render_graph"
+name = "legacy_render_graph"
 version = "0.0.1"
 edition = "2024"
 

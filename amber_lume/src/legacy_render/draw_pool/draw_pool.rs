@@ -1,10 +1,10 @@
 use anyhow::Result;
 use ash::vk::DeviceSize;
 use gpu::GpuSize;
-use render_graph::BufferResourceScope;
-use render_graph::VirtualBuffer;
+use legacy_render_graph::BufferResourceScope;
+use legacy_render_graph::VirtualBuffer;
 use std::mem::size_of;
-use render_graph::IndirectGPU;
+use legacy_render_graph::IndirectGPU;
 use crate::legacy_render::draw_pool::gpu::draw_data_gpu::DrawDataGPU;
 
 #[derive(Copy, Clone)]

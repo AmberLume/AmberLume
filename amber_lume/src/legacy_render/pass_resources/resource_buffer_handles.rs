@@ -1,5 +1,5 @@
-use render_graph::PassGraph;
-use render_graph::VirtualBuffer;
+use legacy_render_graph::PassGraph;
+use legacy_render_graph::VirtualBuffer;
 use resource_store::ResourceBuffers;
 
 #[derive(Clone, Copy)]
