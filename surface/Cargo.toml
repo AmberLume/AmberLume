@@ -1,0 +1,11 @@
+[package]
+name = "surface"
+version = "0.0.1"
+edition = "2024"
+
+[dependencies]
+math = { path = "../math" }
+raw-window-handle = { workspace = true }
+
+[lib]
+path = "src/lib.rs"

@@ -1,7 +1,9 @@
+mod extent;
 mod matrix;
 mod rotation;
 mod vector;
 
+pub use extent::extent_2d::Extent2D;
 pub use matrix::mat4::Mat4;
 pub use rotation::euler_order::EulerOrder;
 pub use rotation::quat::Quat;

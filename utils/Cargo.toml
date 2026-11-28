@@ -1,0 +1,10 @@
+[package]
+name = "utils"
+version = "0.0.1"
+edition = "2024"
+
+[dependencies]
+dashmap = { workspace = true }
+
+[lib]
+path = "src/lib.rs"

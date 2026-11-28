@@ -32,6 +32,8 @@ use amber_lume::world::systems::pointer_system::pointer_system;
 use input::{HardwareKeyCode, HardwarePointerEvent, PointerId};
 use gpu::RenderTarget;
 use settings::EngineSettingsHandler;
+use math::Extent2D;
+use surface::Surface;
 
 pub struct Lume {
     amber_lume: AmberLume,
@@ -155,6 +157,18 @@ impl AmberLumeLifecycle for Lume {
 
     fn is_render_target_attached(&self) -> bool {
         self.amber_lume.is_render_target_attached()
+    }
+
+    fn attach_surface(&mut self, surface: &Surface) -> Result<()> {
+        self.amber_lume.attach_surface(surface)
+    }
+
+    fn resize_surface(&mut self, size: Extent2D) -> Result<()> {
+        self.amber_lume.resize_surface(size)
+    }
+
+    fn detach_surface(&mut self) -> Result<()> {
+        self.amber_lume.detach_surface()
     }
 
     fn pause(&mut self) {

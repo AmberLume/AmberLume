@@ -11,7 +11,7 @@ use amber_lume::amber_lume::AmberLume;
 use amber_lume::limits::{AmberLumeLimits, RenderLimits, HiZFormat, HiZParams, PhysicsLimits, ProfilerLimits, ResourceLimits, ShadowMapFormat, ShadowMapParams};
 use gpu::VulkanLayer;
 use gpu::ValidationFeatures;
-use settings::EngineSettings;
+use settings::{EngineSettings, RenderKind};
 use core::lume::Lume;
 use logger::LogLevel;
 use logger::Logger;
@@ -51,7 +51,10 @@ fn main() {
         ui_renderer,
         io_provider,
         display_handle,
-        EngineSettings::default(),
+        EngineSettings {
+            render_kind: parse_render_env(),
+            ..EngineSettings::default()
+        },
     ).expect("AmberLume creation failed");
     let lume = Lume::new(amber_lume).expect("Lume creation failed");
 
@@ -94,6 +97,22 @@ fn parse_validation_env() -> (Vec<VulkanLayer>, Vec<ValidationFeatures>) {
         .collect();
 
     (vec![VulkanLayer::Validation], features)
+}
+
+fn parse_render_env() -> RenderKind {
+    let Ok(raw) = var("AMBERLUME_RENDER") else {
+        return RenderKind::Legacy;
+    };
+
+    match raw.trim() {
+        "explicit" => RenderKind::Explicit,
+        "legacy" => RenderKind::Legacy,
+        other => {
+            warn!("unknown AMBERLUME_RENDER value: {}", other);
+
+            RenderKind::Legacy
+        }
+    }
 }
 
 fn build_limits() -> AmberLumeLimits {

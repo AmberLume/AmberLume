@@ -1,5 +1,6 @@
 use crate::cursor_capture::CursorCapture;
 use crate::platform_providers::surface_provider::VulkanSurfaceProvider;
+use crate::platform_providers::window_surface::window_surface;
 use input::{HardwareKeyCode, HardwarePointerEvent, HardwarePointerKeyCodes, Point, PointerId};
 use anyhow::{bail, Result};
 use core::lume::Lume;
@@ -14,6 +15,8 @@ use winit::event_loop::ActiveEventLoop;
 use winit::keyboard::{KeyCode, PhysicalKey};
 use winit::window::{Window, WindowAttributes, WindowId};
 use amber_lume::lifecycle::lifecycle::AmberLumeLifecycle;
+use settings::RenderKind;
+use math::Extent2D;
 
 pub struct Application {
     attributes: WindowAttributes,
@@ -110,6 +113,10 @@ impl Application {
         
         Ok(())
     }
+
+    fn explicit_render(&self) -> bool {
+        self.lume.engine_settings().current().load().render_kind == RenderKind::Explicit
+    }
 }
 
 impl ApplicationHandler for Application {
@@ -117,6 +124,21 @@ impl ApplicationHandler for Application {
         let window = Arc::new(event_loop.create_window(self.attributes.clone()).unwrap());
 
         trace!("Window created");
+
+        if self.explicit_render() {
+            match window_surface(&window).and_then(|surface| self.lume.attach_surface(&surface)) {
+                Ok(()) => {
+                    self.window = Some(window);
+                }
+                Err(e) => {
+                    error!("Failed to attach surface: {}", e);
+
+                    event_loop.exit();
+                }
+            }
+
+            return;
+        }
 
         let surface_provider = Arc::new(VulkanSurfaceProvider::new(window.clone()));
 
@@ -165,6 +187,14 @@ impl ApplicationHandler for Application {
                 }
             }
             WindowEvent::Resized(size) => {
+                if self.explicit_render() {
+                    if let Err(e) = self.lume.resize_surface(Extent2D { width: size.width, height: size.height }) {
+                        panic!("Failed to resize surface: {:?}", e);
+                    }
+
+                    return;
+                }
+
                 if size.width > 0 && size.height > 0 {
                     self.lume.on_update_surface();
                 }
@@ -177,7 +207,13 @@ impl ApplicationHandler for Application {
             WindowEvent::CloseRequested => {
                 info!("Close requested");
 
-                match self.lume.detach_render_target() {
+                let detached = if self.explicit_render() {
+                    self.lume.detach_surface()
+                } else {
+                    self.lume.detach_render_target()
+                };
+
+                match detached {
                     Ok(_) => info!("Window closed successfully"),
                     Err(error) => panic!("Window closed with error: {}", error),
                 }

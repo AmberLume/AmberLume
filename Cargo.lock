@@ -70,6 +70,8 @@ dependencies = [
  "arc-swap",
  "ash",
  "bytemuck",
+ "explicit_render",
+ "explicit_rhi",
  "gpu",
  "gpu_data",
  "index_allocator",
@@ -81,6 +83,7 @@ dependencies = [
  "pipeline_store",
  "raw-window-handle",
  "ray_tracing",
+ "render",
  "render_graph",
  "render_snapshot",
  "resource_data",
@@ -91,8 +94,10 @@ dependencies = [
  "settings",
  "shipyard",
  "statistics",
+ "surface",
  "terrain",
  "ui",
+ "vulkan_rhi",
 ]
 
 [[package]]
@@ -533,6 +538,7 @@ dependencies = [
  "settings",
  "shipyard",
  "statistics",
+ "surface",
  "ui",
  "yakui",
 ]
@@ -660,11 +666,13 @@ dependencies = [
  "input",
  "log",
  "logger",
+ "math",
  "memmap2",
  "parking_lot",
  "resource_reader",
  "settings",
  "statistics",
+ "surface",
  "tracing",
  "tracing-subscriber",
  "ui",
@@ -734,6 +742,28 @@ checksum = "39cab71617ae0d63f51a36d69f866391735b51691dbda63cf6f96d042b63efeb"
 dependencies = [
  "libc",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "explicit_render"
+version = "0.0.1"
+dependencies = [
+ "anyhow",
+ "explicit_rhi",
+ "logger",
+ "math",
+ "render",
+ "surface",
+ "utils",
+]
+
+[[package]]
+name = "explicit_rhi"
+version = "0.0.1"
+dependencies = [
+ "math",
+ "surface",
+ "utils",
 ]
 
 [[package]]
@@ -2292,8 +2322,9 @@ name = "render"
 version = "0.0.1"
 dependencies = [
  "anyhow",
- "raw-window-handle",
+ "math",
  "render_snapshot",
+ "surface",
 ]
 
 [[package]]
@@ -2561,6 +2592,7 @@ version = "0.0.1"
 dependencies = [
  "arc-swap",
  "parking_lot",
+ "render",
 ]
 
 [[package]]
@@ -2722,6 +2754,14 @@ name = "strict-num"
 version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6637bab7722d379c8b41ba849228d680cc12d0a45ba1fa2b48f2a30577a06731"
+
+[[package]]
+name = "surface"
+version = "0.0.1"
+dependencies = [
+ "math",
+ "raw-window-handle",
+]
 
 [[package]]
 name = "syn"
@@ -3005,6 +3045,13 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "daf8dba3b7eb870caf1ddeed7bc9d2a049f3cfdfae7cb521b087cc33ae4c49da"
 
 [[package]]
+name = "utils"
+version = "0.0.1"
+dependencies = [
+ "dashmap",
+]
+
+[[package]]
 name = "uuid"
 version = "1.24.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3031,6 +3078,20 @@ name = "version_check"
 version = "0.9.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
+
+[[package]]
+name = "vulkan_rhi"
+version = "0.0.1"
+dependencies = [
+ "ash",
+ "ash-window",
+ "explicit_rhi",
+ "logger",
+ "math",
+ "parking_lot",
+ "surface",
+ "utils",
+]
 
 [[package]]
 name = "walkdir"
