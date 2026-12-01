@@ -105,7 +105,7 @@ fn parse_render_env() -> RenderKind {
     };
 
     match raw.trim() {
-        "explicit" => RenderKind::Explicit,
+        "vulkan" => RenderKind::Vulkan,
         "legacy" => RenderKind::Legacy,
         other => {
             warn!("unknown AMBERLUME_RENDER value: {}", other);

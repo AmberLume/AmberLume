@@ -1,5 +1,5 @@
 use ash::vk;
-use explicit_rhi::TargetError;
+use rhi::TargetError;
 
 pub(crate) fn target_error(result: vk::Result) -> TargetError {
     match result {

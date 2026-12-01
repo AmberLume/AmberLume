@@ -4,7 +4,7 @@ version = "0.0.1"
 edition = "2024"
 
 [dependencies]
-explicit_rhi = { path = "../explicit_rhi" }
+rhi = { path = "../rhi" }
 logger = { path = "../logger" }
 math = { path = "../math" }
 surface = { path = "../surface" }

@@ -10,8 +10,8 @@ use ash::vk::{
     DeviceCreateInfo, DeviceQueueCreateInfo, Handle, PhysicalDeviceVulkan12Features,
     PhysicalDeviceVulkan13Features,
 };
-use explicit_rhi::{Device, DeviceError, PhysicalDevice};
 use logger::info;
+use rhi::{Device, DeviceError, PhysicalDevice};
 use utils::{Duplicate, Original, c_string_pointers};
 
 pub struct VulkanDevice {

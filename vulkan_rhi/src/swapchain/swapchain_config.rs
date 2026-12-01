@@ -10,8 +10,8 @@ use crate::target::target_error::target_error;
 use ash::vk::{
     CompositeAlphaFlagsKHR, ImageUsageFlags, PresentModeKHR, SurfaceTransformFlagsKHR,
 };
-use explicit_rhi::{PresentFormat, PresentSettings, RenderSurface, TargetError};
 use math::Extent2D;
+use rhi::{PresentFormat, PresentSettings, RenderSurface, TargetError};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct SwapchainConfig {

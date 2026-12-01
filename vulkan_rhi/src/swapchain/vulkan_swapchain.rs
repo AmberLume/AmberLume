@@ -5,8 +5,8 @@ use crate::swapchain::swapchain_image::SwapchainImage;
 use crate::swapchain::vulkan_surface_format::vulkan_surface_format;
 use crate::target::target_error::target_error;
 use ash::vk::{Extent2D, SharingMode, SwapchainCreateInfoKHR, SwapchainKHR};
-use explicit_rhi::TargetError;
 use logger::info;
+use rhi::TargetError;
 use utils::Original;
 
 pub(crate) struct VulkanSwapchain {
@@ -17,7 +17,7 @@ pub(crate) struct VulkanSwapchain {
 
 impl VulkanSwapchain {
     pub fn create(
-        old: Option<&Self>,
+        old: Option<Self>,
         device: &VulkanDevice,
         surface: &VulkanWindowRenderSurface,
         config: SwapchainConfig,
@@ -41,12 +41,27 @@ impl VulkanSwapchain {
             .present_mode(config.present_mode)
             .clipped(true);
 
-        if let Some(old) = old {
-            create_info = create_info.old_swapchain(old.handle);
+        let old_handle = old.map(|old| {
+            for image in old.images {
+                image.unwrap().destroy(device);
+            }
+
+            old.handle
+        });
+
+        if let Some(old_handle) = old_handle {
+            create_info = create_info.old_swapchain(old_handle);
         }
 
-        let handle = unsafe { device.swapchain_loader.create_swapchain(&create_info, None) }
-            .map_err(target_error)?;
+        let handle = unsafe { device.swapchain_loader.create_swapchain(&create_info, None) };
+
+        if let Some(old_handle) = old_handle {
+            unsafe { device.swapchain_loader.destroy_swapchain(old_handle, None) };
+
+            info!("Swapchain destroyed");
+        }
+
+        let handle = handle.map_err(target_error)?;
 
         let images = match unsafe { device.swapchain_loader.get_swapchain_images(handle) } {
             Ok(images) => images,

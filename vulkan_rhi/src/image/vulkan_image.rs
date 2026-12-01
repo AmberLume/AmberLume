@@ -5,8 +5,8 @@ use crate::image::image_view_description::ImageViewDescription;
 use crate::vulkan_rhi::VulkanRhi;
 use ash::prelude::VkResult;
 use ash::vk::{self, ImageSubresourceRange, ImageView, ImageViewCreateInfo};
-use explicit_rhi::{Format, Image};
 use math::Extent2D;
+use rhi::{Format, Image};
 
 pub struct VulkanImage {
     description: ImageDescription,

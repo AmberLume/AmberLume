@@ -7,9 +7,9 @@ use crate::target::target_error::target_error;
 use crate::target::vulkan_target_image::VulkanTargetImage;
 use crate::vulkan_rhi::VulkanRhi;
 use ash::vk::{self, Fence, PresentInfoKHR};
-use explicit_rhi::{PresentSettings, RenderSurface, Target, TargetError};
 use logger::info;
 use math::Extent2D;
+use rhi::{PresentSettings, RenderSurface, Target, TargetError};
 use utils::{Duplicate, Original};
 
 pub struct VulkanTarget {

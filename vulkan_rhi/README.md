@@ -2,14 +2,14 @@
 
 # vulkan_rhi
 
-The Vulkan implementation of [`explicit_rhi`](../explicit_rhi/README.md), written from scratch on `ash`. It does not depend on `gpu`.
+The Vulkan implementation of [`rhi`](../rhi/README.md), written from scratch on `ash`. It does not depend on `gpu`.
 
 ---
 
 ## Why
 
-- **Vulkan in one place.** Everything that calls Vulkan for the explicit renderer lives here.
-- **Only the contract is public.** The crate exports `VulkanRhi`, which implements `ExplicitRhi` and names one Vulkan type per part. Code above sees only the traits, so nothing can call Vulkan past the contract.
+- **Vulkan in one place.** Everything that calls Vulkan for the renderer lives here.
+- **Only the contract is public.** The crate exports `VulkanRhi`, which implements `Rhi` and names one Vulkan type per part. Code above sees only the traits, so nothing can call Vulkan past the contract.
 - **Parts know each other's Vulkan types.** The associated types give every part the concrete types of the others.
 
 ---
@@ -17,12 +17,12 @@ The Vulkan implementation of [`explicit_rhi`](../explicit_rhi/README.md), writte
 ## How
 
 ```rust
-let renderer = ExplicitRender::<vulkan_rhi::VulkanRhi>::create(settings)?;
+let renderer = Renderer::<vulkan_rhi::VulkanRhi>::create(settings)?;
 ```
 
 | Part | Type | Holds |
 |---|---|---|
-| `ExplicitRhi` | `VulkanRhi` | `Original<VulkanInstance>`: entry, instance, surface loader, enabled extensions, the debug messenger with validation, `frames_in_flight` |
+| `Rhi` | `VulkanRhi` | `Original<VulkanInstance>`: entry, instance, surface loader, enabled extensions, the debug messenger with validation, `frames_in_flight` |
 | `PhysicalDevice` | `VulkanPhysicalDevice` | a duplicate of the instance, the `VkPhysicalDevice`, its name, kind and queue families |
 | `Device` | `VulkanDevice` | a duplicate of its card, the `VkDevice`, the swapchain loader, `DebugUtils`, `VulkanQueues`, the `VulkanResourceStateTracker` |
 | `RenderSurface` | `VulkanWindowRenderSurface` | a duplicate of the instance, the window's `VkSurfaceKHR`, the size the swapchain is built for |

@@ -1,5 +1,5 @@
 use ash::vk;
-use explicit_rhi::DeviceError;
+use rhi::DeviceError;
 
 pub(crate) fn device_error(result: vk::Result) -> DeviceError {
     match result {

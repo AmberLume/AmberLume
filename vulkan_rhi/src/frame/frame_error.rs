@@ -1,5 +1,5 @@
 use ash::vk;
-use explicit_rhi::{CommandBufferError, FrameError};
+use rhi::{CommandBufferError, FrameError};
 
 pub(crate) fn frame_error(result: vk::Result) -> FrameError {
     match result {

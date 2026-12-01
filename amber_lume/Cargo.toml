@@ -21,8 +21,8 @@ ray_tracing = { path = "../ray_tracing" }
 legacy_render_graph = { path = "../legacy_render_graph" }
 render_snapshot = { path = "../render_snapshot" }
 render = { path = "../render" }
-explicit_render = { path = "../explicit_render" }
-explicit_rhi = { path = "../explicit_rhi" }
+renderer = { path = "../renderer" }
+rhi = { path = "../rhi" }
 vulkan_rhi = { path = "../vulkan_rhi" }
 surface = { path = "../surface" }
 animation = { path = "../animation" }

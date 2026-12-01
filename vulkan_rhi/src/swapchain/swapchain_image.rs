@@ -6,7 +6,7 @@ use crate::state::vulkan_image_state::VulkanImageState;
 use crate::swapchain::swapchain_config::SwapchainConfig;
 use crate::target::target_error::target_error;
 use ash::vk::{Image, ImageAspectFlags, ImageViewType, Semaphore, SemaphoreCreateInfo};
-use explicit_rhi::TargetError;
+use rhi::TargetError;
 
 pub(crate) struct SwapchainImage {
     pub image: VulkanImage,

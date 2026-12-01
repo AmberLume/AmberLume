@@ -3,7 +3,7 @@ use crate::render_surface::vulkan_window_render_surface::VulkanWindowRenderSurfa
 use crate::swapchain::vulkan_present_mode::vulkan_present_mode;
 use crate::target::target_error::target_error;
 use ash::vk::PresentModeKHR;
-use explicit_rhi::{PresentMode, TargetError};
+use rhi::{PresentMode, TargetError};
 
 pub(crate) struct SurfacePresentMode;
 

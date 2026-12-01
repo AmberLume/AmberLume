@@ -1,0 +1,12 @@
+[package]
+name = "rhi"
+version = "0.0.1"
+edition = "2024"
+
+[dependencies]
+math = { path = "../math" }
+surface = { path = "../surface" }
+utils = { path = "../utils" }
+
+[lib]
+path = "src/lib.rs"

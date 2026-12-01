@@ -1,5 +1,5 @@
 use crate::instance::debug_messenger::DebugMessenger;
-use crate::instance::explicit_rhi_error::explicit_rhi_error;
+use crate::instance::rhi_error::rhi_error;
 use crate::instance::validation_layer::ValidationLayer;
 use ash::ext::{debug_utils, metal_surface, swapchain_colorspace};
 use ash::khr::{
@@ -10,8 +10,8 @@ use ash::vk::{
     ValidationFeaturesEXT, make_api_version,
 };
 use ash::{Entry, Instance};
-use explicit_rhi::{ExplicitRhiError, ExplicitRhiSettings};
 use logger::info;
+use rhi::{RhiError, RhiSettings};
 use std::ffi::CStr;
 use utils::c_string_pointers;
 
@@ -39,9 +39,9 @@ impl VulkanInstance {
         debug_utils::NAME,
     ];
 
-    pub fn create(settings: ExplicitRhiSettings) -> Result<Self, ExplicitRhiError> {
+    pub fn create(settings: RhiSettings) -> Result<Self, RhiError> {
         if settings.frames_in_flight == 0 {
-            return Err(ExplicitRhiError::Unsupported(
+            return Err(RhiError::Unsupported(
                 "zero frames in flight".into(),
             ));
         }
@@ -49,7 +49,7 @@ impl VulkanInstance {
         let entry = Entry::linked();
 
         let available = unsafe { entry.enumerate_instance_extension_properties(None) }
-            .map_err(explicit_rhi_error)?;
+            .map_err(rhi_error)?;
         let extensions = Self::EXTENSIONS
             .into_iter()
             .filter(|name| Self::is_available(&available, name))
@@ -79,7 +79,7 @@ impl VulkanInstance {
         }
 
         let instance = unsafe { entry.create_instance(&create_info, None) }
-            .map_err(explicit_rhi_error)?;
+            .map_err(rhi_error)?;
 
         let validation_enabled = validation_layer.is_some();
         let validation_features = validation_layer

@@ -1,5 +1,5 @@
 use ash::vk::{ImageUsageFlags, SurfaceCapabilitiesKHR};
-use explicit_rhi::{ImageUsage, TargetError};
+use rhi::{ImageUsage, TargetError};
 
 pub(crate) struct SurfaceImageUsage;
 

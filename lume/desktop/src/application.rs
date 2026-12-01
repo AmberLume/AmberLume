@@ -114,8 +114,8 @@ impl Application {
         Ok(())
     }
 
-    fn explicit_render(&self) -> bool {
-        self.lume.engine_settings().current().load().render_kind == RenderKind::Explicit
+    fn legacy_render(&self) -> bool {
+        self.lume.engine_settings().current().load().render_kind == RenderKind::Legacy
     }
 }
 
@@ -125,7 +125,7 @@ impl ApplicationHandler for Application {
 
         trace!("Window created");
 
-        if self.explicit_render() {
+        if !self.legacy_render() {
             match window_surface(&window).and_then(|surface| self.lume.attach_surface(&surface)) {
                 Ok(()) => {
                     self.window = Some(window);
@@ -187,7 +187,7 @@ impl ApplicationHandler for Application {
                 }
             }
             WindowEvent::Resized(size) => {
-                if self.explicit_render() {
+                if !self.legacy_render() {
                     if let Err(e) = self.lume.resize_surface(Extent2D { width: size.width, height: size.height }) {
                         panic!("Failed to resize surface: {:?}", e);
                     }
@@ -207,7 +207,7 @@ impl ApplicationHandler for Application {
             WindowEvent::CloseRequested => {
                 info!("Close requested");
 
-                let detached = if self.explicit_render() {
+                let detached = if !self.legacy_render() {
                     self.lume.detach_surface()
                 } else {
                     self.lume.detach_render_target()

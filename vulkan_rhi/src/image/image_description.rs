@@ -1,5 +1,5 @@
-use explicit_rhi::Format;
 use math::Extent2D;
+use rhi::Format;
 
 pub(crate) struct ImageDescription {
     pub format: Format,

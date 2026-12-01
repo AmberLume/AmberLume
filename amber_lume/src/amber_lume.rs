@@ -49,8 +49,8 @@ use crate::world::unique::terrain_unique::TerrainUnique;
 use crate::terrain::terrain::Terrain;
 use crate::world::unique::user_input_unique::UserInputUnique;
 use crate::world::unique::world_time_unique::WorldTimeUnique;
-use crate::explicit::explicit_rhi_settings::explicit_rhi_settings;
-use explicit_render::ExplicitRender;
+use crate::rhi::rhi_settings::rhi_settings;
+use renderer::Renderer;
 use render::{FrameSnapshot, Render};
 use settings::RenderKind;
 use surface::Surface;
@@ -106,7 +106,7 @@ impl AmberLume {
         let deferred_destroy = Arc::new(DeferredDestroy::new(limits.render.frames_in_flight, frame_counter.clone()));
         let input = Some(InputHandler::new());
 
-        let explicit_rhi_settings = explicit_rhi_settings(&layers, &validation_features, limits.render.frames_in_flight);
+        let rhi_settings = rhi_settings(&layers, &validation_features, limits.render.frames_in_flight);
 
         let context_profile = ContextProfile::from(display_handle, layers, validation_features)?;
 
@@ -202,10 +202,10 @@ impl AmberLume {
         )?);
 
         let render: Option<Box<dyn Render>> = match engine_settings.render_kind {
-            RenderKind::Explicit => {
-                let explicit_render = ExplicitRender::<VulkanRhi>::create(explicit_rhi_settings)?;
+            RenderKind::Vulkan => {
+                let renderer = Renderer::<VulkanRhi>::create(rhi_settings)?;
                 
-                Some(Box::new(explicit_render))
+                Some(Box::new(renderer))
             },
             RenderKind::Legacy => None,
         };

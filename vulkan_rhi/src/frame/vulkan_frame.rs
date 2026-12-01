@@ -5,7 +5,7 @@ use crate::state::vulkan_image_state::VulkanImageState;
 use crate::target::vulkan_target_image::VulkanTargetImage;
 use crate::vulkan_rhi::VulkanRhi;
 use ash::vk::{PipelineStageFlags2, SemaphoreSubmitInfo};
-use explicit_rhi::{CommandBuffer, Frame, FrameError, TargetImage};
+use rhi::{CommandBuffer, Frame, FrameError, TargetImage};
 use utils::{Duplicate, Original};
 
 pub struct VulkanFrame {

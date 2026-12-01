@@ -2,7 +2,7 @@ use crate::image::vulkan_image::VulkanImage;
 use crate::swapchain::swapchain_image::SwapchainImage;
 use crate::vulkan_rhi::VulkanRhi;
 use ash::vk::Semaphore;
-use explicit_rhi::TargetImage;
+use rhi::TargetImage;
 use utils::Duplicate;
 
 pub struct VulkanTargetImage {

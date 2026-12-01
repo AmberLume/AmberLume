@@ -6,7 +6,7 @@ use ash::vk::{
     CommandBufferUsageFlags, CommandPool, CommandPoolCreateFlags, CommandPoolCreateInfo,
     CommandPoolResetFlags,
 };
-use explicit_rhi::{CommandBuffer, CommandBufferError};
+use rhi::{CommandBuffer, CommandBufferError};
 use utils::{Duplicate, Original};
 
 pub struct VulkanCommandBuffer {

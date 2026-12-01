@@ -1,6 +1,6 @@
 use crate::swapchain::vulkan_composite_alpha::vulkan_composite_alpha;
 use ash::vk::{CompositeAlphaFlagsKHR, SurfaceCapabilitiesKHR};
-use explicit_rhi::{CompositeAlpha, TargetError};
+use rhi::{CompositeAlpha, TargetError};
 
 pub(crate) struct SurfaceCompositeAlpha;
 

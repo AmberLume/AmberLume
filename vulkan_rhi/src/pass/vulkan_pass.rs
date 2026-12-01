@@ -3,7 +3,7 @@ use crate::image::vulkan_image::VulkanImage;
 use crate::state::vulkan_image_state::VulkanImageState;
 use crate::vulkan_rhi::VulkanRhi;
 use ash::vk::{AttachmentLoadOp, AttachmentStoreOp, ClearColorValue, ClearValue, Extent2D, ImageLayout, Offset2D, Rect2D, RenderingAttachmentInfo, RenderingInfo};
-use explicit_rhi::{Image, LoadOp, Pass, StoreOp};
+use rhi::{Image, LoadOp, Pass, StoreOp};
 
 pub struct VulkanPass;
 
