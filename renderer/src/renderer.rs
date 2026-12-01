@@ -1,27 +1,32 @@
-use crate::frame::clear_color::clear_color;
 use anyhow::{Error, Result, anyhow};
+use environment_feature::EnvironmentFeature;
 use logger::{info, warn};
 use math::Extent2D;
 use render::{FrameSnapshot, Render, RenderSettings};
+use render_graph::{Graph, VirtualImage};
 use rhi::{
-    CommandBuffer, Device, Frame, FrameRing, LoadOp, Pass, PhysicalDevice, PhysicalDeviceKind,
-    PresentSettings, RenderSurface, Rhi, RhiSettings, StoreOp, Target, TargetImage,
+    CommandBuffer, Device, Frame, FrameRing, PhysicalDevice, PhysicalDeviceKind, PresentSettings,
+    RenderSurface, Rhi, RhiSettings, Target, TargetImage,
 };
 use surface::Surface;
 use utils::Original;
 
-pub struct Renderer<Backend: Rhi> {
-    rhi: Backend,
-    physical_device: Original<Backend::PhysicalDevice>,
-    device: Original<Backend::Device>,
+pub struct Renderer<R: Rhi> {
+    rhi: R,
+    physical_device: Original<R::PhysicalDevice>,
+    device: Original<R::Device>,
 
-    frame_ring: Backend::FrameRing,
-    target: Option<Backend::Target>,
+    frame_ring: R::FrameRing,
+    target: Option<R::Target>,
+
+    graph: Graph<R>,
+    
+    target_image: VirtualImage,
 }
 
-impl<Backend: Rhi> Renderer<Backend> {
+impl<R: Rhi> Renderer<R> {
     pub fn create(settings: RhiSettings) -> Result<Self> {
-        let rhi = Backend::create(settings)?;
+        let rhi = R::create(settings)?;
 
         let physical_device = match Self::pick_physical_device(&rhi) {
             Ok(physical_device) => Original::create(physical_device),
@@ -32,7 +37,7 @@ impl<Backend: Rhi> Renderer<Backend> {
             }
         };
 
-        let device = match Backend::Device::create(&physical_device) {
+        let device = match R::Device::create(&physical_device) {
             Ok(device) => Original::create(device),
             Err(error) => {
                 drop(physical_device.unwrap());
@@ -42,7 +47,7 @@ impl<Backend: Rhi> Renderer<Backend> {
             }
         };
 
-        let frame_ring = match Backend::FrameRing::create(&device) {
+        let frame_ring = match R::FrameRing::create(&device) {
             Ok(frame_ring) => frame_ring,
             Err(error) => {
                 if let Err(destroy_error) = device.unwrap().destroy() {
@@ -59,6 +64,11 @@ impl<Backend: Rhi> Renderer<Backend> {
             }
         };
 
+        let mut graph = Graph::create();
+        let target_image = graph.image_scope().get_placeholder();
+
+        graph.add(EnvironmentFeature::create(target_image));
+
         info!(
             "Renderer created: {} ({:?})",
             physical_device.name(),
@@ -72,10 +82,14 @@ impl<Backend: Rhi> Renderer<Backend> {
 
             frame_ring,
             target: None,
+
+            graph,
+            
+            target_image,
         })
     }
 
-    fn pick_physical_device(rhi: &Backend) -> Result<Backend::PhysicalDevice> {
+    fn pick_physical_device(rhi: &R) -> Result<R::PhysicalDevice> {
         let mut physical_devices = rhi.physical_devices()?;
 
         if physical_devices.is_empty() {
@@ -91,7 +105,7 @@ impl<Backend: Rhi> Renderer<Backend> {
     }
 }
 
-impl<Backend: Rhi> Render for Renderer<Backend> {
+impl<R: Rhi> Render for Renderer<R> {
     fn attach(&mut self, surface: &Surface) -> Result<()> {
         self.detach()?;
 
@@ -116,7 +130,7 @@ impl<Backend: Rhi> Render for Renderer<Backend> {
 
         let settings = PresentSettings::default();
 
-        self.target = Some(Backend::Target::create(&self.device, render_surface, settings)?);
+        self.target = Some(R::Target::create(&self.device, render_surface, settings)?);
 
         info!("Surface attached");
 
@@ -158,19 +172,12 @@ impl<Backend: Rhi> Render for Renderer<Backend> {
             return Ok(());
         };
 
-        let color = clear_color(snapshot.snapshot.time);
         let command_buffer = frame.command_buffer();
 
         command_buffer.begin()?;
 
-        let pass = Backend::Pass::begin(
-            command_buffer,
-            image.image(),
-            LoadOp::Clear(color),
-            StoreOp::Store,
-        );
-
-        pass.end(command_buffer);
+        self.graph.image_scope().rebind_image(self.target_image, image.image().duplicate("image scope"));
+        self.graph.execute(command_buffer, &snapshot)?;
 
         frame.submit(&image)?;
 
@@ -187,8 +194,11 @@ impl<Backend: Rhi> Render for Renderer<Backend> {
             physical_device,
             device,
             frame_ring,
+            graph,
             ..
         } = *self;
+
+        graph.destroy();
 
         let frame_ring = frame_ring.destroy().map_err(Error::from);
         let device = device.unwrap().destroy().map_err(Error::from);

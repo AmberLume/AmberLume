@@ -1,0 +1,13 @@
+[package]
+name = "environment_feature"
+version = "0.0.1"
+edition = "2024"
+
+[dependencies]
+logger = { path = "../../logger" }
+render_graph = { path = "../../render_graph" }
+rhi = { path = "../../rhi" }
+anyhow = { workspace = true }
+
+[lib]
+path = "src/lib.rs"

@@ -7,9 +7,10 @@ use crate::swapchain::swapchain_config::SwapchainConfig;
 use crate::target::target_error::target_error;
 use ash::vk::{Image, ImageAspectFlags, ImageViewType, Semaphore, SemaphoreCreateInfo};
 use rhi::TargetError;
+use utils::Original;
 
 pub(crate) struct SwapchainImage {
-    pub image: VulkanImage,
+    pub image: Original<VulkanImage>,
     pub present_semaphore: Semaphore,
 }
 
@@ -50,7 +51,7 @@ impl SwapchainImage {
         device.name(present_semaphore, &format!("present semaphore {}", index));
 
         Ok(Self {
-            image,
+            image: Original::create(image),
             present_semaphore,
         })
     }
@@ -58,6 +59,6 @@ impl SwapchainImage {
     pub fn destroy(self, device: &VulkanDevice) {
         unsafe { device.handle.destroy_semaphore(self.present_semaphore, None) };
 
-        self.image.destroy(device);
+        self.image.unwrap().destroy(device);
     }
 }

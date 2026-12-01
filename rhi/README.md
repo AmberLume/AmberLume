@@ -10,7 +10,7 @@ The RHI: the traits every graphics API backend implements for the renderer. Targ
 
 - **The renderer does not know Vulkan.** It works only through these traits. A new capability is added here first, then implemented in each backend, then used by `renderer`.
 - **One trait per part, one object per trait.** The API itself, a card, the device on it, the render surface, the target, the target's image for a frame, an image, the frame ring, a frame, a command buffer, a pass. Each part holds its own state and does its own work. Its whole lifecycle is in its trait (`create`, `reset`, `begin` and `end`, `destroy`); a card, a target image and an image are handed out by the part they belong to.
-- **Parts are tied by associated types.** `Rhi` names every part of its backend. A part accepts only the parts of the same backend, so a Metal frame cannot reach a Vulkan target. The renderer is `Renderer<Backend: Rhi>`; every call is static: no `dyn`, no casts.
+- **Parts are tied by associated types.** `Rhi` names every part of its backend. A part accepts only the parts of the same backend, so a Metal frame cannot reach a Vulkan target. The renderer is `Renderer<R: Rhi>`; every call is static: no `dyn`, no casts.
 - **The renderer sees only the traits.** Inside a backend the parts know each other's concrete types: they read each other's fields and call each other's methods, as in wgpu-hal.
 - **Errors say what can happen in that part.** A part that can fail has its own error type with only the cases it can produce; the frame ring and its frames share `FrameError`.
 - **Build flags decide what is compiled, startup flags pick from it.** A build can carry several backends; each compiled backend is its own copy of the renderer.
@@ -23,17 +23,17 @@ The RHI: the traits every graphics API backend implements for the renderer. Targ
 ## How
 
 ```rust
-let rhi = Backend::create(RhiSettings { validation: Validation::OFF, frames_in_flight: 2 })?;
+let rhi = R::create(RhiSettings { validation: Validation::OFF, frames_in_flight: 2 })?;
 let physical_device = Original::create(rhi.physical_devices()?.remove(0));
-let device = Original::create(Backend::Device::create(&physical_device)?);
-let mut frame_ring = Backend::FrameRing::create(&device)?;
+let device = Original::create(R::Device::create(&physical_device)?);
+let mut frame_ring = R::FrameRing::create(&device)?;
 let render_surface = rhi.render_surface(&surface)?;
-let mut target = Backend::Target::create(&device, render_surface, PresentSettings::default())?;
+let mut target = R::Target::create(&device, render_surface, PresentSettings::default())?;
 
 let frame = frame_ring.acquire_next()?;
 let Some(image) = target.acquire_next_image()? else { return Ok(()) };
 frame.command_buffer().begin()?;
-let pass = Backend::Pass::begin(frame.command_buffer(), image.image(), LoadOp::Clear(color), StoreOp::Store);
+let pass = R::Pass::begin(frame.command_buffer(), image.image(), LoadOp::Clear(color), StoreOp::Store);
 pass.end(frame.command_buffer());
 frame.submit(&image)?;
 target.present(image)?;
@@ -54,7 +54,7 @@ rhi.destroy();
 | `Device` | The logical device on a card with its queues | `Device::create(&physical_device)` |
 | `RenderSurface` | The API's own surface for one kind of `Surface`; its size is read with `size` and changed with `resize` | `rhi.render_surface(surface)`: the backend matches the `Surface` and builds the render surface of that kind |
 | `Target` | Where frames are drawn and shown: a window through its render surface now, headless images later | `Target::create(&device, render_surface, settings)` |
-| `TargetImage` | The target's image for one frame | `target.acquire_next_image()` |
+| `TargetImage` | The target's image for one frame; it gives the image as `&Original<Image>`, and whoever keeps the image takes a `Duplicate` | `target.acquire_next_image()` |
 | `Image` | An image that describes itself: its size and format | `target_image.image()` |
 | `FrameRing` | Frames in flight: a slot per frame with its command buffer | `FrameRing::create(&device)` |
 | `Frame` | One frame: its command buffer and its submission | `Frame::create(&device)` in the frame ring; the renderer takes it from `frame_ring.acquire_next()` |

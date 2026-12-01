@@ -8,6 +8,8 @@ render = { path = "../render" }
 math = { path = "../math" }
 surface = { path = "../surface" }
 rhi = { path = "../rhi" }
+render_graph = { path = "../render_graph" }
+environment_feature = { path = "../features/environment" }
 logger = { path = "../logger" }
 utils = { path = "../utils" }
 anyhow = { workspace = true }

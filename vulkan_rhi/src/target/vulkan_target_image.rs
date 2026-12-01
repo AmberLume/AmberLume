@@ -3,7 +3,7 @@ use crate::swapchain::swapchain_image::SwapchainImage;
 use crate::vulkan_rhi::VulkanRhi;
 use ash::vk::Semaphore;
 use rhi::TargetImage;
-use utils::Duplicate;
+use utils::{Duplicate, Original};
 
 pub struct VulkanTargetImage {
     pub(crate) swapchain_image: Duplicate<SwapchainImage>,
@@ -13,7 +13,7 @@ pub struct VulkanTargetImage {
 }
 
 impl TargetImage<VulkanRhi> for VulkanTargetImage {
-    fn image(&self) -> &VulkanImage {
+    fn image(&self) -> &Original<VulkanImage> {
         &self.swapchain_image.image
     }
 }

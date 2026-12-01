@@ -4,10 +4,10 @@ use crate::target::target_error::TargetError;
 use math::Extent2D;
 use utils::Original;
 
-pub trait Target<Backend: Rhi>: Sized {
+pub trait Target<R: Rhi>: Sized {
     fn create(
-        device: &Original<Backend::Device>,
-        surface: Backend::RenderSurface,
+        device: &Original<R::Device>,
+        surface: R::RenderSurface,
         settings: PresentSettings,
     ) -> Result<Self, TargetError>;
 
@@ -15,9 +15,9 @@ pub trait Target<Backend: Rhi>: Sized {
 
     fn set_settings(&mut self, settings: PresentSettings);
 
-    fn acquire_next_image(&mut self) -> Result<Option<Backend::TargetImage>, TargetError>;
+    fn acquire_next_image(&mut self) -> Result<Option<R::TargetImage>, TargetError>;
 
-    fn present(&mut self, image: Backend::TargetImage) -> Result<(), TargetError>;
+    fn present(&mut self, image: R::TargetImage) -> Result<(), TargetError>;
 
     fn destroy(self) -> Result<(), TargetError>;
 }

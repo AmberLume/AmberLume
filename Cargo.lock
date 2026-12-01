@@ -729,6 +729,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "environment_feature"
+version = "0.0.1"
+dependencies = [
+ "anyhow",
+ "logger",
+ "render_graph",
+ "rhi",
+]
+
+[[package]]
 name = "equivalent"
 version = "1.0.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2320,6 +2330,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "render_graph"
+version = "0.0.1"
+dependencies = [
+ "anyhow",
+ "render",
+ "rhi",
+ "utils",
+]
+
+[[package]]
 name = "render_snapshot"
 version = "0.0.1"
 dependencies = [
@@ -2332,9 +2352,11 @@ name = "renderer"
 version = "0.0.1"
 dependencies = [
  "anyhow",
+ "environment_feature",
  "logger",
  "math",
  "render",
+ "render_graph",
  "rhi",
  "surface",
  "utils",
