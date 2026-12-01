@@ -14,7 +14,7 @@ pub struct VulkanWindowRenderSurface {
     pub(crate) instance: Duplicate<VulkanInstance>,
     pub(crate) handle: SurfaceKHR,
 
-    pub(crate) size: Extent2D,
+    size: Extent2D,
 }
 
 impl VulkanWindowRenderSurface {
@@ -52,6 +52,10 @@ impl VulkanWindowRenderSurface {
 }
 
 impl RenderSurface<VulkanRhi> for VulkanWindowRenderSurface {
+    fn size(&self) -> Extent2D {
+        self.size
+    }
+
     fn resize(&mut self, size: Extent2D) {
         self.size = size;
     }

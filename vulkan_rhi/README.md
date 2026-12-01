@@ -25,11 +25,10 @@ let renderer = ExplicitRender::<vulkan_rhi::VulkanRhi>::create(settings)?;
 | `ExplicitRhi` | `VulkanRhi` | `Original<VulkanInstance>`: entry, instance, surface loader, enabled extensions, the debug messenger with validation, `frames_in_flight` |
 | `PhysicalDevice` | `VulkanPhysicalDevice` | a duplicate of the instance, the `VkPhysicalDevice`, its name, kind and queue families |
 | `Device` | `VulkanDevice` | a duplicate of its card, the `VkDevice`, the swapchain loader, `DebugUtils`, `VulkanQueues`, the `VulkanResourceStateTracker` |
-| `ResourceStateTracker` | `VulkanResourceStateTracker` | the current and the pending state of each image of the device, keyed by the `VkImage` handle of the `VulkanImage`, each behind a lock |
 | `RenderSurface` | `VulkanWindowRenderSurface` | a duplicate of the instance, the window's `VkSurfaceKHR`, the size the swapchain is built for |
-| `Target` | `VulkanTarget` | a duplicate of the device, its render surface, the settings, the `VulkanSwapchain` in an `Original` once it is built, the ring of acquire semaphores and the next one, the out-of-date flag |
-| `TargetImage` | `VulkanTargetImage` | a duplicate of the swapchain and the index of its `SwapchainImage` (a `VulkanImage` and a present semaphore), its acquire semaphore |
-| `Image` | `VulkanImage` | the `VkImage`, its view, extent and format |
+| `Target` | `VulkanTarget` | a duplicate of the device, its render surface, the settings, the `VulkanSwapchain` in an `Original` once it is built, the `AcquireSemaphoreRing`, the out-of-date flag |
+| `TargetImage` | `VulkanTargetImage` | a duplicate of its `SwapchainImage` (a `VulkanImage` and a present semaphore), the image index, its acquire semaphore |
+| `Image` | `VulkanImage` | its `ImageDescription` (format, extent, mip levels, array layers), the `VkImage`, its view and the subresource range of the whole image |
 | `FrameRing` | `VulkanFrameRing` | a `VulkanFrame` per frame in flight, the next slot |
 | `Frame` | `VulkanFrame` | a duplicate of the device, its `VulkanCommandBuffer`, the timeline value of its last submission |
 | `CommandBuffer` | `VulkanCommandBuffer` | a duplicate of the device, a command pool and the `VkCommandBuffer` from it |
@@ -60,26 +59,26 @@ Files follow the parts: `instance/`, `device/`, `queue/`, `render_surface/`, `ta
 
 ### Render surface
 
-- `VulkanRhi::render_surface` matches the `Surface`: a window goes to `VulkanWindowRenderSurface::create` with the instance and its `WindowSurface`: the raw handles and the size. It checks that the instance has every extension `ash_window` needs for the display, `Unsupported` otherwise, then creates the `VkSurfaceKHR` through `ash_window`. The size stays with it: the target builds its swapchain for that size, and `Target::resize` changes it through `RenderSurface::resize`.
+- `VulkanRhi::render_surface` matches the `Surface`: a window goes to `VulkanWindowRenderSurface::create` with the instance and its `WindowSurface`: the raw handles and the size. It checks that the instance has every extension `ash_window` needs for the display, `Unsupported` otherwise, then creates the `VkSurfaceKHR` through `ash_window`. The size stays with it: the target reads it through `RenderSurface::size`, builds its swapchain for that size and changes it through `RenderSurface::resize`.
 - The target takes the render surface and destroys it in its own `destroy`, or when its `create` fails.
 
 ### Target
 
-- `create` takes the render surface and creates the acquire semaphores. A failure destroys what `create` made and the render surface. The renderer has checked with `supports_surface` that the card can present to the render surface.
+- `create` takes the render surface and creates the `AcquireSemaphoreRing`. A failure destroys what `create` made and the render surface. The renderer has checked with `supports_surface` that the card can present to the render surface.
 - One flag: the target is out of date after `create`, a `resize` to another size, `set_settings` and a suboptimal or out-of-date acquire or present. `acquire_next_image` rebuilds an out-of-date target first:
   - `SwapchainConfig::select` takes from the settings the first supported format with its color space, present mode and composite alpha, the usage and the image count clamped to the surface; the extent comes from the surface's capabilities or its size. The transform is the surface's current one; one layer, exclusive sharing and clipping are fixed;
   - a zero extent (minimized) gives no image, and the target stays out of date;
-  - a rebuild waits for the graphics queue to be idle (it also presents), builds the new swapchain from the old one and destroys the old one, which is retired even when the new one fails.
+  - a rebuild waits for the graphics queue to be idle (it also presents) and hands the old swapchain to `VulkanSwapchain::create`. It destroys the old swapchain's images first: while building the new swapchain Vulkan may free them and give the new images the same handles, and the tracker keeps states by handle. Then it builds the new swapchain from the old one and destroys the old one, which is retired even when the new one fails.
 - Out-of-date from `vkAcquireNextImageKHR` gives no image: the frame is skipped, the next acquire rebuilds. Suboptimal gives the image.
-- A swapchain image is a `SwapchainImage`: a `VulkanImage` and its present semaphore. `VulkanImage::wrap` takes the `VkImage` the swapchain owns and creates its view; `destroy` destroys the view. The target keeps the swapchain in an `Original`; the target's image for a frame keeps a duplicate of it and the image index, so a rebuild or `destroy` while an image is still out panics.
-- Acquire semaphores are a ring of `frames_in_flight + 1` binary semaphores taken in turn. One comes back after `frames_in_flight + 1` acquires, when the submission that waited on it is done: every `FrameRing::acquire_next` waits for the submission `frames_in_flight` frames back, and the extra semaphore covers an image acquired before its frame. Present semaphores belong to the swapchain images.
-- `present` waits on the image's present semaphore. Out-of-date there is not an error: the next acquire rebuilds.
+- A swapchain image is a `SwapchainImage`: a `VulkanImage` and its present semaphore. `VulkanImage::create_from_handle` takes the `VkImage` the swapchain owns, its `ImageDescription` (the config's format and extent, one mip level, one layer) and an `ImageViewDescription` (2D, color): it names the image, works out the subresource range of the whole image, creates the view over it and names the view. `destroy` destroys the view; the `VkImage` stays the swapchain's. The target keeps the swapchain in an `Original` and the swapchain keeps each `SwapchainImage` in an `Original`; the target's image for a frame keeps a duplicate of its `SwapchainImage` and the image index, so a rebuild or `destroy` while an image is still out panics.
+- Acquire semaphores live in the target's `AcquireSemaphoreRing`: `frames_in_flight + 1` binary semaphores and the next one. An acquire takes the next one; the ring moves on only when the acquire gave an image. One comes back after `frames_in_flight + 1` acquires, when the submission that waited on it is done: every `FrameRing::acquire_next` waits for the submission `frames_in_flight` frames back, and the extra semaphore covers an image acquired before its frame. Present semaphores belong to the swapchain images.
+- `present` shows the image by its index on the target's swapchain, waiting on its present semaphore. Out-of-date there is not an error: the next acquire rebuilds.
 - `destroy` waits for the graphics queue to be idle, then destroys the swapchain, the acquire semaphores and the render surface.
 
 ### Frames
 
 - `acquire_next` takes the next slot and resets it: the frame waits on the timeline for its last submission, its command buffer resets its pool. The renderer begins the command buffer itself.
-- `Frame::submit` ends the command buffer and submits it on the graphics queue, waiting on the acquire semaphore at `COLOR_ATTACHMENT_OUTPUT` and signaling the present semaphore and the next timeline value. The target image is already in `PRESENT_SRC_KHR`: the renderer moved it through the tracker.
+- `Frame::submit` moves the target image to `PRESENT` through the device's tracker, then ends the command buffer and submits it on the graphics queue, waiting on the acquire semaphore at `COLOR_ATTACHMENT_OUTPUT` and signaling the present semaphore and the next timeline value.
 - A frame's `destroy` waits on the timeline for its last submission and destroys its command buffer; the ring's `destroy` destroys every frame.
 
 ### Command buffer
@@ -88,11 +87,11 @@ Files follow the parts: `instance/`, `device/`, `queue/`, `render_surface/`, `ta
 
 ### Pass
 
-- `begin` begins dynamic rendering in `COLOR_ATTACHMENT_OPTIMAL` with the load and store ops and the clear color. The image is already in that layout: the renderer moved it through the tracker.
+- `begin` moves the image to `COLOR_ATTACHMENT` through the device's tracker, then begins dynamic rendering in `COLOR_ATTACHMENT_OPTIMAL` with the load and store ops and the clear color.
 
 ### Resource states
 
-- The device creates the tracker through `ResourceStateTracker::create` and owns it. The tracker keeps one map from an image's `VkImage` handle to its state: `VulkanImageState`, a layout, an access and a stage; requested states wait in a second map until `flush`. `VulkanImageState::create` turns an `ImageState` into those three.
-- An image is registered with its state when it is made: `SwapchainImage::create` registers its image as `Undefined`, which is `UNDEFINED` with no access at `COLOR_ATTACHMENT_OUTPUT`. That is where the frame waits on the acquire semaphore, so the first transition happens after the image is acquired. `VulkanImage::destroy` calls `forget`.
-- `transition` keeps the last requested state per image. `flush` takes every request and writes the barriers in one `vkCmdPipelineBarrier2`, each making its requested state current. It skips a request, keeping the current state, when the layout stays, neither side writes and the current access and stage already cover the requested ones. A request for an image that is not registered is dropped.
-- `ColorAttachment` is `COLOR_ATTACHMENT_OPTIMAL` with color attachment read and write at `COLOR_ATTACHMENT_OUTPUT`. `Present` is `PRESENT_SRC_KHR` with no access at `COLOR_ATTACHMENT_OUTPUT`, so the transition after the next acquire also waits on the acquire semaphore.
+- The device creates the tracker and owns it. It is not part of the contract: the pass and `submit` move their images through it. The tracker keeps one map from an image's `VkImage` handle to its state: `VulkanImageState`, a layout, an access and a stage, and the barriers waiting for `flush`. The states are constants of `VulkanImageState`: `UNDEFINED`, `COLOR_ATTACHMENT`, `PRESENT`.
+- An image is registered with its state when it is made: `SwapchainImage::create` registers its image as `UNDEFINED`: the `UNDEFINED` layout with no access at `COLOR_ATTACHMENT_OUTPUT`. That is where the frame waits on the acquire semaphore, so the first transition happens after the image is acquired. `VulkanImage::destroy` calls `forget`. Registration is required: registering an image twice, or moving or forgetting an image that is not registered, panics.
+- `transition` works out the barrier from the image's current state to the requested one over the image's subresource range, keeps it until `flush` and makes the requested state current. It keeps no barrier when the layout stays, neither side writes and the current access and stage already cover the requested ones. `flush` writes every kept barrier in one `vkCmdPipelineBarrier2`.
+- `COLOR_ATTACHMENT` is `COLOR_ATTACHMENT_OPTIMAL` with color attachment read and write at `COLOR_ATTACHMENT_OUTPUT`. `PRESENT` is `PRESENT_SRC_KHR` with no access at `COLOR_ATTACHMENT_OUTPUT`, so the transition after the next acquire also waits on the acquire semaphore.

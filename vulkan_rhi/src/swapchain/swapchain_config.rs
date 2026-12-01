@@ -10,7 +10,7 @@ use crate::target::target_error::target_error;
 use ash::vk::{
     CompositeAlphaFlagsKHR, ImageUsageFlags, PresentModeKHR, SurfaceTransformFlagsKHR,
 };
-use explicit_rhi::{PresentFormat, PresentSettings, TargetError};
+use explicit_rhi::{PresentFormat, PresentSettings, RenderSurface, TargetError};
 use math::Extent2D;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -43,7 +43,7 @@ impl SwapchainConfig {
         let present_mode = SurfacePresentMode::select(surface, physical_device, &settings.present_modes)?;
         let composite_alpha = SurfaceCompositeAlpha::select(&capabilities, &settings.composite_alphas)?;
 
-        let extent = SurfaceExtent::select(&capabilities, surface.size);
+        let extent = SurfaceExtent::select(&capabilities, surface.size());
         let image_count = SurfaceImageCount::select(&capabilities, settings.image_count);
         let usage = SurfaceImageUsage::select(&capabilities, settings.usage)?;
         let pre_transform = capabilities.current_transform;

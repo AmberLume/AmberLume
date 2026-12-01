@@ -2,10 +2,11 @@ use crate::device::vulkan_device::VulkanDevice;
 use crate::render_surface::vulkan_window_render_surface::VulkanWindowRenderSurface;
 use crate::swapchain::swapchain_config::SwapchainConfig;
 use crate::swapchain::vulkan_swapchain::VulkanSwapchain;
+use crate::target::acquire_semaphore_ring::AcquireSemaphoreRing;
 use crate::target::target_error::target_error;
 use crate::target::vulkan_target_image::VulkanTargetImage;
 use crate::vulkan_rhi::VulkanRhi;
-use ash::vk::{self, Fence, PresentInfoKHR, Semaphore, SemaphoreCreateInfo};
+use ash::vk::{self, Fence, PresentInfoKHR};
 use explicit_rhi::{PresentSettings, RenderSurface, Target, TargetError};
 use logger::info;
 use math::Extent2D;
@@ -17,9 +18,8 @@ pub struct VulkanTarget {
 
     settings: PresentSettings,
 
-    swapchain: Option<Original<VulkanSwapchain>>,
-    acquire_semaphores: Vec<Semaphore>,
-    next_acquire_semaphore: usize,
+    swapchain: Option<VulkanSwapchain>,
+    acquire_semaphores: AcquireSemaphoreRing,
 
     out_of_date: bool,
 }
@@ -30,29 +30,14 @@ impl Target<VulkanRhi> for VulkanTarget {
         surface: VulkanWindowRenderSurface,
         settings: PresentSettings,
     ) -> Result<Self, TargetError> {
-        let count = device.physical_device.instance.frames_in_flight + 1;
-        let create_info = SemaphoreCreateInfo::default();
+        let acquire_semaphores = match AcquireSemaphoreRing::create(device) {
+            Ok(acquire_semaphores) => acquire_semaphores,
+            Err(result) => {
+                surface.destroy();
 
-        let mut acquire_semaphores = Vec::with_capacity(count as usize);
-
-        for index in 0..count {
-            match unsafe { device.handle.create_semaphore(&create_info, None) } {
-                Ok(semaphore) => {
-                    device.name(semaphore, &format!("acquire semaphore {}", index));
-
-                    acquire_semaphores.push(semaphore);
-                }
-                Err(result) => {
-                    for semaphore in acquire_semaphores {
-                        unsafe { device.handle.destroy_semaphore(semaphore, None) };
-                    }
-
-                    surface.destroy();
-
-                    return Err(target_error(result));
-                }
+                return Err(target_error(result));
             }
-        }
+        };
 
         info!("Target created");
 
@@ -64,14 +49,13 @@ impl Target<VulkanRhi> for VulkanTarget {
 
             swapchain: None,
             acquire_semaphores,
-            next_acquire_semaphore: 0,
 
             out_of_date: true,
         })
     }
 
     fn resize(&mut self, size: Extent2D) {
-        if size == self.surface.size {
+        if size == self.surface.size() {
             return;
         }
 
@@ -104,18 +88,10 @@ impl Target<VulkanRhi> for VulkanTarget {
                     .map_err(target_error)?;
             }
 
-            let swapchain = VulkanSwapchain::create(
-                self.swapchain.as_deref(),
-                &self.device,
-                &self.surface,
-                config,
-            );
+            let old = self.swapchain.take();
+            let swapchain = VulkanSwapchain::create(old, &self.device, &self.surface, config)?;
 
-            if let Some(old) = self.swapchain.take() {
-                old.unwrap().destroy(&self.device);
-            }
-
-            self.swapchain = Some(Original::create(swapchain?));
+            self.swapchain = Some(swapchain);
             self.out_of_date = false;
         }
 
@@ -123,11 +99,11 @@ impl Target<VulkanRhi> for VulkanTarget {
             return Ok(None);
         };
 
-        let semaphore = self.acquire_semaphores[self.next_acquire_semaphore];
+        let semaphore = self.acquire_semaphores.next();
 
         let acquired = unsafe {
             self.device.swapchain_loader.acquire_next_image(
-                swapchain.swapchain,
+                swapchain.handle,
                 u64::MAX,
                 semaphore,
                 Fence::null(),
@@ -136,9 +112,16 @@ impl Target<VulkanRhi> for VulkanTarget {
 
         match acquired {
             Ok((index, suboptimal)) => {
-                let image = VulkanTargetImage::create(swapchain, index, semaphore);
+                let swapchain_image = swapchain.images[index as usize]
+                    .duplicate("target image");
+                let image = VulkanTargetImage {
+                    swapchain_image,
+                    index,
 
-                self.next_acquire_semaphore = (self.next_acquire_semaphore + 1) % self.acquire_semaphores.len();
+                    acquire_semaphore: semaphore,
+                };
+
+                self.acquire_semaphores.advance();
                 self.out_of_date |= suboptimal;
 
                 Ok(Some(image))
@@ -153,8 +136,12 @@ impl Target<VulkanRhi> for VulkanTarget {
     }
 
     fn present(&mut self, image: VulkanTargetImage) -> Result<(), TargetError> {
-        let wait_semaphores = [image.swapchain.images[image.index as usize].present_semaphore];
-        let swapchains = [image.swapchain.swapchain];
+        let Some(swapchain) = &self.swapchain else {
+            return Ok(());
+        };
+
+        let wait_semaphores = [image.swapchain_image.present_semaphore];
+        let swapchains = [swapchain.handle];
         let image_indices = [image.index];
         let present_info = PresentInfoKHR::default()
             .wait_semaphores(&wait_semaphores)
@@ -191,12 +178,10 @@ impl Target<VulkanRhi> for VulkanTarget {
             .map_err(target_error);
 
         if let Some(swapchain) = self.swapchain {
-            swapchain.unwrap().destroy(&self.device);
+            swapchain.destroy(&self.device);
         }
 
-        for semaphore in self.acquire_semaphores {
-            unsafe { self.device.handle.destroy_semaphore(semaphore, None) };
-        }
+        self.acquire_semaphores.destroy(&self.device);
 
         self.surface.destroy();
 

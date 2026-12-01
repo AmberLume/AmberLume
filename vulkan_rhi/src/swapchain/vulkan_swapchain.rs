@@ -7,11 +7,12 @@ use crate::target::target_error::target_error;
 use ash::vk::{Extent2D, SharingMode, SwapchainCreateInfoKHR, SwapchainKHR};
 use explicit_rhi::TargetError;
 use logger::info;
+use utils::Original;
 
 pub(crate) struct VulkanSwapchain {
-    pub swapchain: SwapchainKHR,
+    pub handle: SwapchainKHR,
 
-    pub images: Vec<SwapchainImage>,
+    pub images: Vec<Original<SwapchainImage>>,
 }
 
 impl VulkanSwapchain {
@@ -41,16 +42,16 @@ impl VulkanSwapchain {
             .clipped(true);
 
         if let Some(old) = old {
-            create_info = create_info.old_swapchain(old.swapchain);
+            create_info = create_info.old_swapchain(old.handle);
         }
 
-        let swapchain = unsafe { device.swapchain_loader.create_swapchain(&create_info, None) }
+        let handle = unsafe { device.swapchain_loader.create_swapchain(&create_info, None) }
             .map_err(target_error)?;
 
-        let images = match unsafe { device.swapchain_loader.get_swapchain_images(swapchain) } {
+        let images = match unsafe { device.swapchain_loader.get_swapchain_images(handle) } {
             Ok(images) => images,
             Err(result) => {
-                unsafe { device.swapchain_loader.destroy_swapchain(swapchain, None) };
+                unsafe { device.swapchain_loader.destroy_swapchain(handle, None) };
 
                 return Err(target_error(result));
             }
@@ -60,20 +61,20 @@ impl VulkanSwapchain {
 
         for (index, image) in images.into_iter().enumerate() {
             match SwapchainImage::create(device, image, &config, index) {
-                Ok(swapchain_image) => swapchain_images.push(swapchain_image),
+                Ok(swapchain_image) => swapchain_images.push(Original::create(swapchain_image)),
                 Err(error) => {
                     for swapchain_image in swapchain_images {
-                        swapchain_image.destroy(device);
+                        swapchain_image.unwrap().destroy(device);
                     }
 
-                    unsafe { device.swapchain_loader.destroy_swapchain(swapchain, None) };
+                    unsafe { device.swapchain_loader.destroy_swapchain(handle, None) };
 
                     return Err(error);
                 }
             }
         }
 
-        device.name(swapchain, "swapchain");
+        device.name(handle, "swapchain");
 
         info!(
             "Swapchain created: {}x{}, {:?}, {:?}, {:?}, {} images",
@@ -86,7 +87,7 @@ impl VulkanSwapchain {
         );
 
         Ok(Self {
-            swapchain,
+            handle,
 
             images: swapchain_images,
         })
@@ -94,10 +95,10 @@ impl VulkanSwapchain {
 
     pub fn destroy(self, device: &VulkanDevice) {
         for image in self.images {
-            image.destroy(device);
+            image.unwrap().destroy(device);
         }
 
-        unsafe { device.swapchain_loader.destroy_swapchain(self.swapchain, None) };
+        unsafe { device.swapchain_loader.destroy_swapchain(self.handle, None) };
 
         info!("Swapchain destroyed");
     }

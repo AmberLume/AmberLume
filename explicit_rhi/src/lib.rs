@@ -8,7 +8,6 @@ mod image;
 mod pass;
 mod render_surface;
 mod settings;
-mod state;
 mod target;
 
 pub use command::command_buffer::CommandBuffer;
@@ -35,8 +34,6 @@ pub use render_surface::render_surface::RenderSurface;
 pub use render_surface::render_surface_error::RenderSurfaceError;
 pub use settings::explicit_rhi_settings::ExplicitRhiSettings;
 pub use settings::validation::Validation;
-pub use state::image_state::ImageState;
-pub use state::resource_state_tracker::ResourceStateTracker;
 pub use target::composite_alpha::CompositeAlpha;
 pub use target::present_format::PresentFormat;
 pub use target::present_mode::PresentMode;

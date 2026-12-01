@@ -1,9 +1,9 @@
 use crate::frame::clear_color::clear_color;
 use anyhow::{Error, Result, anyhow};
 use explicit_rhi::{
-    CommandBuffer, Device, ExplicitRhi, ExplicitRhiSettings, Frame, FrameRing, ImageState, LoadOp,
-    Pass, PhysicalDevice, PhysicalDeviceKind, PresentSettings, RenderSurface, ResourceStateTracker,
-    StoreOp, Target, TargetImage,
+    CommandBuffer, Device, ExplicitRhi, ExplicitRhiSettings, Frame, FrameRing, LoadOp, Pass,
+    PhysicalDevice, PhysicalDeviceKind, PresentSettings, RenderSurface, StoreOp, Target,
+    TargetImage,
 };
 use logger::{info, warn};
 use math::Extent2D;
@@ -160,13 +160,9 @@ impl<Rhi: ExplicitRhi> Render for ExplicitRender<Rhi> {
         };
 
         let color = clear_color(snapshot.snapshot.time);
-        let tracker = self.device.resource_state_tracker();
         let command_buffer = frame.command_buffer();
 
         command_buffer.begin()?;
-
-        tracker.transition(image.image(), ImageState::ColorAttachment);
-        tracker.flush(command_buffer);
 
         let pass = Rhi::Pass::begin(
             command_buffer,
@@ -176,9 +172,6 @@ impl<Rhi: ExplicitRhi> Render for ExplicitRender<Rhi> {
         );
 
         pass.end(command_buffer);
-
-        tracker.transition(image.image(), ImageState::Present);
-        tracker.flush(command_buffer);
 
         frame.submit(&image)?;
 

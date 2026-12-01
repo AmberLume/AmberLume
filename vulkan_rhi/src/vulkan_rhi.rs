@@ -7,7 +7,6 @@ use crate::image::vulkan_image::VulkanImage;
 use crate::instance::vulkan_instance::VulkanInstance;
 use crate::pass::vulkan_pass::VulkanPass;
 use crate::render_surface::vulkan_window_render_surface::VulkanWindowRenderSurface;
-use crate::state::vulkan_resource_state_tracker::VulkanResourceStateTracker;
 use crate::target::vulkan_target::VulkanTarget;
 use crate::target::vulkan_target_image::VulkanTargetImage;
 use explicit_rhi::{ExplicitRhi, ExplicitRhiError, ExplicitRhiSettings, RenderSurfaceError};
@@ -21,7 +20,6 @@ pub struct VulkanRhi {
 impl ExplicitRhi for VulkanRhi {
     type PhysicalDevice = VulkanPhysicalDevice;
     type Device = VulkanDevice;
-    type ResourceStateTracker = VulkanResourceStateTracker;
     type RenderSurface = VulkanWindowRenderSurface;
     type Target = VulkanTarget;
     type TargetImage = VulkanTargetImage;

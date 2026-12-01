@@ -10,7 +10,7 @@ use ash::vk::{
     DeviceCreateInfo, DeviceQueueCreateInfo, Handle, PhysicalDeviceVulkan12Features,
     PhysicalDeviceVulkan13Features,
 };
-use explicit_rhi::{Device, DeviceError, PhysicalDevice, ResourceStateTracker};
+use explicit_rhi::{Device, DeviceError, PhysicalDevice};
 use logger::info;
 use utils::{Duplicate, Original, c_string_pointers};
 
@@ -98,10 +98,6 @@ impl Device<VulkanRhi> for VulkanDevice {
             queues,
             resource_state_tracker,
         })
-    }
-
-    fn resource_state_tracker(&self) -> &VulkanResourceStateTracker {
-        &self.resource_state_tracker
     }
 
     fn destroy(self) -> Result<(), DeviceError> {
