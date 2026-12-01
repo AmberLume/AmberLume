@@ -1,5 +1,5 @@
 use ash::vk;
-use explicit_rhi::RenderSurfaceError;
+use rhi::RenderSurfaceError;
 
 pub(crate) fn render_surface_error(result: vk::Result) -> RenderSurfaceError {
     match result {

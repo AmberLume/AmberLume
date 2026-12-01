@@ -1,9 +1,9 @@
-use crate::instance::explicit_rhi_error::explicit_rhi_error;
+use crate::instance::rhi_error::rhi_error;
 use ash::Entry;
 use ash::ext::validation_features;
 use ash::vk::ValidationFeatureEnableEXT;
-use explicit_rhi::{ExplicitRhiError, Validation};
 use logger::warn;
+use rhi::{RhiError, Validation};
 use std::ffi::CStr;
 
 pub(crate) struct ValidationLayer {
@@ -13,12 +13,12 @@ pub(crate) struct ValidationLayer {
 impl ValidationLayer {
     pub const NAME: &'static CStr = c"VK_LAYER_KHRONOS_validation";
 
-    pub fn create(entry: &Entry, validation: Validation) -> Result<Option<Self>, ExplicitRhiError> {
+    pub fn create(entry: &Entry, validation: Validation) -> Result<Option<Self>, RhiError> {
         if !validation.is_enabled() {
             return Ok(None);
         }
 
-        let layers = unsafe { entry.enumerate_instance_layer_properties() }.map_err(explicit_rhi_error)?;
+        let layers = unsafe { entry.enumerate_instance_layer_properties() }.map_err(rhi_error)?;
         let available = layers.iter().any(|layer| layer.layer_name_as_c_str() == Ok(Self::NAME));
 
         if !available {
@@ -48,9 +48,9 @@ impl ValidationLayer {
         Ok(Some(Self { features }))
     }
 
-    fn supports_features(entry: &Entry) -> Result<bool, ExplicitRhiError> {
+    fn supports_features(entry: &Entry) -> Result<bool, RhiError> {
         let extensions = unsafe { entry.enumerate_instance_extension_properties(Some(Self::NAME)) }
-            .map_err(explicit_rhi_error)?;
+            .map_err(rhi_error)?;
 
         Ok(extensions
             .iter()

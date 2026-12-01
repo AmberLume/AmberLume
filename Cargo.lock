@@ -70,12 +70,11 @@ dependencies = [
  "arc-swap",
  "ash",
  "bytemuck",
- "explicit_render",
- "explicit_rhi",
  "gpu",
  "gpu_data",
  "index_allocator",
  "input",
+ "legacy_render_graph",
  "logger",
  "math",
  "parking_lot",
@@ -84,12 +83,13 @@ dependencies = [
  "raw-window-handle",
  "ray_tracing",
  "render",
- "render_graph",
  "render_snapshot",
+ "renderer",
  "resource_data",
  "resource_reader",
  "resource_residency",
  "resource_store",
+ "rhi",
  "rkyv",
  "settings",
  "shipyard",
@@ -729,6 +729,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "environment_feature"
+version = "0.0.1"
+dependencies = [
+ "anyhow",
+ "logger",
+ "render_graph",
+ "rhi",
+]
+
+[[package]]
 name = "equivalent"
 version = "1.0.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -742,28 +752,6 @@ checksum = "39cab71617ae0d63f51a36d69f866391735b51691dbda63cf6f96d042b63efeb"
 dependencies = [
  "libc",
  "windows-sys 0.61.2",
-]
-
-[[package]]
-name = "explicit_render"
-version = "0.0.1"
-dependencies = [
- "anyhow",
- "explicit_rhi",
- "logger",
- "math",
- "render",
- "surface",
- "utils",
-]
-
-[[package]]
-name = "explicit_rhi"
-version = "0.0.1"
-dependencies = [
- "math",
- "surface",
- "utils",
 ]
 
 [[package]]
@@ -1319,6 +1307,20 @@ name = "lazy_static"
 version = "1.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "bbd2bcb4c963f2ddae06a2efc7e9f3591312473c50c6685e1f298068316e66fe"
+
+[[package]]
+name = "legacy_render_graph"
+version = "0.0.1"
+dependencies = [
+ "ahash",
+ "anyhow",
+ "ash",
+ "bytemuck",
+ "gpu",
+ "gpu-allocator",
+ "index_allocator",
+ "math",
+]
 
 [[package]]
 name = "libc"
@@ -2331,14 +2333,10 @@ dependencies = [
 name = "render_graph"
 version = "0.0.1"
 dependencies = [
- "ahash",
  "anyhow",
- "ash",
- "bytemuck",
- "gpu",
- "gpu-allocator",
- "index_allocator",
- "math",
+ "render",
+ "rhi",
+ "utils",
 ]
 
 [[package]]
@@ -2347,6 +2345,21 @@ version = "0.0.1"
 dependencies = [
  "index_allocator",
  "math",
+]
+
+[[package]]
+name = "renderer"
+version = "0.0.1"
+dependencies = [
+ "anyhow",
+ "environment_feature",
+ "logger",
+ "math",
+ "render",
+ "render_graph",
+ "rhi",
+ "surface",
+ "utils",
 ]
 
 [[package]]
@@ -2398,6 +2411,15 @@ dependencies = [
  "resource_reader",
  "resource_residency",
  "rkyv",
+]
+
+[[package]]
+name = "rhi"
+version = "0.0.1"
+dependencies = [
+ "math",
+ "surface",
+ "utils",
 ]
 
 [[package]]
@@ -2744,8 +2766,8 @@ version = "0.0.1"
 dependencies = [
  "bytemuck",
  "gpu",
+ "legacy_render_graph",
  "pipeline_store",
- "render_graph",
  "resource_store",
 ]
 
@@ -3085,10 +3107,10 @@ version = "0.0.1"
 dependencies = [
  "ash",
  "ash-window",
- "explicit_rhi",
  "logger",
  "math",
  "parking_lot",
+ "rhi",
  "surface",
  "utils",
 ]

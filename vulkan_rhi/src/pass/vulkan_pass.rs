@@ -1,8 +1,9 @@
 use crate::command::vulkan_command_buffer::VulkanCommandBuffer;
 use crate::image::vulkan_image::VulkanImage;
+use crate::state::vulkan_image_state::VulkanImageState;
 use crate::vulkan_rhi::VulkanRhi;
 use ash::vk::{AttachmentLoadOp, AttachmentStoreOp, ClearColorValue, ClearValue, Extent2D, ImageLayout, Offset2D, Rect2D, RenderingAttachmentInfo, RenderingInfo};
-use explicit_rhi::{LoadOp, Pass, StoreOp};
+use rhi::{Image, LoadOp, Pass, StoreOp};
 
 pub struct VulkanPass;
 
@@ -40,14 +41,19 @@ impl Pass<VulkanRhi> for VulkanPass {
         let render_area = Rect2D {
             offset: Offset2D { x: 0, y: 0 },
             extent: Extent2D {
-                width: image.extent.width,
-                height: image.extent.height,
+                width: image.size().width,
+                height: image.size().height,
             },
         };
         let rendering_info = RenderingInfo::default()
             .render_area(render_area)
             .layer_count(1)
             .color_attachments(&color_attachments);
+
+        let tracker = &command_buffer.device.resource_state_tracker;
+
+        tracker.transition(image, VulkanImageState::COLOR_ATTACHMENT);
+        tracker.flush(command_buffer);
 
         unsafe {
             command_buffer

@@ -1,5 +1,4 @@
 use ash::vk::{AccessFlags2, ImageLayout, PipelineStageFlags2};
-use explicit_rhi::ImageState;
 
 #[derive(Clone, Copy)]
 pub(crate) struct VulkanImageState {
@@ -18,23 +17,23 @@ impl VulkanImageState {
             | AccessFlags2::MEMORY_WRITE.as_raw(),
     );
 
-    pub fn create(state: ImageState) -> Self {
-        match state {
-            ImageState::Undefined => Self {
-                layout: ImageLayout::UNDEFINED,
-                access: AccessFlags2::NONE,
-                stage: PipelineStageFlags2::COLOR_ATTACHMENT_OUTPUT,
-            },
-            ImageState::ColorAttachment => Self {
-                layout: ImageLayout::COLOR_ATTACHMENT_OPTIMAL,
-                access: AccessFlags2::COLOR_ATTACHMENT_READ | AccessFlags2::COLOR_ATTACHMENT_WRITE,
-                stage: PipelineStageFlags2::COLOR_ATTACHMENT_OUTPUT,
-            },
-            ImageState::Present => Self {
-                layout: ImageLayout::PRESENT_SRC_KHR,
-                access: AccessFlags2::NONE,
-                stage: PipelineStageFlags2::COLOR_ATTACHMENT_OUTPUT,
-            },
-        }
-    }
+    pub const UNDEFINED: Self = Self {
+        layout: ImageLayout::UNDEFINED,
+        access: AccessFlags2::NONE,
+        stage: PipelineStageFlags2::COLOR_ATTACHMENT_OUTPUT,
+    };
+
+    pub const COLOR_ATTACHMENT: Self = Self {
+        layout: ImageLayout::COLOR_ATTACHMENT_OPTIMAL,
+        access: AccessFlags2::from_raw(
+            AccessFlags2::COLOR_ATTACHMENT_READ.as_raw() | AccessFlags2::COLOR_ATTACHMENT_WRITE.as_raw(),
+        ),
+        stage: PipelineStageFlags2::COLOR_ATTACHMENT_OUTPUT,
+    };
+
+    pub const PRESENT: Self = Self {
+        layout: ImageLayout::PRESENT_SRC_KHR,
+        access: AccessFlags2::NONE,
+        stage: PipelineStageFlags2::COLOR_ATTACHMENT_OUTPUT,
+    };
 }

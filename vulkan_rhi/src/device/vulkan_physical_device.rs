@@ -1,13 +1,13 @@
 use crate::device::physical_device_error::physical_device_error;
 use crate::device::queue_families::QueueFamilies;
-use crate::instance::explicit_rhi_error::explicit_rhi_error;
+use crate::instance::rhi_error::rhi_error;
 use crate::instance::vulkan_instance::VulkanInstance;
 use crate::render_surface::vulkan_window_render_surface::VulkanWindowRenderSurface;
 use crate::vulkan_rhi::VulkanRhi;
 use ash::khr::swapchain;
 use ash::vk::{self, API_VERSION_1_3, PhysicalDeviceProperties, PhysicalDeviceType};
-use explicit_rhi::{ExplicitRhiError, PhysicalDevice, PhysicalDeviceError, PhysicalDeviceKind};
 use logger::info;
+use rhi::{PhysicalDevice, PhysicalDeviceError, PhysicalDeviceKind, RhiError};
 use std::ffi::CStr;
 use utils::{Duplicate, Original};
 
@@ -24,8 +24,8 @@ pub struct VulkanPhysicalDevice {
 impl VulkanPhysicalDevice {
     pub(crate) const EXTENSIONS: [&'static CStr; 1] = [swapchain::NAME];
 
-    pub(crate) fn enumerate(instance: &Original<VulkanInstance>) -> Result<Vec<Self>, ExplicitRhiError> {
-        let handles = unsafe { instance.instance.enumerate_physical_devices() }.map_err(explicit_rhi_error)?;
+    pub(crate) fn enumerate(instance: &Original<VulkanInstance>) -> Result<Vec<Self>, RhiError> {
+        let handles = unsafe { instance.instance.enumerate_physical_devices() }.map_err(rhi_error)?;
 
         let mut physical_devices = Vec::with_capacity(handles.len());
 
@@ -69,7 +69,7 @@ impl VulkanPhysicalDevice {
         handle: vk::PhysicalDevice,
         properties: &PhysicalDeviceProperties,
         name: &str,
-    ) -> Result<Option<QueueFamilies>, ExplicitRhiError> {
+    ) -> Result<Option<QueueFamilies>, RhiError> {
         if properties.api_version < API_VERSION_1_3 {
             info!("Physical device {} is not suitable: Vulkan 1.3 is not supported", name);
 
@@ -77,7 +77,7 @@ impl VulkanPhysicalDevice {
         }
 
         let extensions = unsafe { instance.instance.enumerate_device_extension_properties(handle) }
-            .map_err(explicit_rhi_error)?;
+            .map_err(rhi_error)?;
 
         for extension in Self::EXTENSIONS {
             if !extensions.iter().any(|available| available.extension_name_as_c_str() == Ok(extension)) {

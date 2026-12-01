@@ -1,5 +1,5 @@
 use ash::vk;
-use explicit_rhi::PhysicalDeviceError;
+use rhi::PhysicalDeviceError;
 
 pub(crate) fn physical_device_error(result: vk::Result) -> PhysicalDeviceError {
     match result {

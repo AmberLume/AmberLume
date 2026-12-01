@@ -7,10 +7,9 @@ use crate::image::vulkan_image::VulkanImage;
 use crate::instance::vulkan_instance::VulkanInstance;
 use crate::pass::vulkan_pass::VulkanPass;
 use crate::render_surface::vulkan_window_render_surface::VulkanWindowRenderSurface;
-use crate::state::vulkan_resource_state_tracker::VulkanResourceStateTracker;
 use crate::target::vulkan_target::VulkanTarget;
 use crate::target::vulkan_target_image::VulkanTargetImage;
-use explicit_rhi::{ExplicitRhi, ExplicitRhiError, ExplicitRhiSettings, RenderSurfaceError};
+use rhi::{RenderSurfaceError, Rhi, RhiError, RhiSettings};
 use surface::Surface;
 use utils::Original;
 
@@ -18,10 +17,9 @@ pub struct VulkanRhi {
     pub(crate) instance: Original<VulkanInstance>,
 }
 
-impl ExplicitRhi for VulkanRhi {
+impl Rhi for VulkanRhi {
     type PhysicalDevice = VulkanPhysicalDevice;
     type Device = VulkanDevice;
-    type ResourceStateTracker = VulkanResourceStateTracker;
     type RenderSurface = VulkanWindowRenderSurface;
     type Target = VulkanTarget;
     type TargetImage = VulkanTargetImage;
@@ -31,7 +29,7 @@ impl ExplicitRhi for VulkanRhi {
     type CommandBuffer = VulkanCommandBuffer;
     type Pass = VulkanPass;
 
-    fn create(settings: ExplicitRhiSettings) -> Result<Self, ExplicitRhiError> {
+    fn create(settings: RhiSettings) -> Result<Self, RhiError> {
         let instance = VulkanInstance::create(settings)?;
 
         Ok(Self {
@@ -39,7 +37,7 @@ impl ExplicitRhi for VulkanRhi {
         })
     }
 
-    fn physical_devices(&self) -> Result<Vec<VulkanPhysicalDevice>, ExplicitRhiError> {
+    fn physical_devices(&self) -> Result<Vec<VulkanPhysicalDevice>, RhiError> {
         VulkanPhysicalDevice::enumerate(&self.instance)
     }
 

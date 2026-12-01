@@ -9,15 +9,15 @@ The interface between the engine and a renderer. Only the interface: no implemen
 ## Why
 
 - **The engine holds a renderer, not a GPU.** `AmberLume` tells the renderer what to prepare for and hands it frames. How the frame is drawn is the renderer's business.
-- **Renderers are split by the API model.** The explicit renderer works on explicit APIs (Vulkan now; DX12 and Metal as further backends), an implicit one on implicit APIs (WebGPU, WebGL2). Both implement this trait and know nothing about each other.
-- **The engine picks one.** A renderer is created through its own type, chosen by the engine at startup by a flag or by the build. It is not switched on the fly.
+- **One renderer for every API.** [`renderer`](../renderer/README.md) implements this trait once on top of [`rhi`](../rhi/README.md): Vulkan now; DX12, Metal and WebGPU as further backends.
+- **The engine picks the backend.** The renderer is created with its backend's type, chosen by the engine at startup by a flag or by the build. It is not switched on the fly.
 - **Nothing GPU-specific crosses.** The crate depends on no GPU crate: only `render_snapshot`, `surface`, `math` and `anyhow`. It builds for `wasm32`.
 
 ---
 
 ## How
 
-The engine creates the chosen renderer through its own type and holds it as `Box<dyn Render>`:
+The engine creates the renderer with the chosen backend and holds it as `Box<dyn Render>`:
 
 ```rust
 renderer.attach(&surface)?;
@@ -53,7 +53,7 @@ RenderSettings { present_mode, hdr, render_scale }
 ```
 
 - `attach` takes `&Surface` from [`surface`](../surface/README.md), `resize` takes an `Extent2D` from `math`. The renderer hands the surface to its backend as is.
-- `RenderSettings` holds only what every renderer understands. Feature settings join when the features do. Each renderer derives its own settings from them.
+- `RenderSettings` holds only what every backend understands. Feature settings join when the features do. The renderer derives the backend's settings from them.
 - `PresentMode`: `Fifo` (vsync), `Mailbox`, `Immediate`.
 
 ### Frame

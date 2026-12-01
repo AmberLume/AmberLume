@@ -9,8 +9,8 @@ use ash::vk::{
     SemaphoreWaitInfo, SubmitInfo2,
 };
 use ash::Device;
-use explicit_rhi::DeviceError;
 use parking_lot::Mutex;
+use rhi::DeviceError;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 pub(crate) struct VulkanQueue {

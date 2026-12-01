@@ -1,5 +1,5 @@
 use ash::vk::PresentModeKHR;
-use explicit_rhi::PresentMode;
+use rhi::PresentMode;
 
 pub(crate) fn vulkan_present_mode(present_mode: PresentMode) -> PresentModeKHR {
     match present_mode {

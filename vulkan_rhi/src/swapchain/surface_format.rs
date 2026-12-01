@@ -2,7 +2,7 @@ use crate::device::vulkan_physical_device::VulkanPhysicalDevice;
 use crate::render_surface::vulkan_window_render_surface::VulkanWindowRenderSurface;
 use crate::swapchain::vulkan_surface_format::vulkan_surface_format;
 use crate::target::target_error::target_error;
-use explicit_rhi::{PresentFormat, TargetError};
+use rhi::{PresentFormat, TargetError};
 
 pub(crate) struct SurfaceFormat;
 

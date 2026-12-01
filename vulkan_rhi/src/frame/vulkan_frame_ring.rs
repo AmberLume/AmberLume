@@ -1,8 +1,8 @@
 use crate::device::vulkan_device::VulkanDevice;
 use crate::frame::vulkan_frame::VulkanFrame;
 use crate::vulkan_rhi::VulkanRhi;
-use explicit_rhi::{Frame, FrameError, FrameRing};
 use logger::{info, warn};
+use rhi::{Frame, FrameError, FrameRing};
 use utils::Original;
 
 pub struct VulkanFrameRing {

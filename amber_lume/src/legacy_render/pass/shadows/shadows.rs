@@ -1,7 +1,7 @@
-use render_graph::VirtualReadback;
+use legacy_render_graph::VirtualReadback;
 use statistics::CascadeStatisticsGPU;
 use statistics::CullingIndirectRequestStatisticsGPU;
-use render_graph::VirtualData;
+use legacy_render_graph::VirtualData;
 use render_snapshot::RenderSnapshot;
 use gpu_data::MaterialGPU;
 use anyhow::Result;
@@ -12,7 +12,7 @@ use gpu::FrameProfiler;
 use crate::legacy_render::pass::temporal_denoise::denoise_signal::DenoiseSignal;
 use crate::legacy_render::pass::temporal_denoise::temporal_denoise_pass::TemporalDenoisePass;
 use crate::legacy_render::pass::culling_indirect::cull_request::CullRequest;
-use render_graph::DrawBucket;
+use legacy_render_graph::DrawBucket;
 use crate::legacy_render::draw_pool::draw_pool::DrawPool;
 use crate::legacy_render::pass::culling_indirect::culling_indirect_pass::CullingIndirectPass;
 use crate::legacy_render::pass_resources::pass_resources::PassResources;
@@ -23,11 +23,11 @@ use crate::legacy_render::pass::shadows::rt_shadow::rt_shadow_pass::RTShadowPass
 use crate::legacy_render::pass::shadows::rt_transmissive_shadow::rt_transmissive_shadow_pass::RTTransmissiveShadowPass;
 use crate::legacy_render::pass::shadows::shadow_resolve::shadow_resolve_pass::ShadowResolvePass;
 use crate::legacy_render::pass::shadows::cascade_shadows::cascade_shadows_pass::CascadeShadowsPass;
-use render_graph::PassGraph;
-use render_graph::VirtualBuffer;
-use render_graph::ImageBlueprint;
-use render_graph::ImageSize;
-use render_graph::VirtualImage;
+use legacy_render_graph::PassGraph;
+use legacy_render_graph::VirtualBuffer;
+use legacy_render_graph::ImageBlueprint;
+use legacy_render_graph::ImageSize;
+use legacy_render_graph::VirtualImage;
 use settings::LegacyRenderSettings;
 
 pub struct Shadows {

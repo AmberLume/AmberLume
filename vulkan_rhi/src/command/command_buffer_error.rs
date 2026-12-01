@@ -1,5 +1,5 @@
 use ash::vk;
-use explicit_rhi::CommandBufferError;
+use rhi::CommandBufferError;
 
 pub(crate) fn command_buffer_error(result: vk::Result) -> CommandBufferError {
     match result {

@@ -8,14 +8,14 @@ use crate::legacy_render::pass::frame_staging::gpu::entity_outline_gpu::EntityOu
 use crate::legacy_render::pass::frame_staging::gpu::camera_gpu::CameraGPU;
 use crate::legacy_render::pass::frame_staging::gpu::scene_gpu::SceneGPU;
 use crate::legacy_render::view::render_views_layout::RenderViewsLayout;
-use render_graph::FrameContext;
-use render_graph::Pass;
-use render_graph::PassResourceDeclaration;
-use render_graph::VirtualBuffer;
-use render_graph::VirtualData;
-use render_graph::PrepareScopes;
-use render_graph::RecordScopes;
-use render_graph::DataResourceScope;
+use legacy_render_graph::FrameContext;
+use legacy_render_graph::Pass;
+use legacy_render_graph::PassResourceDeclaration;
+use legacy_render_graph::VirtualBuffer;
+use legacy_render_graph::VirtualData;
+use legacy_render_graph::PrepareScopes;
+use legacy_render_graph::RecordScopes;
+use legacy_render_graph::DataResourceScope;
 use render_snapshot::RenderSnapshot;
 use math::Mat4;
 

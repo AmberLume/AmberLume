@@ -3,9 +3,9 @@ use crate::render_surface::render_surface_error::render_surface_error;
 use crate::vulkan_rhi::VulkanRhi;
 use ash::vk::SurfaceKHR;
 use ash_window::{create_surface, enumerate_required_extensions};
-use explicit_rhi::{RenderSurface, RenderSurfaceError};
 use logger::info;
 use math::Extent2D;
+use rhi::{RenderSurface, RenderSurfaceError};
 use std::ffi::CStr;
 use surface::WindowSurface;
 use utils::{Duplicate, Original};
@@ -14,7 +14,7 @@ pub struct VulkanWindowRenderSurface {
     pub(crate) instance: Duplicate<VulkanInstance>,
     pub(crate) handle: SurfaceKHR,
 
-    pub(crate) size: Extent2D,
+    size: Extent2D,
 }
 
 impl VulkanWindowRenderSurface {
@@ -52,6 +52,10 @@ impl VulkanWindowRenderSurface {
 }
 
 impl RenderSurface<VulkanRhi> for VulkanWindowRenderSurface {
+    fn size(&self) -> Extent2D {
+        self.size
+    }
+
     fn resize(&mut self, size: Extent2D) {
         self.size = size;
     }

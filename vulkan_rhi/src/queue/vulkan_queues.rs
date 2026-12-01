@@ -2,7 +2,7 @@ use crate::device::debug_utils::DebugUtils;
 use crate::device::vulkan_physical_device::VulkanPhysicalDevice;
 use crate::queue::vulkan_queue::VulkanQueue;
 use ash::Device;
-use explicit_rhi::DeviceError;
+use rhi::DeviceError;
 
 pub(crate) struct VulkanQueues {
     pub graphics: VulkanQueue,

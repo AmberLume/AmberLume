@@ -1,69 +1,67 @@
 use crate::command::vulkan_command_buffer::VulkanCommandBuffer;
 use crate::image::vulkan_image::VulkanImage;
 use crate::state::vulkan_image_state::VulkanImageState;
-use crate::vulkan_rhi::VulkanRhi;
 use ash::vk::{DependencyInfo, Image, ImageMemoryBarrier2};
-use explicit_rhi::{ImageState, ResourceStateTracker};
 use parking_lot::Mutex;
 use std::collections::HashMap;
 
-pub struct VulkanResourceStateTracker {
+pub(crate) struct VulkanResourceStateTracker {
     images: Mutex<HashMap<Image, VulkanImageState>>,
-    pending: Mutex<HashMap<Image, VulkanImageState>>,
+    pending: Mutex<Vec<ImageMemoryBarrier2<'static>>>,
 }
 
-impl ResourceStateTracker<VulkanRhi> for VulkanResourceStateTracker {
-    fn create() -> Self {
+impl VulkanResourceStateTracker {
+    pub fn create() -> Self {
         Self {
             images: Mutex::new(HashMap::new()),
-            pending: Mutex::new(HashMap::new()),
+            pending: Mutex::new(Vec::new()),
         }
     }
 
-    fn register(&self, image: &VulkanImage, state: ImageState) {
-        self.images.lock().insert(image.handle, VulkanImageState::create(state));
+    pub fn register(&self, image: &VulkanImage, state: VulkanImageState) {
+        if self.images.lock().insert(image.handle, state).is_some() {
+            panic!("Image {:?} is already registered", image.handle);
+        }
     }
 
-    fn transition(&self, image: &VulkanImage, state: ImageState) {
-        self.pending.lock().insert(image.handle, VulkanImageState::create(state));
-    }
-
-    fn flush(&self, command_buffer: &mut VulkanCommandBuffer) {
+    pub fn transition(&self, image: &VulkanImage, state: VulkanImageState) {
         let mut images = self.images.lock();
-        let mut pending = self.pending.lock();
 
-        let mut barriers = Vec::with_capacity(pending.len());
+        let Some(current) = images.get_mut(&image.handle) else {
+            panic!("Image {:?} is not registered", image.handle);
+        };
 
-        for (image, next) in pending.drain() {
-            let Some(current) = images.get_mut(&image) else { continue };
+        let writes = current.access.intersects(VulkanImageState::WRITE_ACCESS)
+            || state.access.intersects(VulkanImageState::WRITE_ACCESS);
 
-            let writes = current.access.intersects(VulkanImageState::WRITE_ACCESS)
-                || next.access.intersects(VulkanImageState::WRITE_ACCESS);
-
-            if current.layout == next.layout && !writes && current.access.contains(next.access) && current.stage.contains(next.stage) {
-                continue;
-            }
-
-            barriers.push(
-                ImageMemoryBarrier2::default()
-                    .src_stage_mask(current.stage)
-                    .src_access_mask(current.access)
-                    .dst_stage_mask(next.stage)
-                    .dst_access_mask(next.access)
-                    .old_layout(current.layout)
-                    .new_layout(next.layout)
-                    .image(image)
-                    .subresource_range(VulkanImage::SUBRESOURCE_RANGE),
-            );
-
-            *current = next;
-        }
-
-        if barriers.is_empty() {
+        if current.layout == state.layout && !writes && current.access.contains(state.access) && current.stage.contains(state.stage) {
             return;
         }
 
-        let dependency_info = DependencyInfo::default().image_memory_barriers(&barriers);
+        self.pending.lock().push(
+            ImageMemoryBarrier2::default()
+                .src_stage_mask(current.stage)
+                .src_access_mask(current.access)
+                .dst_stage_mask(state.stage)
+                .dst_access_mask(state.access)
+                .old_layout(current.layout)
+                .new_layout(state.layout)
+                .image(image.handle)
+                .subresource_range(image.subresource_range),
+        );
+
+        *current = state;
+    }
+
+    pub fn flush(&self, command_buffer: &VulkanCommandBuffer) {
+        let mut pending = self.pending.lock();
+
+        if pending.is_empty() {
+            return;
+        }
+
+        let dependency_info = DependencyInfo::default()
+            .image_memory_barriers(&pending);
 
         unsafe {
             command_buffer
@@ -71,10 +69,13 @@ impl ResourceStateTracker<VulkanRhi> for VulkanResourceStateTracker {
                 .handle
                 .cmd_pipeline_barrier2(command_buffer.handle, &dependency_info)
         };
+
+        pending.clear();
     }
 
-    fn forget(&self, image: &VulkanImage) {
-        self.images.lock().remove(&image.handle);
-        self.pending.lock().remove(&image.handle);
+    pub fn forget(&self, image: &VulkanImage) {
+        if self.images.lock().remove(&image.handle).is_none() {
+            panic!("Image {:?} is not registered", image.handle);
+        }
     }
 }

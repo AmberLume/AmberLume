@@ -1,5 +1,5 @@
 use ash::vk;
-use explicit_rhi::Format;
+use rhi::Format;
 
 pub(crate) fn vulkan_format(format: Format) -> vk::Format {
     match format {

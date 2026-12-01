@@ -4,7 +4,7 @@ version = "0.0.1"
 edition = "2024"
 
 [dependencies]
-render_graph = { path = "../render_graph" }
+legacy_render_graph = { path = "../legacy_render_graph" }
 resource_store = { path = "../resource_store" }
 pipeline_store = { path = "../pipeline_store" }
 gpu = { path = "../gpu" }

@@ -5,15 +5,15 @@ use ash::vk::{
 use std::slice;
 use gpu::ResourceFactories;
 use ray_tracing::{instances_geometry, tlas_build_geometry_info};
-use render_graph::DataResourceScope;
-use render_graph::FrameContext;
-use render_graph::Pass;
-use render_graph::PassResourceDeclaration;
-use render_graph::PrepareScopes;
-use render_graph::RecordScopes;
-use render_graph::VirtualAccelerationStructure;
-use render_graph::VirtualBuffer;
-use render_graph::VirtualData;
+use legacy_render_graph::DataResourceScope;
+use legacy_render_graph::FrameContext;
+use legacy_render_graph::Pass;
+use legacy_render_graph::PassResourceDeclaration;
+use legacy_render_graph::PrepareScopes;
+use legacy_render_graph::RecordScopes;
+use legacy_render_graph::VirtualAccelerationStructure;
+use legacy_render_graph::VirtualBuffer;
+use legacy_render_graph::VirtualData;
 use render_snapshot::RenderSnapshot;
 
 pub struct TLASBuildPass {

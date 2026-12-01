@@ -1,10 +1,11 @@
 use crate::command::vulkan_command_buffer::VulkanCommandBuffer;
 use crate::device::vulkan_device::VulkanDevice;
 use crate::frame::frame_error::{command_buffer_frame_error, frame_error};
+use crate::state::vulkan_image_state::VulkanImageState;
 use crate::target::vulkan_target_image::VulkanTargetImage;
 use crate::vulkan_rhi::VulkanRhi;
 use ash::vk::{PipelineStageFlags2, SemaphoreSubmitInfo};
-use explicit_rhi::{CommandBuffer, Frame, FrameError};
+use rhi::{CommandBuffer, Frame, FrameError, TargetImage};
 use utils::{Duplicate, Original};
 
 pub struct VulkanFrame {
@@ -44,13 +45,18 @@ impl Frame<VulkanRhi> for VulkanFrame {
     }
 
     fn submit(&mut self, image: &VulkanTargetImage) -> Result<(), FrameError> {
+        let tracker = &self.device.resource_state_tracker;
+
+        tracker.transition(image.image(), VulkanImageState::PRESENT);
+        tracker.flush(&self.command_buffer);
+
         self.command_buffer.end().map_err(command_buffer_frame_error)?;
 
         let waits = [SemaphoreSubmitInfo::default()
             .semaphore(image.acquire_semaphore)
             .stage_mask(PipelineStageFlags2::COLOR_ATTACHMENT_OUTPUT)];
         let signal = SemaphoreSubmitInfo::default()
-            .semaphore(image.swapchain.images[image.index as usize].present_semaphore)
+            .semaphore(image.swapchain_image.present_semaphore)
             .stage_mask(PipelineStageFlags2::ALL_COMMANDS);
 
         let submitted = self
