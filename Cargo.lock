@@ -3107,6 +3107,7 @@ version = "0.0.1"
 dependencies = [
  "ash",
  "ash-window",
+ "gpu-allocator",
  "logger",
  "math",
  "parking_lot",

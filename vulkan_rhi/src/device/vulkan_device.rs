@@ -10,7 +10,9 @@ use ash::vk::{
     DeviceCreateInfo, DeviceQueueCreateInfo, Handle, PhysicalDeviceVulkan12Features,
     PhysicalDeviceVulkan13Features,
 };
+use gpu_allocator::vulkan::{Allocator, AllocatorCreateDesc};
 use logger::info;
+use parking_lot::Mutex;
 use rhi::{Device, DeviceError, PhysicalDevice};
 use utils::{Duplicate, Original, c_string_pointers};
 
@@ -22,6 +24,7 @@ pub struct VulkanDevice {
     debug_utils: Option<DebugUtils>,
 
     pub(crate) queues: VulkanQueues,
+    pub(crate) allocator: Mutex<Allocator>,
     pub(crate) resource_state_tracker: VulkanResourceStateTracker,
 }
 
@@ -84,6 +87,24 @@ impl Device<VulkanRhi> for VulkanDevice {
             }
         };
 
+        let allocator = match Allocator::new(&AllocatorCreateDesc {
+            instance: physical_device.instance.instance.clone(),
+            device: handle.clone(),
+            physical_device: physical_device.handle,
+            debug_settings: Default::default(),
+            buffer_device_address: false,
+            allocation_sizes: Default::default(),
+        }) {
+            Ok(allocator) => allocator,
+            Err(error) => {
+                queues.destroy(&handle);
+
+                unsafe { handle.destroy_device(None) };
+
+                return Err(DeviceError::Unexpected(format!("{:?}", error)));
+            }
+        };
+
         let resource_state_tracker = VulkanResourceStateTracker::create();
 
         info!("Device created: {}", physical_device.name());
@@ -96,12 +117,15 @@ impl Device<VulkanRhi> for VulkanDevice {
             debug_utils,
 
             queues,
+            allocator: Mutex::new(allocator),
             resource_state_tracker,
         })
     }
 
     fn destroy(self) -> Result<(), DeviceError> {
         let idle = unsafe { self.handle.device_wait_idle() }.map_err(device_error);
+
+        drop(self.allocator);
 
         self.queues.destroy(&self.handle);
 
