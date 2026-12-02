@@ -9,7 +9,7 @@ The RHI: the traits every graphics API backend implements for the renderer. Targ
 ## Why
 
 - **The renderer does not know Vulkan.** It works only through these traits. A new capability is added here first, then implemented in each backend, then used by `renderer`.
-- **One trait per part, one object per trait.** The API itself, a card, the device on it, the render surface, the target, the target's image for a frame, an image, the frame ring, a frame, a command buffer, a pass. Each part holds its own state and does its own work. Its whole lifecycle is in its trait (`create`, `reset`, `begin` and `end`, `destroy`); a card, a target image and an image are handed out by the part they belong to.
+- **One trait per part, one object per trait.** The API itself, a card, the device on it, the render surface, the target, the target's image for a frame, an image, the frame ring, a frame, a command buffer, a pass. Each part holds its own state and does its own work. Its whole lifecycle is in its trait (`create`, `reset`, `begin` and `end`, `destroy`); a card and a target image are handed out by the part they belong to; an image is either made by `Image::create` or handed out by a target.
 - **Parts are tied by associated types.** `Rhi` names every part of its backend. A part accepts only the parts of the same backend, so a Metal frame cannot reach a Vulkan target. The renderer is `Renderer<R: Rhi>`; every call is static: no `dyn`, no casts.
 - **The renderer sees only the traits.** Inside a backend the parts know each other's concrete types: they read each other's fields and call each other's methods, as in wgpu-hal.
 - **Errors say what can happen in that part.** A part that can fail has its own error type with only the cases it can produce; the frame ring and its frames share `FrameError`.
@@ -55,7 +55,7 @@ rhi.destroy();
 | `RenderSurface` | The API's own surface for one kind of `Surface`; its size is read with `size` and changed with `resize` | `rhi.render_surface(surface)`: the backend matches the `Surface` and builds the render surface of that kind |
 | `Target` | Where frames are drawn and shown: a window through its render surface now, headless images later | `Target::create(&device, render_surface, settings)` |
 | `TargetImage` | The target's image for one frame; it gives the image as `&Original<Image>`, and whoever keeps the image takes a `Duplicate` | `target.acquire_next_image()` |
-| `Image` | An image that describes itself: its size and format | `target_image.image()` |
+| `Image` | An image that describes itself: its size and format. `Image::create` makes one with its own memory from an `ImageDescription`, `destroy` releases both | `Image::create(&device, description, label)`, `target_image.image()` |
 | `FrameRing` | Frames in flight: a slot per frame with its command buffer | `FrameRing::create(&device)` |
 | `Frame` | One frame: its command buffer and its submission | `Frame::create(&device)` in the frame ring; the renderer takes it from `frame_ring.acquire_next()` |
 | `CommandBuffer` | The list of a frame's commands: `reset`, `begin` and `end` of its recording, other parts write into it in between; `acquire_next` resets it, the renderer begins it, `Frame::submit` ends it | `CommandBuffer::create(&device)` in the frame; the renderer takes it from `frame.command_buffer()` |
@@ -87,6 +87,7 @@ rhi.destroy();
 | `TargetError` | `Unsupported`, `SurfaceLost`, `DeviceLost`, `OutOfMemory`, `Unexpected` |
 | `FrameError` | `DeviceLost`, `OutOfMemory`, `Unexpected` |
 | `CommandBufferError` | `OutOfMemory`, `Unexpected` |
+| `ImageError` | `OutOfMemory`, `Unexpected` |
 
 `Unexpected` carries what the API returned when it fits no other case.
 
@@ -103,6 +104,7 @@ CompositeAlpha { Opaque, PreMultiplied, PostMultiplied, Inherit }
 Format { Bgra8UnormSrgb, Rgba8UnormSrgb }
 ColorSpace { SrgbNonlinear }
 ImageUsage { color_attachment }
+ImageDescription { format: Format, extent, usage: ImageUsage, mip_levels, array_layers }
 LoadOp { Clear(ClearColor), Load, DontCare }
 StoreOp { Store, DontCare }
 ClearColor { red, green, blue, alpha }
@@ -125,7 +127,7 @@ ClearColor { red, green, blue, alpha }
 | `Target` | `VkSwapchainKHR`, rebuilt from the old one | `IDXGISwapChain` from the factory and the direct queue, `ResizeBuffers` | the layer's `drawableSize` and `maximumDrawableCount` | the context set up with `configure`, again on resize |
 | `acquire_next_image` | `vkAcquireNextImageKHR` with a binary semaphore | the frame latency waitable object, `GetCurrentBackBufferIndex` | `nextDrawable` | `getCurrentTexture` |
 | `present` | `vkQueuePresentKHR` | `Present1` | the drawable presented by a command buffer after the frame's one | the browser shows the texture after the frame's task; `SurfaceTexture::present` natively |
-| `Image` | `VkImage` and its `VkImageView` | `ID3D12Resource` and its render target view | `MTLTexture` | `GPUTexture` and its `GPUTextureView` |
+| `Image` | `VkImage` and its `VkImageView`, memory from the allocator | `ID3D12Resource` and its render target view, a committed or placed resource | `MTLTexture` from the device or a heap | `GPUTexture` and its `GPUTextureView` |
 | `FrameRing` | a command pool per slot, a wait on the timeline | a command allocator per slot, a wait on the fence | a command buffer per frame from the queue, a wait on the shared event | a command encoder per frame; nothing to wait on: the browser paces frames, `onSubmittedWorkDone` reports finished work |
 | `Frame::submit` | `vkQueueSubmit2`: waits on the image, signals it drawn and the timeline | `ExecuteCommandLists`, `Signal` | `commit`, `encodeSignalEvent` | `GPUQueue.submit` |
 | `Pass` | `vkCmdBeginRendering` with load and store ops | `BeginRenderPass` with beginning and ending access | a render command encoder from a render pass descriptor | `beginRenderPass` with `loadOp` and `storeOp` |

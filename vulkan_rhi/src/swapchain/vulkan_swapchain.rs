@@ -1,4 +1,5 @@
 use crate::device::vulkan_device::VulkanDevice;
+use crate::image::vulkan_image_usage::vulkan_image_usage;
 use crate::render_surface::vulkan_window_render_surface::VulkanWindowRenderSurface;
 use crate::swapchain::swapchain_config::SwapchainConfig;
 use crate::swapchain::swapchain_image::SwapchainImage;
@@ -7,7 +8,7 @@ use crate::target::target_error::target_error;
 use ash::vk::{Extent2D, SharingMode, SwapchainCreateInfoKHR, SwapchainKHR};
 use logger::info;
 use rhi::TargetError;
-use utils::Original;
+use utils::{Duplicate, Original};
 
 pub(crate) struct VulkanSwapchain {
     pub handle: SwapchainKHR,
@@ -18,7 +19,7 @@ pub(crate) struct VulkanSwapchain {
 impl VulkanSwapchain {
     pub fn create(
         old: Option<Self>,
-        device: &VulkanDevice,
+        device: &Duplicate<VulkanDevice>,
         surface: &VulkanWindowRenderSurface,
         config: SwapchainConfig,
     ) -> Result<Self, TargetError> {
@@ -34,7 +35,7 @@ impl VulkanSwapchain {
                 height: config.extent.height,
             })
             .image_array_layers(1)
-            .image_usage(config.usage)
+            .image_usage(vulkan_image_usage(config.usage))
             .image_sharing_mode(SharingMode::EXCLUSIVE)
             .pre_transform(config.pre_transform)
             .composite_alpha(config.composite_alpha)

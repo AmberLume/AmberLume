@@ -1,13 +1,12 @@
 use crate::device::vulkan_device::VulkanDevice;
-use crate::image::image_description::ImageDescription;
 use crate::image::image_view_description::ImageViewDescription;
 use crate::image::vulkan_image::VulkanImage;
 use crate::state::vulkan_image_state::VulkanImageState;
 use crate::swapchain::swapchain_config::SwapchainConfig;
 use crate::target::target_error::target_error;
-use ash::vk::{Image, ImageAspectFlags, ImageViewType, Semaphore, SemaphoreCreateInfo};
-use rhi::TargetError;
-use utils::Original;
+use ash::vk::{self, ImageViewType, Semaphore, SemaphoreCreateInfo};
+use rhi::{Image, ImageDescription, TargetError};
+use utils::{Duplicate, Original};
 
 pub(crate) struct SwapchainImage {
     pub image: Original<VulkanImage>,
@@ -16,8 +15,8 @@ pub(crate) struct SwapchainImage {
 
 impl SwapchainImage {
     pub fn create(
-        device: &VulkanDevice,
-        handle: Image,
+        device: &Duplicate<VulkanDevice>,
+        handle: vk::Image,
         config: &SwapchainConfig,
         index: usize,
     ) -> Result<Self, TargetError> {
@@ -25,15 +24,20 @@ impl SwapchainImage {
         let description = ImageDescription {
             format: config.present_format.format,
             extent: config.extent,
+            usage: config.usage,
             mip_levels: 1,
             array_layers: 1,
         };
         let view_description = ImageViewDescription {
             view_type: ImageViewType::TYPE_2D,
-            aspect: ImageAspectFlags::COLOR,
         };
-        let image = VulkanImage::create_from_handle(device, handle, description, view_description, &name)
-            .map_err(target_error)?;
+        let image = VulkanImage::create_from_handle(
+            device.duplicate("swapchain image"),
+            handle, 
+            description, 
+            view_description,
+            &name,
+        ).map_err(target_error)?;
 
         device.resource_state_tracker.register(&image, VulkanImageState::UNDEFINED);
 
@@ -42,7 +46,7 @@ impl SwapchainImage {
         } {
             Ok(present_semaphore) => present_semaphore,
             Err(result) => {
-                image.destroy(device);
+                image.destroy();
 
                 return Err(target_error(result));
             }
@@ -59,6 +63,6 @@ impl SwapchainImage {
     pub fn destroy(self, device: &VulkanDevice) {
         unsafe { device.handle.destroy_semaphore(self.present_semaphore, None) };
 
-        self.image.unwrap().destroy(device);
+        self.image.unwrap().destroy();
     }
 }

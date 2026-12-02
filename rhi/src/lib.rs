@@ -24,6 +24,8 @@ pub use frame::frame_error::FrameError;
 pub use frame::frame_ring::FrameRing;
 pub use image::clear_color::ClearColor;
 pub use image::image::Image;
+pub use image::image_description::ImageDescription;
+pub use image::image_error::ImageError;
 pub use image::image_usage::ImageUsage;
 pub use pass::load_op::LoadOp;
 pub use pass::pass::Pass;
