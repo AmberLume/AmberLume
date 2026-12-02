@@ -3,10 +3,10 @@ use environment_feature::EnvironmentFeature;
 use logger::{info, warn};
 use math::Extent2D;
 use render::{FrameSnapshot, Render, RenderSettings};
-use render_graph::{Graph, VirtualImage};
+use render_graph::{Graph, ImageBlueprint, ImageSize, VirtualImage};
 use rhi::{
-    CommandBuffer, Device, Frame, FrameRing, PhysicalDevice, PhysicalDeviceKind, PresentSettings,
-    RenderSurface, Rhi, RhiSettings, Target, TargetImage,
+    CommandBuffer, Device, Format, Frame, FrameRing, Image, ImageUsage, PhysicalDevice,
+    PhysicalDeviceKind, PresentSettings, RenderSurface, Rhi, RhiSettings, Target, TargetImage,
 };
 use surface::Surface;
 use utils::Original;
@@ -66,6 +66,19 @@ impl<R: Rhi> Renderer<R> {
 
         let mut graph = Graph::create();
         let target_image = graph.image_scope().get_placeholder();
+
+        graph.image_scope().create_from_description(
+            "main",
+            ImageBlueprint {
+                size: ImageSize::Target { pow: 0 },
+                format: Format::Rgba8UnormSrgb,
+                usage: ImageUsage {
+                    color_attachment: true,
+                },
+                mip_levels: 1,
+                array_layers: 1,
+            },
+        );
 
         graph.add(EnvironmentFeature::create(target_image));
 
@@ -176,7 +189,9 @@ impl<R: Rhi> Render for Renderer<R> {
 
         command_buffer.begin()?;
 
+        self.graph.image_scope().set_target_size(&self.device, image.image().size())?;
         self.graph.image_scope().rebind_image(self.target_image, image.image().duplicate("image scope"));
+
         self.graph.execute(command_buffer, &snapshot)?;
 
         frame.submit(&image)?;

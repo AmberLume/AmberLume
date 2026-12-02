@@ -2334,6 +2334,7 @@ name = "render_graph"
 version = "0.0.1"
 dependencies = [
  "anyhow",
+ "math",
  "render",
  "rhi",
  "utils",

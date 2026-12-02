@@ -52,5 +52,7 @@ impl<R: Rhi> Graph<R> {
         for feature in self.features {
             feature.destroy();
         }
+
+        self.image_scope.destroy();
     }
 }
