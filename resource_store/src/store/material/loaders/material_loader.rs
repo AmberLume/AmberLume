@@ -5,7 +5,7 @@ use crate::store::material::backend::material_config::MaterialConfig;
 use crate::store::persistent::persistent_images::PersistentImages;
 use anyhow::Result;
 use resource_data::material_data::ArchivedMaterialData;
-use resource_reader::ResourceReader;
+use resources::ResourceReader;
 use resource_residency::ResRef;
 use resource_residency::ResourceProvider;
 use rkyv::access;

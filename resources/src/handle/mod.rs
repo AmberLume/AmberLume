@@ -17,11 +17,11 @@ macro_rules! resource_handle {
     };
 }
 
-resource_handle!(SceneResource);
-resource_handle!(MeshResource);
-resource_handle!(SkeletonResource);
-resource_handle!(AnimationResource);
-resource_handle!(PhysicalBodyResource);
-resource_handle!(MaterialResource);
-resource_handle!(ShaderResource);
-resource_handle!(TextureResource);
+pub(crate) mod animation_resource;
+pub(crate) mod material_resource;
+pub(crate) mod mesh_resource;
+pub(crate) mod physical_body_resource;
+pub(crate) mod scene_resource;
+pub(crate) mod shader_resource;
+pub(crate) mod skeleton_resource;
+pub(crate) mod texture_resource;

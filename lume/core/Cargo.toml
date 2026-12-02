@@ -14,7 +14,7 @@ animation = { path = "../../animation" }
 gpu = { path = "../../gpu" }
 input = { path = "../../input" }
 physics = { path = "../../physics" }
-resource_reader = { path = "../../resource_reader" }
+resources = { path = "../../resources" }
 logger = { path = "../../logger" }
 math = { path = "../../math" }
 anyhow = { workspace = true }

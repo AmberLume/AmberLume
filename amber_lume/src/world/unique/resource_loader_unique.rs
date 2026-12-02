@@ -1,6 +1,6 @@
 use std::sync::Arc;
 use shipyard::Unique;
-use resource_reader::ResourceReader;
+use resources::ResourceReader;
 
 #[derive(Unique)]
 pub struct ResourceLoaderUnique {

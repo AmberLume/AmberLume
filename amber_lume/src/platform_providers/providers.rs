@@ -1,4 +1,4 @@
-use resource_reader::IOProvider;
+use resources::IOProvider;
 use gpu::SurfaceProvider;
 use std::sync::Arc;
 

@@ -1,6 +1,6 @@
-use crate::resource_reader::ResourceReader;
+use crate::reader::resource_reader::ResourceReader;
 use anyhow::Result;
-use resource_data::resource_handle::SceneResource;
+use crate::handle::scene_resource::SceneResource;
 use resource_data::scene_data::{ArchivedSceneData, SceneData};
 use rkyv::rancor::Error;
 use rkyv::{access, deserialize};

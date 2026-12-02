@@ -1,13 +1,13 @@
-use crate::asset_bytes_source::AssetBytesSource;
-use crate::io_provider::IOProvider;
+use crate::io::asset_bytes_source::AssetBytesSource;
+use crate::io::io_provider::IOProvider;
 use alpaca::alpaca::index_entry::IndexEntry;
 use alpaca::unpacker::alpaca_reader::AlpacaReader;
 use anyhow::Result;
 use std::collections::HashMap;
 use std::sync::Arc;
 use logger::info;
-use crate::resource_entry_index::ResourceEntryIndex;
-use crate::resource_reader::ResourceReader;
+use crate::reader::resource_entry_index::ResourceEntryIndex;
+use crate::reader::resource_reader::ResourceReader;
 
 pub struct AlpacaResourceReader {
     alpacas: Vec<AlpacaReader>,

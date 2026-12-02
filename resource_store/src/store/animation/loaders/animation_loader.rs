@@ -5,7 +5,7 @@ use crate::store::skeleton::loaders::skeleton_loader::SkeletonLoader;
 use anyhow::Result;
 use gpu_data::AnimationFrameGPU;
 use resource_data::animation_data::ArchivedAnimationData;
-use resource_reader::ResourceReader;
+use resources::ResourceReader;
 use resource_residency::ResRef;
 use resource_residency::ResourceProvider;
 use rkyv::access;

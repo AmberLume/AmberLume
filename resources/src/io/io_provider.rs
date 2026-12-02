@@ -1,4 +1,4 @@
-use crate::asset_bytes::AssetBytes;
+use crate::io::asset_bytes::AssetBytes;
 use anyhow::Result;
 use std::path::{Path, PathBuf};
 

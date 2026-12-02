@@ -10,7 +10,7 @@ resource_data = { path = "../resource_data" }
 physics = { path = "../physics" }
 terrain = { path = "../terrain" }
 input = { path = "../input" }
-resource_reader = { path = "../resource_reader" }
+resources = { path = "../resources" }
 gpu_data = { path = "../gpu_data" }
 resource_store = { path = "../resource_store" }
 pipeline_store = { path = "../pipeline_store" }

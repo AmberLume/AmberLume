@@ -1,5 +1,5 @@
 use alpaca::unpacker::asset_data::AssetData;
-use crate::asset_bytes::AssetBytes;
+use crate::io::asset_bytes::AssetBytes;
 
 pub struct AssetBytesSource {
     asset: Box<dyn AssetBytes>,
