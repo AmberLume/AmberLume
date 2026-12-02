@@ -1,3 +1,4 @@
+mod buffer;
 mod command;
 mod device;
 mod format;
@@ -10,6 +11,11 @@ mod rhi_error;
 mod settings;
 mod target;
 
+pub use buffer::buffer::Buffer;
+pub use buffer::buffer_description::BufferDescription;
+pub use buffer::buffer_error::BufferError;
+pub use buffer::buffer_usage::BufferUsage;
+pub use buffer::memory_location::MemoryLocation;
 pub use command::command_buffer::CommandBuffer;
 pub use command::command_buffer_error::CommandBufferError;
 pub use device::device::Device;

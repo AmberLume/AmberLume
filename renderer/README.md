@@ -12,14 +12,14 @@ The renderer: implements `render::Render` on top of [`rhi`](../rhi/README.md), o
 - **The card is picked once.** `create` takes a card from the RHI, a discrete one over the others, and makes the device and the frame ring on it. They live as long as the renderer.
 - **Only the target lives with the surface.** `attach` builds the render surface, checks that the card can show frames on it and creates the target; `detach` destroys the target with its render surface. The renderer and its device survive a detach, so a surface can be attached again at runtime: the same window, another one, or a headless one later. Without a target the renderer draws nothing.
 - **The renderer does not know what the surface is.** It hands the `Surface` to the backend as is and keeps it nowhere; a window or headless is decided by whoever builds it.
-- **The frame is a graph of features.** `create` builds a [`render_graph`](../render_graph/README.md) once: it imports the target image, keeps its handle and adds [`environment_feature`](../features/environment/README.md) with it. It also creates `main`, the image the frame will be drawn into: the target's size, `Rgba8UnormSrgb`, no HDR. Nothing draws into it yet: the environment clears the target until postprocessing brings `main` to the target. Every frame it gives the graph's scope the device and the target's size, rebinds a duplicate of the target's image to the handle and runs the graph with the command buffer and the snapshot.
+- **The frame is a graph of features.** `create` builds a [`render_graph`](../render_graph/README.md) once, with its frame heap from `GraphSettings`: it imports the target image, keeps its handle and adds [`environment_feature`](../features/environment/README.md) with it. It also creates `main`, the image the frame will be drawn into: the target's size, `Rgba8UnormSrgb`, no HDR. Nothing draws into it yet: the environment clears the target until postprocessing brings `main` to the target. Every frame it begins the graph's buffer slice scope with the frame's index, gives the image scope the device and the target's size, binds a duplicate of the target's image to the handle and runs the graph with the command buffer and the snapshot.
 
 ---
 
 ## How
 
 ```rust
-let mut render: Box<dyn Render> = Box::new(Renderer::<VulkanRhi>::create(settings)?);
+let mut render: Box<dyn Render> = Box::new(Renderer::<VulkanRhi>::create(settings, graph_settings)?);
 render.attach(&surface)?;
 render.resize(size)?;
 render.render(frame)?;
@@ -29,5 +29,5 @@ render.destroy()?;
 
 - A frame takes the next frame slot, then the target's image; no image skips the frame. It begins the command buffer, runs the graph with the frame's context, submits and presents; the pass and `submit` move the image between states inside the backend.
 - `update_settings` does nothing yet: the target gets `PresentSettings::default()`.
-- `destroy` detaches the surface, then destroys the graph with its features and images, the frame ring, the device, the card and the RHI.
-- The engine creates it when `EngineSettings::render_kind` is `Vulkan`; the desktop app sets that from `AMBERLUME_RENDER=vulkan` and attaches a `Surface::Window` of its window.
+- `destroy` detaches the surface, then destroys the graph with its features, images and frame heap, the frame ring, the device, the card and the RHI.
+- The engine creates it when `EngineSettings::render_kind` is `Vulkan`, with `GraphSettings` made next to the RHI settings: a frame heap of 4 MB; the desktop app sets that from `AMBERLUME_RENDER=vulkan` and attaches a `Surface::Window` of its window.

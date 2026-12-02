@@ -29,12 +29,13 @@ let renderer = Renderer::<vulkan_rhi::VulkanRhi>::create(settings)?;
 | `Target` | `VulkanTarget` | a duplicate of the device, its render surface, the settings, the `VulkanSwapchain` in an `Original` once it is built, the `AcquireSemaphoreRing`, the out-of-date flag |
 | `TargetImage` | `VulkanTargetImage` | a duplicate of its `SwapchainImage` (the `VulkanImage` in an `Original` and a present semaphore), the image index, its acquire semaphore |
 | `Image` | `VulkanImage` | a duplicate of the device, its `ImageDescription`, the `VkImage`, its view, its memory when the image owns it, and the subresource range of the whole image |
+| `Buffer` | `VulkanBuffer` | a duplicate of the device, its `BufferDescription`, the `VkBuffer` and its memory |
 | `FrameRing` | `VulkanFrameRing` | a `VulkanFrame` per frame in flight, the next slot |
-| `Frame` | `VulkanFrame` | a duplicate of the device, its `VulkanCommandBuffer`, the timeline value of its last submission |
+| `Frame` | `VulkanFrame` | a duplicate of the device, its index in the ring, its `VulkanCommandBuffer`, the timeline value of its last submission |
 | `CommandBuffer` | `VulkanCommandBuffer` | a duplicate of the device, a command pool and the `VkCommandBuffer` from it |
 | `Pass` | `VulkanPass` | nothing: one open render pass |
 
-Files follow the parts: `instance/`, `device/`, `queue/`, `render_surface/`, `target/`, `swapchain/`, `image/`, `format/`, `state/`, `frame/`, `command/`, `pass/`. Each part maps `vk::Result` to its own error type next to it (`device_error`, `target_error`…). Conversions of the contract types are free functions too: `format/vulkan_format`, `format/vulkan_aspect`, `image/vulkan_image_usage`, and in `swapchain/` `vulkan_surface_format`, `vulkan_present_mode` and `vulkan_composite_alpha`.
+Files follow the parts: `instance/`, `device/`, `queue/`, `render_surface/`, `target/`, `swapchain/`, `image/`, `buffer/`, `format/`, `state/`, `frame/`, `command/`, `pass/`. Each part maps `vk::Result` to its own error type next to it (`device_error`, `target_error`…). Conversions of the contract types are free functions too: `format/vulkan_format`, `format/vulkan_aspect`, `image/vulkan_image_usage`, `buffer/vulkan_buffer_usage`, `buffer/vulkan_memory_location`, and in `swapchain/` `vulkan_surface_format`, `vulkan_present_mode` and `vulkan_composite_alpha`.
 
 ### Instance
 
@@ -52,9 +53,9 @@ Files follow the parts: `instance/`, `device/`, `queue/`, `render_surface/`, `ta
 ### Device
 
 - The queue families found on the card get one queue each at creation; a queue is taken when its first user appears, so `VulkanQueues` holds only the graphics queue.
-- Enabled: `VK_KHR_swapchain`; `timelineSemaphore` in `PhysicalDeviceVulkan12Features`; `dynamicRendering` and `synchronization2` in `PhysicalDeviceVulkan13Features`. Vulkan checks them itself: device creation fails when one is not supported.
+- Enabled: `VK_KHR_swapchain`; `timelineSemaphore` and `bufferDeviceAddress` in `PhysicalDeviceVulkan12Features`; `dynamicRendering` and `synchronization2` in `PhysicalDeviceVulkan13Features`. Vulkan checks them itself: device creation fails when one is not supported.
 - `VulkanQueue` keeps the `VkQueue` behind a lock, the queue's timeline semaphore and the last value submitted. Every submit signals the next value.
-- The device owns the memory allocator (`gpu-allocator`), as legacy `DeviceContext` does: one for images and buffers, made after the queues. Images and buffers will take their memory from it.
+- The device owns the memory allocator (`gpu-allocator`), as legacy `DeviceContext` does: one for images and buffers, made after the queues, with device addresses on for buffers. Images and buffers take their memory from it.
 - `DebugUtils` names handles when `debug_utils` is enabled: queues, timelines, swapchains, images, views, semaphores, command pools and buffers.
 - The device keeps a duplicate of its card. The target, frames and command buffers keep a duplicate of the device from the renderer's `Original`. `destroy` waits for the device to be idle, drops the allocator, which frees its memory blocks, and destroys the queues and the device.
 
@@ -78,6 +79,7 @@ Files follow the parts: `instance/`, `device/`, `queue/`, `render_surface/`, `ta
 
 ### Frames
 
+- The ring makes its frames with their indices, `0` to `frames_in_flight - 1`, in the order of the slots.
 - `acquire_next` takes the next slot and resets it: the frame waits on the timeline for its last submission, its command buffer resets its pool. The renderer begins the command buffer itself.
 - `Frame::submit` moves the target image to `PRESENT` through the device's tracker, then ends the command buffer and submits it on the graphics queue, waiting on the acquire semaphore at `COLOR_ATTACHMENT_OUTPUT` and signaling the present semaphore and the next timeline value.
 - A frame's `destroy` waits on the timeline for its last submission and destroys its command buffer; the ring's `destroy` destroys every frame.
@@ -89,6 +91,13 @@ Files follow the parts: `instance/`, `device/`, `queue/`, `render_surface/`, `ta
 - The tracker registers a new image as `UNDEFINED` with no access and no stage: there is nothing to wait for.
 - `destroy` forgets the image in the tracker and destroys its view; an image that owns its memory also destroys the `VkImage` and gives the memory back to the allocator. A failure to free the memory panics: it means the allocation is broken.
 - The swapchain's usage is kept as the contract's `ImageUsage` and turned into Vulkan flags where they are needed, as the present format is.
+
+### Buffer
+
+- `Buffer::create`: `vkCreateBuffer` (exclusive) with the description's usage and `SHADER_DEVICE_ADDRESS`, memory from the device's allocator in the description's location (linear), binding. A failure undoes what was made.
+- Shaders will reach buffers by their address: every buffer is made with `SHADER_DEVICE_ADDRESS`, the device enables `bufferDeviceAddress` and the allocator allocates with device addresses. The address itself is read when a pipeline first needs it.
+- `write` copies into the mapped memory of `CpuToGpu` and `GpuToCpu` buffers through the allocation's raw pointer: it takes the buffer by `&`, so no `&mut [u8]` over the memory can be made. A write past the end of the buffer panics before the copy. It needs no barrier: a host write made before the submit is visible to the GPU through the submit itself. `GpuOnly` waits for a staging upload and is a `todo!` until then.
+- `destroy` destroys the `VkBuffer` and gives the memory back to the allocator; a failure to free panics, as for images.
 
 ### Command buffer
 

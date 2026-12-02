@@ -52,7 +52,9 @@ impl Device<VulkanRhi> for VulkanDevice {
 
         let extensions = c_string_pointers(VulkanPhysicalDevice::EXTENSIONS);
 
-        let mut features_1_2 = PhysicalDeviceVulkan12Features::default().timeline_semaphore(true);
+        let mut features_1_2 = PhysicalDeviceVulkan12Features::default()
+            .timeline_semaphore(true)
+            .buffer_device_address(true);
         let mut features_1_3 = PhysicalDeviceVulkan13Features::default()
             .dynamic_rendering(true)
             .synchronization2(true);
@@ -92,7 +94,7 @@ impl Device<VulkanRhi> for VulkanDevice {
             device: handle.clone(),
             physical_device: physical_device.handle,
             debug_settings: Default::default(),
-            buffer_device_address: false,
+            buffer_device_address: true,
             allocation_sizes: Default::default(),
         }) {
             Ok(allocator) => allocator,

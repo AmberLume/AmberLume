@@ -3,7 +3,7 @@ use environment_feature::EnvironmentFeature;
 use logger::{info, warn};
 use math::Extent2D;
 use render::{FrameSnapshot, Render, RenderSettings};
-use render_graph::{Graph, ImageBlueprint, ImageSize, VirtualImage};
+use render_graph::{Graph, GraphSettings, ImageBlueprint, ImageSize, VirtualImage};
 use rhi::{
     CommandBuffer, Device, Format, Frame, FrameRing, Image, ImageUsage, PhysicalDevice,
     PhysicalDeviceKind, PresentSettings, RenderSurface, Rhi, RhiSettings, Target, TargetImage,
@@ -25,7 +25,7 @@ pub struct Renderer<R: Rhi> {
 }
 
 impl<R: Rhi> Renderer<R> {
-    pub fn create(settings: RhiSettings) -> Result<Self> {
+    pub fn create(settings: RhiSettings, graph_settings: GraphSettings) -> Result<Self> {
         let rhi = R::create(settings)?;
 
         let physical_device = match Self::pick_physical_device(&rhi) {
@@ -64,10 +64,33 @@ impl<R: Rhi> Renderer<R> {
             }
         };
 
-        let mut graph = Graph::create();
-        let target_image = graph.image_scope().get_placeholder();
+        let mut graph = match Graph::create(&device, settings.frames_in_flight, graph_settings) {
+            Ok(graph) => graph,
+            Err(error) => {
+                if let Err(destroy_error) = frame_ring.destroy() {
+                    warn!(
+                        "Failed to destroy the frame ring after a failed create: {}",
+                        destroy_error
+                    );
+                }
 
-        graph.image_scope().create_from_description(
+                if let Err(destroy_error) = device.unwrap().destroy() {
+                    warn!(
+                        "Failed to destroy the device after a failed create: {}",
+                        destroy_error
+                    );
+                }
+
+                drop(physical_device.unwrap());
+                rhi.destroy();
+
+                return Err(error.into());
+            }
+        };
+
+        let target_image = graph.image_scope().get_placeholder("target");
+
+        let main = graph.image_scope().create_from_description(
             "main",
             ImageBlueprint {
                 size: ImageSize::Target { pow: 0 },
@@ -185,12 +208,14 @@ impl<R: Rhi> Render for Renderer<R> {
             return Ok(());
         };
 
+        self.graph.buffer_slice_scope().begin_frame(frame.index());
+
         let command_buffer = frame.command_buffer();
 
         command_buffer.begin()?;
 
         self.graph.image_scope().set_target_size(&self.device, image.image().size())?;
-        self.graph.image_scope().rebind_image(self.target_image, image.image().duplicate("image scope"));
+        self.graph.image_scope().bind(self.target_image, image.image().duplicate("image scope"));
 
         self.graph.execute(command_buffer, &snapshot)?;
 

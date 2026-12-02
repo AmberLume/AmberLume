@@ -9,7 +9,7 @@ The RHI: the traits every graphics API backend implements for the renderer. Targ
 ## Why
 
 - **The renderer does not know Vulkan.** It works only through these traits. A new capability is added here first, then implemented in each backend, then used by `renderer`.
-- **One trait per part, one object per trait.** The API itself, a card, the device on it, the render surface, the target, the target's image for a frame, an image, the frame ring, a frame, a command buffer, a pass. Each part holds its own state and does its own work. Its whole lifecycle is in its trait (`create`, `reset`, `begin` and `end`, `destroy`); a card and a target image are handed out by the part they belong to; an image is either made by `Image::create` or handed out by a target.
+- **One trait per part, one object per trait.** The API itself, a card, the device on it, the render surface, the target, the target's image for a frame, an image, a buffer, the frame ring, a frame, a command buffer, a pass. Each part holds its own state and does its own work. Its whole lifecycle is in its trait (`create`, `reset`, `begin` and `end`, `destroy`); a card and a target image are handed out by the part they belong to; an image is either made by `Image::create` or handed out by a target.
 - **Parts are tied by associated types.** `Rhi` names every part of its backend. A part accepts only the parts of the same backend, so a Metal frame cannot reach a Vulkan target. The renderer is `Renderer<R: Rhi>`; every call is static: no `dyn`, no casts.
 - **The renderer sees only the traits.** Inside a backend the parts know each other's concrete types: they read each other's fields and call each other's methods, as in wgpu-hal.
 - **Errors say what can happen in that part.** A part that can fail has its own error type with only the cases it can produce; the frame ring and its frames share `FrameError`.
@@ -56,13 +56,15 @@ rhi.destroy();
 | `Target` | Where frames are drawn and shown: a window through its render surface now, headless images later | `Target::create(&device, render_surface, settings)` |
 | `TargetImage` | The target's image for one frame; it gives the image as `&Original<Image>`, and whoever keeps the image takes a `Duplicate` | `target.acquire_next_image()` |
 | `Image` | An image that describes itself: its size and format. `Image::create` makes one with its own memory from an `ImageDescription`, `destroy` releases both | `Image::create(&device, description, label)`, `target_image.image()` |
+| `Buffer` | A buffer that describes itself: its size. `Buffer::create` makes one with its own memory from a `BufferDescription`, `write` copies data into it at an offset, `destroy` releases both | `Buffer::create(&device, description, label)` |
 | `FrameRing` | Frames in flight: a slot per frame with its command buffer | `FrameRing::create(&device)` |
-| `Frame` | One frame: its command buffer and its submission | `Frame::create(&device)` in the frame ring; the renderer takes it from `frame_ring.acquire_next()` |
+| `Frame` | One frame: its index in the ring, its command buffer and its submission | `Frame::create(&device, index)` in the frame ring; the renderer takes it from `frame_ring.acquire_next()` |
 | `CommandBuffer` | The list of a frame's commands: `reset`, `begin` and `end` of its recording, other parts write into it in between; `acquire_next` resets it, the renderer begins it, `Frame::submit` ends it | `CommandBuffer::create(&device)` in the frame; the renderer takes it from `frame.command_buffer()` |
 | `Pass` | One render pass into an image; `begin` moves the image into the state for drawing | `Pass::begin(command_buffer, image, load, store)` |
 
 - **The renderer picks the card once.** It takes one from `physical_devices` by its kind when it is created, without any surface. On attach it checks with `supports_surface` that the card can show frames on the render surface.
 - **Frames and images are two queues.** `FrameRing::acquire_next` hands out the slot `k mod frames_in_flight` once the GPU is done with it, its command buffer reset; the renderer begins it. `Target::acquire_next_image` takes the next image the target can show. They meet in `Frame::submit`, which waits until the image is free and marks it drawn; `Target::present` shows it.
+- **`Frame::index` is the frame's slot in the ring.** The ring gives each frame its index when it makes it. Whatever is kept once per frame in flight is picked by it: when the ring hands out a frame, the GPU is done with everything of that slot.
 - **A frame gets its timeline value only at `submit`.** A frame that was not submitted breaks nothing: its slot is reset when its turn comes again.
 - **`None` from `acquire_next_image`:** the window is minimized or still being resized, the frame is skipped.
 - **`resize` and `set_settings` only store.** The target is rebuilt in the next `acquire_next_image`, as after a suboptimal or out-of-date result; the first swapchain is built there too. Out-of-date on acquire skips the frame.
@@ -70,11 +72,12 @@ rhi.destroy();
 - **Commands move their resources, the backend writes the barriers.** A command knows what it touches and how: `Pass::begin` draws into its image, `Frame::submit` hands the target image over to be shown. The backend keeps the state of every resource and writes the barrier into the command buffer before the command. An API that tracks states itself writes nothing.
 - **States belong to the device.** Resources are created from the device, so their states live there too: two renderers on two devices never share states. A resource gets its state when it is made; a new image is undefined.
 - **`LoadOp` and `StoreOp` come with every pass.** `Clear(color)`, `Load` or `DontCare` for the old contents, `Store` or `DontCare` for the new ones. `Load` reads what an earlier pass of the same frame drew: a freshly acquired image is undefined.
-- **A part made from another keeps a `Duplicate` of it.** `create` returns the part itself; whoever keeps it wraps it in an `Original` from `utils` and passes `&Original` to the parts made from it: the card to `Device::create`, the device to `Target`, `FrameRing`, `Frame` and `CommandBuffer`. Cards and render surfaces keep a duplicate of the RHI's instance.
+- **A part made from another keeps a `Duplicate` of it.** `create` returns the part itself; whoever keeps it wraps it in an `Original` from `utils` and passes `&Original` to the parts made from it: the card to `Device::create`, the device to `Target`, `Image`, `Buffer`, `FrameRing`, `Frame` and `CommandBuffer`. Cards and render surfaces keep a duplicate of the RHI's instance.
 - **Parts are destroyed before the part they come from.** `unwrap` gives a part back for its `destroy` and panics while a duplicate of it is alive, naming each holder by its label and line; the RHI's `destroy` panics the same way while a card or a render surface lives. A card has no `destroy`: it is unwrapped and dropped after its device, and the cards not picked are dropped before the RHI.
 - **The target owns its render surface.** `Target::destroy` destroys it, and so does a failed `Target::create`.
 - **Present settings are preference lists.** The backend takes the first entry the target supports, none supported is `TargetError::Unsupported`. `PresentSettings::default()` holds the defaults; the backend has no defaults and no fallbacks of its own.
 - **An image is passed as itself, `&Rhi::Image`, not by an id;** the backend keeps its state by that image.
+- **Where a buffer's memory lives is said by its description.** `MemoryLocation` is `CpuToGpu` (data written by the CPU and read by the GPU), `GpuOnly` or `GpuToCpu` (read back). `write` copies straight into memory the CPU sees; `GpuOnly` will go through a staging buffer, not written yet. `write` takes the buffer by `&`, as WebGPU's `writeBuffer` does: several parts of one buffer are written while others are held, each into its own range. How a shader reaches the buffer, by its address or by a binding, stays inside the backend.
 
 ### Errors
 
@@ -88,6 +91,7 @@ rhi.destroy();
 | `FrameError` | `DeviceLost`, `OutOfMemory`, `Unexpected` |
 | `CommandBufferError` | `OutOfMemory`, `Unexpected` |
 | `ImageError` | `OutOfMemory`, `Unexpected` |
+| `BufferError` | `OutOfMemory`, `Unexpected` |
 
 `Unexpected` carries what the API returned when it fits no other case.
 
@@ -105,6 +109,9 @@ Format { Bgra8UnormSrgb, Rgba8UnormSrgb }
 ColorSpace { SrgbNonlinear }
 ImageUsage { color_attachment }
 ImageDescription { format: Format, extent, usage: ImageUsage, mip_levels, array_layers }
+BufferUsage { storage }
+MemoryLocation { CpuToGpu, GpuOnly, GpuToCpu }
+BufferDescription { size, usage: BufferUsage, location: MemoryLocation }
 LoadOp { Clear(ClearColor), Load, DontCare }
 StoreOp { Store, DontCare }
 ClearColor { red, green, blue, alpha }
@@ -112,7 +119,7 @@ ClearColor { red, green, blue, alpha }
 
 - `Validation::OFF` turns everything off. Any flag turns API validation on. Each backend maps the flags to its own tools and ignores a flag its API has no tool for.
 - `frames_in_flight` is how many frames are prepared ahead; the target's image count is how many drawn images can wait to be shown. More frames than free images do not go further: a frame waits on acquire.
-- `Format` names formats the way DXGI, Metal and WebGPU do. `Format`, `ColorSpace` and `ImageUsage` hold only what is in use.
+- `Format` names formats the way DXGI, Metal and WebGPU do. `Format`, `ColorSpace`, `ImageUsage` and `BufferUsage` hold only what is in use; `MemoryLocation` has all three places, two of them not used yet.
 - `PresentSettings::default()`: `Bgra8UnormSrgb`, then `Rgba8UnormSrgb`, both `SrgbNonlinear`; `Fifo`; `Opaque`, `Inherit`, `PreMultiplied`, `PostMultiplied`; 3 images; color attachment. `image_count` is clamped to what the target allows.
 - `Extent2D { width, height }` comes from `math`: one size type for surfaces, targets and images, with `is_empty` (a zero side) and `clamp` between two extents.
 
@@ -128,6 +135,7 @@ ClearColor { red, green, blue, alpha }
 | `acquire_next_image` | `vkAcquireNextImageKHR` with a binary semaphore | the frame latency waitable object, `GetCurrentBackBufferIndex` | `nextDrawable` | `getCurrentTexture` |
 | `present` | `vkQueuePresentKHR` | `Present1` | the drawable presented by a command buffer after the frame's one | the browser shows the texture after the frame's task; `SurfaceTexture::present` natively |
 | `Image` | `VkImage` and its `VkImageView`, memory from the allocator | `ID3D12Resource` and its render target view, a committed or placed resource | `MTLTexture` from the device or a heap | `GPUTexture` and its `GPUTextureView` |
+| `Buffer` | `VkBuffer` with memory from the allocator, mapped when the CPU sees it; shaders reach it by its device address | `ID3D12Resource` in an upload, default or readback heap | `MTLBuffer` with a shared or private storage mode | `GPUBuffer` with its usage; mapped by `mapAsync` or written by `writeBuffer` |
 | `FrameRing` | a command pool per slot, a wait on the timeline | a command allocator per slot, a wait on the fence | a command buffer per frame from the queue, a wait on the shared event | a command encoder per frame; nothing to wait on: the browser paces frames, `onSubmittedWorkDone` reports finished work |
 | `Frame::submit` | `vkQueueSubmit2`: waits on the image, signals it drawn and the timeline | `ExecuteCommandLists`, `Signal` | `commit`, `encodeSignalEvent` | `GPUQueue.submit` |
 | `Pass` | `vkCmdBeginRendering` with load and store ops | `BeginRenderPass` with beginning and ending access | a render command encoder from a render pass descriptor | `beginRenderPass` with `loadOp` and `storeOp` |

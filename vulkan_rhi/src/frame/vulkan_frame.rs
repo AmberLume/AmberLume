@@ -11,23 +11,29 @@ use utils::{Duplicate, Original};
 pub struct VulkanFrame {
     device: Duplicate<VulkanDevice>,
 
+    index: u32,
     command_buffer: VulkanCommandBuffer,
 
     submitted: u64,
 }
 
 impl Frame<VulkanRhi> for VulkanFrame {
-    fn create(device: &Original<VulkanDevice>) -> Result<Self, FrameError> {
+    fn create(device: &Original<VulkanDevice>, index: u32) -> Result<Self, FrameError> {
         let command_buffer = VulkanCommandBuffer::create(device)
             .map_err(command_buffer_frame_error)?;
 
         Ok(Self {
             device: device.duplicate("frame"),
 
+            index,
             command_buffer,
 
             submitted: 0,
         })
+    }
+
+    fn index(&self) -> u32 {
+        self.index
     }
 
     fn reset(&mut self) -> Result<(), FrameError> {

@@ -1,0 +1,124 @@
+use crate::buffer::buffer_error::{allocation_buffer_error, buffer_error};
+use crate::buffer::vulkan_buffer_usage::vulkan_buffer_usage;
+use crate::buffer::vulkan_memory_location::vulkan_memory_location;
+use crate::device::vulkan_device::VulkanDevice;
+use crate::vulkan_rhi::VulkanRhi;
+use ash::vk::{self, BufferCreateInfo, BufferUsageFlags, SharingMode};
+use gpu_allocator::vulkan::{Allocation, AllocationCreateDesc, AllocationScheme};
+use rhi::{Buffer, BufferDescription, BufferError, MemoryLocation};
+use std::mem::size_of_val;
+use std::ptr::copy_nonoverlapping;
+use utils::{Duplicate, Original};
+
+pub struct VulkanBuffer {
+    pub(crate) device: Duplicate<VulkanDevice>,
+
+    description: BufferDescription,
+
+    pub(crate) handle: vk::Buffer,
+    allocation: Allocation,
+}
+
+impl Buffer<VulkanRhi> for VulkanBuffer {
+    fn create(
+        device: &Original<VulkanDevice>,
+        description: BufferDescription,
+        label: &str,
+    ) -> Result<Self, BufferError> {
+        let create_info = BufferCreateInfo::default()
+            .size(description.size)
+            .usage(vulkan_buffer_usage(description.usage) | BufferUsageFlags::SHADER_DEVICE_ADDRESS)
+            .sharing_mode(SharingMode::EXCLUSIVE);
+
+        let handle =
+            unsafe { device.handle.create_buffer(&create_info, None) }.map_err(buffer_error)?;
+
+        let requirements = unsafe { device.handle.get_buffer_memory_requirements(handle) };
+
+        let allocated = device.allocator.lock().allocate(&AllocationCreateDesc {
+            name: label,
+            requirements,
+            location: vulkan_memory_location(description.location),
+            linear: true,
+            allocation_scheme: AllocationScheme::GpuAllocatorManaged,
+        });
+
+        let allocation = match allocated {
+            Ok(allocation) => allocation,
+            Err(error) => {
+                unsafe { device.handle.destroy_buffer(handle, None) };
+
+                return Err(allocation_buffer_error(error));
+            }
+        };
+
+        if let Err(result) = unsafe {
+            device
+                .handle
+                .bind_buffer_memory(handle, allocation.memory(), allocation.offset())
+        } {
+            unsafe { device.handle.destroy_buffer(handle, None) };
+
+            device
+                .allocator
+                .lock()
+                .free(allocation)
+                .expect("Failed to free buffer memory");
+
+            return Err(buffer_error(result));
+        }
+
+        device.name(handle, label);
+
+        Ok(Self {
+            device: device.duplicate("buffer"),
+
+            description,
+
+            handle,
+            allocation,
+        })
+    }
+
+    fn write<T: Copy>(&self, offset: u64, data: &[T]) {
+        match self.description.location {
+            MemoryLocation::CpuToGpu | MemoryLocation::GpuToCpu => {
+                let size = size_of_val(data);
+
+                assert!(
+                    offset + size as u64 <= self.description.size,
+                    "Write of {} bytes at {} is out of a buffer of {} bytes",
+                    size,
+                    offset,
+                    self.description.size
+                );
+
+                let mapped = self
+                    .allocation
+                    .mapped_ptr()
+                    .expect("Host-visible memory is mapped");
+
+                unsafe {
+                    let target = mapped.as_ptr().cast::<u8>().add(offset as usize);
+
+                    copy_nonoverlapping(data.as_ptr().cast::<u8>(), target, size)
+                };
+            }
+            MemoryLocation::GpuOnly => todo!("Writing GPU-only memory needs a staging upload"),
+        }
+    }
+
+    fn size(&self) -> u64 {
+        self.description.size
+    }
+
+    fn destroy(self) {
+        unsafe { self.device.handle.destroy_buffer(self.handle, None) };
+
+        self.device
+            .allocator
+            .lock()
+            .free(self.allocation)
+            .expect("Failed to free buffer memory");
+    }
+}

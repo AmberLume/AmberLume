@@ -51,6 +51,7 @@ use crate::world::unique::user_input_unique::UserInputUnique;
 use crate::world::unique::world_time_unique::WorldTimeUnique;
 use crate::rhi::rhi_settings::rhi_settings;
 use renderer::Renderer;
+use render_graph::GraphSettings;
 use render::{FrameSnapshot, Render};
 use settings::RenderKind;
 use surface::Surface;
@@ -107,6 +108,9 @@ impl AmberLume {
         let input = Some(InputHandler::new());
 
         let rhi_settings = rhi_settings(&layers, &validation_features, limits.render.frames_in_flight);
+        let graph_settings = GraphSettings {
+            initial_frame_heap_size: 4 * 1024 * 1024,
+        };
 
         let context_profile = ContextProfile::from(display_handle, layers, validation_features)?;
 
@@ -203,7 +207,7 @@ impl AmberLume {
 
         let render: Option<Box<dyn Render>> = match engine_settings.render_kind {
             RenderKind::Vulkan => {
-                let renderer = Renderer::<VulkanRhi>::create(rhi_settings)?;
+                let renderer = Renderer::<VulkanRhi>::create(rhi_settings, graph_settings)?;
                 
                 Some(Box::new(renderer))
             },

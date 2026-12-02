@@ -25,7 +25,7 @@ impl EnvironmentFeature {
             alpha: 1.0,
         };
 
-        let image = context.image.get_physical_image(self.target);
+        let image = context.image_scope.get_physical(self.target);
 
         let pass = R::Pass::begin(
             context.command_buffer,

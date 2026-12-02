@@ -16,8 +16,8 @@ impl FrameRing<VulkanRhi> for VulkanFrameRing {
 
         let mut frames = Vec::with_capacity(count as usize);
 
-        for _ in 0..count {
-            match VulkanFrame::create(device) {
+        for index in 0..count {
+            match VulkanFrame::create(device, index) {
                 Ok(frame) => frames.push(frame),
                 Err(error) => {
                     for frame in frames {

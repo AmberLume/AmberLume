@@ -83,6 +83,7 @@ dependencies = [
  "raw-window-handle",
  "ray_tracing",
  "render",
+ "render_graph",
  "render_snapshot",
  "renderer",
  "resource_data",
