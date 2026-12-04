@@ -68,6 +68,46 @@ fn resource_is_loaded_only_after_its_order_is_finished() {
 }
 
 #[test]
+fn wait_returns_once_the_order_is_finished() {
+    let (sender, orders) = unbounded();
+    let store = Store::create(0, 1, sender);
+
+    let mesh = store.load(MESH).unwrap();
+    let waiter = mesh.duplicate("waiter");
+
+    let waiting = thread::spawn(move || waiter.wait());
+
+    orders.try_recv().unwrap().finish();
+
+    assert_eq!(waiting.join().unwrap(), Ok(()));
+    assert!(mesh.is_loaded());
+
+    drop(mesh);
+
+    store.destroy();
+}
+
+#[test]
+fn wait_fails_once_the_order_is_let_go_unfinished() {
+    let (sender, orders) = unbounded();
+    let store = Store::create(0, 1, sender);
+
+    let mesh = store.load(MESH).unwrap();
+    let waiter = mesh.duplicate("waiter");
+
+    let waiting = thread::spawn(move || waiter.wait());
+
+    drop(orders.try_recv().unwrap());
+
+    assert_eq!(waiting.join().unwrap(), Err(StoreError::LoadFailed));
+    assert!(!mesh.is_loaded());
+
+    drop(mesh);
+
+    store.destroy();
+}
+
+#[test]
 fn resource_is_unused_only_when_neither_components_nor_its_order_hold_it() {
     let (sender, orders) = unbounded();
     let store = Store::create(0, 1, sender);

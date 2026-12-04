@@ -178,7 +178,7 @@ impl DirectStorage<VulkanRhi> for VulkanDirectStorage {
     fn write_buffer<T: Copy + 'static, D: AsRef<[T]> + Send + 'static>(
         &self,
         data: D,
-        destination: &Original<VulkanBuffer>,
+        destination: &Duplicate<VulkanBuffer>,
         offset: u64,
     ) -> Result<WriteToken, DirectStorageError> {
         self.send(

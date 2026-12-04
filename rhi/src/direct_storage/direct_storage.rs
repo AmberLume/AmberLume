@@ -2,7 +2,7 @@ use crate::direct_storage::direct_storage_error::DirectStorageError;
 use crate::direct_storage::write_token::WriteToken;
 use crate::rhi::Rhi;
 use crate::settings::rhi_settings::RhiSettings;
-use utils::Original;
+use utils::{Duplicate, Original};
 
 pub trait DirectStorage<R: Rhi>: Sized {
     fn create(
@@ -13,7 +13,7 @@ pub trait DirectStorage<R: Rhi>: Sized {
     fn write_buffer<T: Copy + 'static, D: AsRef<[T]> + Send + 'static>(
         &self,
         data: D,
-        destination: &Original<R::Buffer>,
+        destination: &Duplicate<R::Buffer>,
         offset: u64,
     ) -> Result<WriteToken, DirectStorageError>;
 

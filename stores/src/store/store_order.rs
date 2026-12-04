@@ -1,5 +1,5 @@
 use crate::resource::resource::Resource;
-use std::sync::atomic::Ordering;
+use crate::resource::resource_state::ResourceState;
 use utils::Duplicate;
 use crate::ResourceId;
 
@@ -15,6 +15,12 @@ impl StoreOrder {
     }
     
     pub fn finish(self) {
-        self.resource.loaded.store(true, Ordering::Release);
+        let _ = self.resource.state.set(ResourceState::Loaded);
+    }
+}
+
+impl Drop for StoreOrder {
+    fn drop(&mut self) {
+        let _ = self.resource.state.set(ResourceState::Failed);
     }
 }

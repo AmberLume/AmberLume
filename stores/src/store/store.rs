@@ -7,7 +7,7 @@ use crossbeam_channel::Sender;
 use parking_lot::Mutex;
 use std::collections::HashMap;
 use std::collections::hash_map::Entry;
-use std::sync::atomic::AtomicBool;
+use std::sync::OnceLock;
 use utils::{Duplicate, Original};
 
 pub struct Store {
@@ -39,7 +39,7 @@ impl Store {
 
         let resource = Original::create(Resource {
             id,
-            loaded: AtomicBool::new(false),
+            state: OnceLock::new(),
         });
 
         let order = StoreOrder {

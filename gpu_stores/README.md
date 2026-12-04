@@ -10,7 +10,7 @@ The GPU side of resources, the pair of [`stores`](../stores/README.md): a `GpuSt
 
 A resource passes through six layers. Each knows only its own part; between them go values: orders through a channel, ids as lists once a frame.
 
-1. **Component: the user of a resource.** It holds a `Duplicate<Resource>` from the store, puts its `id` into the frame snapshot and may read `is_loaded()`. Letting the duplicate go is the only way to say the resource is no longer needed.
+1. **Component: the user of a resource.** It holds a `Duplicate<Resource>` from the store, puts its `id` into the frame snapshot and may read `is_loaded()` or block on `wait()`. Letting the duplicate go is the only way to say the resource is no longer needed.
 
    *Why:* there is no unload call to forget or to make twice; a resource lives exactly as long as someone holds it.
 
@@ -40,9 +40,9 @@ A resource passes through six layers. Each knows only its own part; between them
 2. For a new key, the store takes an id and sends an order.
 3. A thread of the GPU store takes the order and reads the bytes by key.
 4. The backend writes them: placement, upload, the real record in place of the default.
-5. The thread calls `order.finish()`: `is_loaded()` turns true and the order's duplicate goes.
+5. The thread calls `order.finish()`: the resource is loaded, `is_loaded()` turns true, `wait()` returns `Ok`, and the order's duplicate goes.
 
-If the read or the write fails, the error goes to the log, the order is let go unfinished, the record stays the default and `is_loaded()` stays false. Once nobody holds the resource, it is erased like any other.
+If the read or the write fails, the error goes to the log and the order is let go unfinished: the resource is failed, `is_loaded()` stays false, `wait()` returns `StoreError::LoadFailed`, and the record stays the default. Once nobody holds the resource, it is erased like any other.
 
 ### Once a frame
 
@@ -55,7 +55,7 @@ With `F` frames in flight, an id unused in frame `N` was last seen by frame `N â
 
 ### Destroy
 
-1. `gpu_store.destroy()` closes its stop channel; the threads leave and are joined, then the backend is destroyed. The orders nobody took are dropped with their duplicates; the ids still waiting to be erased go with the backend.
+1. `gpu_store.destroy()` closes its stop channel; the threads leave and are joined, then the backend is destroyed. The orders nobody took are dropped with their duplicates, and their resources are failed; the ids still waiting to be erased go with the backend.
 2. Once the components have let their duplicates go, `store.destroy()` unwraps every original; a resource still held panics with its holders.
 
 The GPU store goes first: the store's sender keeps the channel of orders open, and the store can be destroyed only once the orders, with their duplicates, are gone.
@@ -64,7 +64,7 @@ The GPU store goes first: the store's sender keeps the channel of orders open, a
 
 ## Why
 
-- **One GPU store per store, each with its own threads.** A model's thread waits for its skeleton synchronously. With one pool for everything, waiting models could take all the threads and leave none to load the skeleton.
+- **One GPU store per store, each with its own threads.** A model's thread waits for its skeleton synchronously, with `wait()`. With one pool for everything, waiting models could take all the threads and leave none to load the skeleton.
 - **A fixed pool, not a thread per order.** A level start orders hundreds of resources at once; the threads are made once in `create` and all wait on the same channel, which hands each order to one of them.
 - **Its own stop channel.** A thread sleeps in the channel of orders until an order comes or the channel closes, and it closes only with the store, which outlives the GPU store. So `destroy` drops a channel of its own, and every thread wakes up and leaves.
 

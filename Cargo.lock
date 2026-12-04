@@ -2376,6 +2376,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "resource_backends"
+version = "0.0.1"
+dependencies = [
+ "parking_lot",
+]
+
+[[package]]
 name = "resource_data"
 version = "1.0.0"
 dependencies = [
