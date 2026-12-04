@@ -1099,6 +1099,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "gpu_stores"
+version = "0.0.1"
+dependencies = [
+ "anyhow",
+ "crossbeam-channel",
+ "logger",
+ "resources",
+ "stores",
+ "utils",
+]
+
+[[package]]
 name = "hash32"
 version = "0.3.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2409,6 +2421,7 @@ version = "0.0.1"
 dependencies = [
  "alpaca",
  "anyhow",
+ "blake3",
  "logger",
  "resource_data",
  "rkyv",

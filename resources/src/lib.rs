@@ -4,6 +4,7 @@ mod loader;
 mod reader;
 
 pub use handle::animation_resource::AnimationResource;
+pub use handle::key_hash::key_hash;
 pub use handle::material_resource::MaterialResource;
 pub use handle::mesh_resource::MeshResource;
 pub use handle::physical_body_resource::PhysicalBodyResource;

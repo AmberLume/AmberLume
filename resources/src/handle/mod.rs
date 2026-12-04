@@ -18,6 +18,7 @@ macro_rules! resource_handle {
 }
 
 pub(crate) mod animation_resource;
+pub(crate) mod key_hash;
 pub(crate) mod material_resource;
 pub(crate) mod mesh_resource;
 pub(crate) mod physical_body_resource;
