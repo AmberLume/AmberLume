@@ -1,0 +1,81 @@
+use crate::resource::resource::Resource;
+use crate::resource::resource_id::ResourceId;
+use crate::store::indices::Indices;
+use crate::store::store_error::StoreError;
+use crate::store::store_order::StoreOrder;
+use crossbeam_channel::Sender;
+use parking_lot::Mutex;
+use std::collections::HashMap;
+use std::collections::hash_map::Entry;
+use std::sync::atomic::AtomicBool;
+use utils::{Duplicate, Original};
+
+pub struct Store {
+    resources: Mutex<HashMap<u64, Original<Resource>>>,
+    indices: Mutex<Indices>,
+
+    orders: Sender<StoreOrder>,
+}
+
+impl Store {
+    pub fn create(base: u32, capacity: u32, orders: Sender<StoreOrder>) -> Self {
+        Self {
+            resources: Mutex::new(HashMap::new()),
+            indices: Mutex::new(Indices::create(base, capacity)),
+
+            orders,
+        }
+    }
+
+    pub fn load(&self, key: u64) -> Result<Duplicate<Resource>, StoreError> {
+        let mut resources = self.resources.lock();
+
+        let entry = match resources.entry(key) {
+            Entry::Occupied(entry) => return Ok(entry.get().duplicate("store load")),
+            Entry::Vacant(entry) => entry,
+        };
+
+        let id = self.indices.lock().acquire()?;
+
+        let resource = Original::create(Resource {
+            id,
+            loaded: AtomicBool::new(false),
+        });
+
+        let order = StoreOrder {
+            key,
+            resource: resource.duplicate("store order"),
+        };
+        let duplicate = resource.duplicate("store load");
+
+        entry.insert(resource);
+
+        self.orders
+            .send(order)
+            .expect("The backend takes orders until it is destroyed");
+
+        Ok(duplicate)
+    }
+
+    pub fn get_unused(&self) -> Vec<ResourceId> {
+        self.resources
+            .lock()
+            .extract_if(|_, resource| resource.duplicate_count() == 0)
+            .map(|(_, resource)| resource.unwrap().id)
+            .collect()
+    }
+
+    pub fn release(&self, released: &[ResourceId]) {
+        let mut indices = self.indices.lock();
+
+        for id in released {
+            indices.release(*id);
+        }
+    }
+
+    pub fn destroy(self) {
+        for (_, resource) in self.resources.into_inner() {
+            resource.unwrap();
+        }
+    }
+}

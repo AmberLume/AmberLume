@@ -2773,6 +2773,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "stores"
+version = "0.0.1"
+dependencies = [
+ "crossbeam-channel",
+ "parking_lot",
+ "utils",
+]
+
+[[package]]
 name = "strict-num"
 version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
