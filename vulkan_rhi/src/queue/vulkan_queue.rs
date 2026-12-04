@@ -1,23 +1,24 @@
 use crate::command::vulkan_command_buffer::VulkanCommandBuffer;
 use crate::device::debug_utils::DebugUtils;
-use crate::device::device_error::device_error;
 use crate::device::vulkan_device::VulkanDevice;
+use crate::semaphore::timeline_semaphore::TimelineSemaphore;
+use ash::Device;
 use ash::prelude::VkResult;
 use ash::vk::{
     CommandBufferSubmitInfo, Fence, PipelineStageFlags2, PresentInfoKHR, Queue,
-    Semaphore, SemaphoreCreateInfo, SemaphoreSubmitInfo, SemaphoreType, SemaphoreTypeCreateInfo,
-    SemaphoreWaitInfo, SubmitInfo2,
+    SemaphoreSubmitInfo, SubmitInfo2,
 };
-use ash::Device;
 use parking_lot::Mutex;
 use rhi::DeviceError;
+use std::slice::from_ref;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 pub(crate) struct VulkanQueue {
     pub family: u32,
-    queue: Mutex<Queue>,
+    queue: Arc<Mutex<Queue>>,
 
-    timeline: Semaphore,
+    semaphore: TimelineSemaphore,
     submitted: AtomicU64,
 }
 
@@ -26,28 +27,38 @@ impl VulkanQueue {
         device: &Device,
         debug_utils: Option<&DebugUtils>,
         family: u32,
-        name: &str,
+        label: &str,
     ) -> Result<Self, DeviceError> {
         let queue = unsafe { device.get_device_queue(family, 0) };
 
-        let mut type_create_info = SemaphoreTypeCreateInfo::default()
-            .semaphore_type(SemaphoreType::TIMELINE)
-            .initial_value(0);
-        let create_info = SemaphoreCreateInfo::default()
-            .push_next(&mut type_create_info);
-
-        let timeline = unsafe { device.create_semaphore(&create_info, None) }.map_err(device_error)?;
+        let semaphore = TimelineSemaphore::create(device, debug_utils, label)?;
 
         if let Some(debug_utils) = debug_utils {
-            debug_utils.name(queue, name);
-            debug_utils.name(timeline, &format!("{} timeline", name));
+            debug_utils.name(queue, label);
         }
 
         Ok(Self {
             family,
-            queue: Mutex::new(queue),
+            queue: Arc::new(Mutex::new(queue)),
 
-            timeline,
+            semaphore,
+            submitted: AtomicU64::new(0),
+        })
+    }
+
+    pub fn share(
+        &self,
+        device: &Device,
+        debug_utils: Option<&DebugUtils>,
+        label: &str,
+    ) -> Result<Self, DeviceError> {
+        let semaphore = TimelineSemaphore::create(device, debug_utils, label)?;
+
+        Ok(Self {
+            family: self.family,
+            queue: self.queue.clone(),
+
+            semaphore,
             submitted: AtomicU64::new(0),
         })
     }
@@ -57,52 +68,52 @@ impl VulkanQueue {
         device: &VulkanDevice,
         command_buffer: &VulkanCommandBuffer,
         waits: &[SemaphoreSubmitInfo],
-        signal: SemaphoreSubmitInfo,
+        signal: Option<SemaphoreSubmitInfo>,
     ) -> VkResult<u64> {
         let queue = self.queue.lock();
 
         let value = self.submitted.load(Ordering::Relaxed) + 1;
         let timeline = SemaphoreSubmitInfo::default()
-            .semaphore(self.timeline)
+            .semaphore(self.semaphore.handle)
             .value(value)
             .stage_mask(PipelineStageFlags2::ALL_COMMANDS);
 
-        let signals = [signal, timeline];
-        let command_buffers = [
-            CommandBufferSubmitInfo::default()
-                .command_buffer(command_buffer.handle)
-        ];
+        let both;
+        let signals = match signal {
+            Some(signal) => {
+                both = [signal, timeline];
+
+                both.as_slice()
+            }
+            None => from_ref(&timeline),
+        };
+        let command_buffers =
+            [CommandBufferSubmitInfo::default().command_buffer(command_buffer.handle)];
 
         let submit = SubmitInfo2::default()
             .wait_semaphore_infos(waits)
             .command_buffer_infos(&command_buffers)
-            .signal_semaphore_infos(&signals);
+            .signal_semaphore_infos(signals);
 
-        unsafe { device.handle.queue_submit2(*queue, &[submit], Fence::null()) }?;
+        unsafe {
+            device
+                .handle
+                .queue_submit2(*queue, &[submit], Fence::null())
+        }?;
 
         self.submitted.store(value, Ordering::Relaxed);
 
         Ok(value)
     }
 
-    pub fn present(
-        &self,
-        device: &VulkanDevice,
-        present_info: &PresentInfoKHR,
-    ) -> VkResult<bool> {
+    pub fn present(&self, device: &VulkanDevice, present_info: &PresentInfoKHR) -> VkResult<bool> {
         let queue = self.queue.lock();
 
         unsafe { device.swapchain_loader.queue_present(*queue, present_info) }
     }
 
     pub fn wait(&self, device: &VulkanDevice, value: u64) -> VkResult<()> {
-        let semaphores = [self.timeline];
-        let values = [value];
-        let wait_info = SemaphoreWaitInfo::default()
-            .semaphores(&semaphores)
-            .values(&values);
-
-        unsafe { device.handle.wait_semaphores(&wait_info, u64::MAX) }
+        self.semaphore.wait(&device.handle, value)
     }
 
     pub fn wait_idle(&self, device: &VulkanDevice) -> VkResult<()> {
@@ -112,6 +123,6 @@ impl VulkanQueue {
     }
 
     pub fn destroy(self, device: &Device) {
-        unsafe { device.destroy_semaphore(self.timeline, None) };
+        self.semaphore.destroy(device)
     }
 }

@@ -1,5 +1,6 @@
 use crate::command::command_buffer_error::command_buffer_error;
 use crate::device::vulkan_device::VulkanDevice;
+use crate::queue::vulkan_queue::VulkanQueue;
 use crate::vulkan_rhi::VulkanRhi;
 use ash::vk::{
     self, CommandBufferAllocateInfo, CommandBufferBeginInfo, CommandBufferLevel,
@@ -16,10 +17,13 @@ pub struct VulkanCommandBuffer {
     pub(crate) handle: vk::CommandBuffer,
 }
 
-impl CommandBuffer<VulkanRhi> for VulkanCommandBuffer {
-    fn create(device: &Original<VulkanDevice>) -> Result<Self, CommandBufferError> {
+impl VulkanCommandBuffer {
+    pub(crate) fn create(
+        device: &Original<VulkanDevice>,
+        queue: &VulkanQueue,
+    ) -> Result<Self, CommandBufferError> {
         let pool_create_info = CommandPoolCreateInfo::default()
-            .queue_family_index(device.queues.graphics.family)
+            .queue_family_index(queue.family)
             .flags(CommandPoolCreateFlags::TRANSIENT);
 
         let pool = unsafe { device.handle.create_command_pool(&pool_create_info, None) }
@@ -48,6 +52,12 @@ impl CommandBuffer<VulkanRhi> for VulkanCommandBuffer {
             pool,
             handle,
         })
+    }
+}
+
+impl CommandBuffer<VulkanRhi> for VulkanCommandBuffer {
+    fn create(device: &Original<VulkanDevice>) -> Result<Self, CommandBufferError> {
+        Self::create(device, &device.queues.graphics)
     }
 
     fn reset(&mut self) -> Result<(), CommandBufferError> {

@@ -5,8 +5,9 @@ use math::Extent2D;
 use render::{FrameSnapshot, Render, RenderSettings};
 use render_graph::{Graph, GraphSettings, ImageBlueprint, ImageSize, VirtualImage};
 use rhi::{
-    CommandBuffer, Device, Format, Frame, FrameRing, Image, ImageUsage, PhysicalDevice,
-    PhysicalDeviceKind, PresentSettings, RenderSurface, Rhi, RhiSettings, Target, TargetImage,
+    CommandBuffer, Device, DirectStorage, Format, Frame, FrameRing, Image, ImageUsage,
+    PhysicalDevice, PhysicalDeviceKind, PresentSettings, RenderSurface, Rhi, RhiSettings, Target,
+    TargetImage,
 };
 use surface::Surface;
 use utils::Original;
@@ -16,6 +17,7 @@ pub struct Renderer<R: Rhi> {
     physical_device: Original<R::PhysicalDevice>,
     device: Original<R::Device>,
 
+    direct_storage: R::DirectStorage,
     frame_ring: R::FrameRing,
     target: Option<R::Target>,
 
@@ -47,9 +49,33 @@ impl<R: Rhi> Renderer<R> {
             }
         };
 
+        let direct_storage = match R::DirectStorage::create(&device, settings) {
+            Ok(direct_storage) => direct_storage,
+            Err(error) => {
+                if let Err(destroy_error) = device.unwrap().destroy() {
+                    warn!(
+                        "Failed to destroy the device after a failed create: {}",
+                        destroy_error
+                    );
+                }
+
+                drop(physical_device.unwrap());
+                rhi.destroy();
+
+                return Err(error.into());
+            }
+        };
+
         let frame_ring = match R::FrameRing::create(&device) {
             Ok(frame_ring) => frame_ring,
             Err(error) => {
+                if let Err(destroy_error) = direct_storage.destroy() {
+                    warn!(
+                        "Failed to destroy the direct storage after a failed create: {}",
+                        destroy_error
+                    );
+                }
+
                 if let Err(destroy_error) = device.unwrap().destroy() {
                     warn!(
                         "Failed to destroy the device after a failed create: {}",
@@ -70,6 +96,13 @@ impl<R: Rhi> Renderer<R> {
                 if let Err(destroy_error) = frame_ring.destroy() {
                     warn!(
                         "Failed to destroy the frame ring after a failed create: {}",
+                        destroy_error
+                    );
+                }
+
+                if let Err(destroy_error) = direct_storage.destroy() {
+                    warn!(
+                        "Failed to destroy the direct storage after a failed create: {}",
                         destroy_error
                     );
                 }
@@ -116,6 +149,7 @@ impl<R: Rhi> Renderer<R> {
             physical_device,
             device,
 
+            direct_storage,
             frame_ring,
             target: None,
 
@@ -233,6 +267,7 @@ impl<R: Rhi> Render for Renderer<R> {
             rhi,
             physical_device,
             device,
+            direct_storage,
             frame_ring,
             graph,
             ..
@@ -241,6 +276,7 @@ impl<R: Rhi> Render for Renderer<R> {
         graph.destroy();
 
         let frame_ring = frame_ring.destroy().map_err(Error::from);
+        let direct_storage = direct_storage.destroy().map_err(Error::from);
         let device = device.unwrap().destroy().map_err(Error::from);
 
         drop(physical_device.unwrap());
@@ -249,6 +285,6 @@ impl<R: Rhi> Render for Renderer<R> {
 
         info!("Renderer destroyed");
 
-        detached.and(frame_ring).and(device)
+        detached.and(frame_ring).and(direct_storage).and(device)
     }
 }

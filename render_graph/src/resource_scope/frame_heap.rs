@@ -20,7 +20,11 @@ impl<R: Rhi> FrameHeap<R> {
     ) -> Result<Self, BufferError> {
         let description = BufferDescription {
             size: settings.initial_frame_heap_size,
-            usage: BufferUsage { storage: true },
+            usage: BufferUsage {
+                storage: true,
+                copy_source: false,
+                copy_destination: false,
+            },
             location: MemoryLocation::CpuToGpu,
         };
 

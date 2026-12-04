@@ -1,6 +1,7 @@
 mod buffer;
 mod command;
 mod device;
+mod direct_storage;
 mod format;
 mod frame;
 mod image;
@@ -8,6 +9,7 @@ mod instance;
 mod pass;
 mod queue;
 mod render_surface;
+mod semaphore;
 mod state;
 mod swapchain;
 mod target;

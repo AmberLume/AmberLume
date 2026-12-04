@@ -2,6 +2,7 @@ use crate::buffer::buffer::Buffer;
 use crate::command::command_buffer::CommandBuffer;
 use crate::device::device::Device;
 use crate::device::physical_device::PhysicalDevice;
+use crate::direct_storage::direct_storage::DirectStorage;
 use crate::frame::frame::Frame;
 use crate::frame::frame_ring::FrameRing;
 use crate::image::image::Image;
@@ -22,6 +23,7 @@ pub trait Rhi: Sized {
     type TargetImage: TargetImage<Self>;
     type Image: Image<Self>;
     type Buffer: Buffer<Self>;
+    type DirectStorage: DirectStorage<Self>;
     type FrameRing: FrameRing<Self>;
     type Frame: Frame<Self>;
     type CommandBuffer: CommandBuffer<Self>;

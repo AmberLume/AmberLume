@@ -107,7 +107,12 @@ impl AmberLume {
         let deferred_destroy = Arc::new(DeferredDestroy::new(limits.render.frames_in_flight, frame_counter.clone()));
         let input = Some(InputHandler::new());
 
-        let rhi_settings = rhi_settings(&layers, &validation_features, limits.render.frames_in_flight);
+        let rhi_settings = rhi_settings(
+            &layers,
+            &validation_features,
+            limits.render.frames_in_flight,
+            limits.render.resource_limits.max_staging_size as u64,
+        );
         let graph_settings = GraphSettings {
             initial_frame_heap_size: 4 * 1024 * 1024,
         };

@@ -1,6 +1,7 @@
 mod buffer;
 mod command;
 mod device;
+mod direct_storage;
 mod format;
 mod frame;
 mod image;
@@ -23,6 +24,9 @@ pub use device::device_error::DeviceError;
 pub use device::physical_device::PhysicalDevice;
 pub use device::physical_device_error::PhysicalDeviceError;
 pub use device::physical_device_kind::PhysicalDeviceKind;
+pub use direct_storage::direct_storage::DirectStorage;
+pub use direct_storage::direct_storage_error::DirectStorageError;
+pub use direct_storage::write_token::WriteToken;
 pub use format::color_space::ColorSpace;
 pub use format::format::Format;
 pub use frame::frame::Frame;

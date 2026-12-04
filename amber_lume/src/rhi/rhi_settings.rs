@@ -5,6 +5,7 @@ pub fn rhi_settings(
     layers: &[VulkanLayer],
     validation_features: &[ValidationFeatures],
     frames_in_flight: u32,
+    staging_size: u64,
 ) -> RhiSettings {
     let validation = Validation {
         api: layers.contains(&VulkanLayer::Validation),
@@ -16,5 +17,6 @@ pub fn rhi_settings(
     RhiSettings {
         validation,
         frames_in_flight,
+        staging_size,
     }
 }

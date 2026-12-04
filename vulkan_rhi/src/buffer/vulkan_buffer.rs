@@ -1,9 +1,10 @@
 use crate::buffer::buffer_error::{allocation_buffer_error, buffer_error};
 use crate::buffer::vulkan_buffer_usage::vulkan_buffer_usage;
 use crate::buffer::vulkan_memory_location::vulkan_memory_location;
+use crate::command::vulkan_command_buffer::VulkanCommandBuffer;
 use crate::device::vulkan_device::VulkanDevice;
 use crate::vulkan_rhi::VulkanRhi;
-use ash::vk::{self, BufferCreateInfo, BufferUsageFlags, SharingMode};
+use ash::vk::{self, BufferCopy, BufferCreateInfo, BufferUsageFlags, SharingMode};
 use gpu_allocator::vulkan::{Allocation, AllocationCreateDesc, AllocationScheme};
 use rhi::{Buffer, BufferDescription, BufferError, MemoryLocation};
 use std::mem::size_of_val;
@@ -104,8 +105,31 @@ impl Buffer<VulkanRhi> for VulkanBuffer {
                     copy_nonoverlapping(data.as_ptr().cast::<u8>(), target, size)
                 };
             }
-            MemoryLocation::GpuOnly => todo!("Writing GPU-only memory needs a staging upload"),
+            MemoryLocation::GpuOnly => panic!("GpuOnly memory is written through DirectStorage"),
         }
+    }
+
+    fn copy(
+        &self,
+        command_buffer: &mut VulkanCommandBuffer,
+        destination: &VulkanBuffer,
+        source_offset: u64,
+        destination_offset: u64,
+        size: u64,
+    ) {
+        let region = BufferCopy::default()
+            .src_offset(source_offset)
+            .dst_offset(destination_offset)
+            .size(size);
+
+        unsafe {
+            self.device.handle.cmd_copy_buffer(
+                command_buffer.handle,
+                self.handle,
+                destination.handle,
+                &[region],
+            )
+        };
     }
 
     fn size(&self) -> u64 {

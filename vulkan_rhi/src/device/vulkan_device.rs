@@ -21,7 +21,7 @@ pub struct VulkanDevice {
 
     pub(crate) handle: ash::Device,
     pub(crate) swapchain_loader: swapchain::Device,
-    debug_utils: Option<DebugUtils>,
+    pub(crate) debug_utils: Option<DebugUtils>,
 
     pub(crate) queues: VulkanQueues,
     pub(crate) allocator: Mutex<Allocator>,

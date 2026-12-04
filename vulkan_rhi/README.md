@@ -30,12 +30,13 @@ let renderer = Renderer::<vulkan_rhi::VulkanRhi>::create(settings)?;
 | `TargetImage` | `VulkanTargetImage` | a duplicate of its `SwapchainImage` (the `VulkanImage` in an `Original` and a present semaphore), the image index, its acquire semaphore |
 | `Image` | `VulkanImage` | a duplicate of the device, its `ImageDescription`, the `VkImage`, its view, its memory when the image owns it, and the subresource range of the whole image |
 | `Buffer` | `VulkanBuffer` | a duplicate of the device, its `BufferDescription`, the `VkBuffer` and its memory |
+| `DirectStorage` | `VulkanDirectStorage` | a duplicate of the device, the staging buffer, the number of the last write, the sender of requests, its semaphore and its thread with the `DirectStorageWorker` |
 | `FrameRing` | `VulkanFrameRing` | a `VulkanFrame` per frame in flight, the next slot |
 | `Frame` | `VulkanFrame` | a duplicate of the device, its index in the ring, its `VulkanCommandBuffer`, the timeline value of its last submission |
 | `CommandBuffer` | `VulkanCommandBuffer` | a duplicate of the device, a command pool and the `VkCommandBuffer` from it |
 | `Pass` | `VulkanPass` | nothing: one open render pass |
 
-Files follow the parts: `instance/`, `device/`, `queue/`, `render_surface/`, `target/`, `swapchain/`, `image/`, `buffer/`, `format/`, `state/`, `frame/`, `command/`, `pass/`. Each part maps `vk::Result` to its own error type next to it (`device_error`, `target_error`…). Conversions of the contract types are free functions too: `format/vulkan_format`, `format/vulkan_aspect`, `image/vulkan_image_usage`, `buffer/vulkan_buffer_usage`, `buffer/vulkan_memory_location`, and in `swapchain/` `vulkan_surface_format`, `vulkan_present_mode` and `vulkan_composite_alpha`.
+Files follow the parts: `instance/`, `device/`, `queue/`, `semaphore/`, `render_surface/`, `target/`, `swapchain/`, `image/`, `buffer/`, `direct_storage/`, `format/`, `state/`, `frame/`, `command/`, `pass/`. Each part maps `vk::Result` to its own error type next to it (`device_error`, `target_error`…). Conversions of the contract types are free functions too: `format/vulkan_format`, `format/vulkan_aspect`, `image/vulkan_image_usage`, `buffer/vulkan_buffer_usage`, `buffer/vulkan_memory_location`, and in `swapchain/` `vulkan_surface_format`, `vulkan_present_mode` and `vulkan_composite_alpha`.
 
 ### Instance
 
@@ -52,9 +53,10 @@ Files follow the parts: `instance/`, `device/`, `queue/`, `render_surface/`, `ta
 
 ### Device
 
-- The queue families found on the card get one queue each at creation; a queue is taken when its first user appears, so `VulkanQueues` holds only the graphics queue.
+- The queue families found on the card get one queue each at creation; a queue is taken when its first user appears, so `VulkanQueues` holds only the graphics queue; `VulkanDirectStorage` takes the transfer queue for itself.
 - Enabled: `VK_KHR_swapchain`; `timelineSemaphore` and `bufferDeviceAddress` in `PhysicalDeviceVulkan12Features`; `dynamicRendering` and `synchronization2` in `PhysicalDeviceVulkan13Features`. Vulkan checks them itself: device creation fails when one is not supported.
-- `VulkanQueue` keeps the `VkQueue` behind a lock, the queue's timeline semaphore and the last value submitted. Every submit signals the next value.
+- `VulkanQueue` keeps the `VkQueue` behind a shared lock, its own `TimelineSemaphore` and the last value submitted. Every submit signals the next value, `wait` blocks until the queue reaches a value. `share` gives a second `VulkanQueue` on the same `VkQueue` and lock with its own timeline, as legacy clones the graphics queue for transfers.
+- Semaphores live in `semaphore/`. `TimelineSemaphore` is a timeline semaphore that starts at 0, named `<label> timeline`: `wait` blocks the calling thread until it reaches a value, `signal` sets a value from the CPU. Its owner destroys it.
 - The device owns the memory allocator (`gpu-allocator`), as legacy `DeviceContext` does: one for images and buffers, made after the queues, with device addresses on for buffers. Images and buffers take their memory from it.
 - `DebugUtils` names handles when `debug_utils` is enabled: queues, timelines, swapchains, images, views, semaphores, command pools and buffers.
 - The device keeps a duplicate of its card. The target, frames and command buffers keep a duplicate of the device from the renderer's `Original`. `destroy` waits for the device to be idle, drops the allocator, which frees its memory blocks, and destroys the queues and the device.
@@ -94,14 +96,27 @@ Files follow the parts: `instance/`, `device/`, `queue/`, `render_surface/`, `ta
 
 ### Buffer
 
-- `Buffer::create`: `vkCreateBuffer` (exclusive) with the description's usage and `SHADER_DEVICE_ADDRESS`, memory from the device's allocator in the description's location (linear), binding. A failure undoes what was made.
+- `Buffer::create`: `vkCreateBuffer` (exclusive) with the description's usage (`vulkan_buffer_usage`: `STORAGE_BUFFER`, `TRANSFER_SRC`, `TRANSFER_DST`) and `SHADER_DEVICE_ADDRESS`, memory from the device's allocator in the description's location (linear), binding. A failure undoes what was made.
 - Shaders will reach buffers by their address: every buffer is made with `SHADER_DEVICE_ADDRESS`, the device enables `bufferDeviceAddress` and the allocator allocates with device addresses. The address itself is read when a pipeline first needs it.
-- `write` copies into the mapped memory of `CpuToGpu` and `GpuToCpu` buffers through the allocation's raw pointer: it takes the buffer by `&`, so no `&mut [u8]` over the memory can be made. A write past the end of the buffer panics before the copy. It needs no barrier: a host write made before the submit is visible to the GPU through the submit itself. `GpuOnly` waits for a staging upload and is a `todo!` until then.
+- `write` copies into the mapped memory of `CpuToGpu` and `GpuToCpu` buffers through the allocation's raw pointer: it takes the buffer by `&`, so no `&mut [u8]` over the memory can be made. A write past the end of the buffer panics before the copy. It needs no barrier: a host write made before the submit is visible to the GPU through the submit itself. Writing `GpuOnly` memory panics: it is written through `DirectStorage`.
+- `copy` records one `vkCmdCopyBuffer` region from this buffer into the destination, in the command buffer it is given. It writes no barrier: the tracker keeps only images so far.
 - `destroy` destroys the `VkBuffer` and gives the memory back to the allocator; a failure to free panics, as for images.
+
+### Direct storage
+
+- `VulkanDirectStorage` is made after the device, from `RhiSettings::staging_size`. It writes into `GpuOnly` buffers the way legacy `TransferContext` does: a staging buffer, its own queue and thread, copies in batches.
+- It takes a queue of the transfer family, or shares the graphics one when the card has none. It makes the staging buffer as a `VulkanBuffer` (`copy_source`, `CpuToGpu`, `staging_size` bytes), a `VulkanCommandBuffer` for that queue and a `TimelineSemaphore` for finished writes, and starts the thread `direct storage`. The storage keeps the staging buffer and the semaphore. The thread owns the queue and the command buffer as `DirectStorageWorker`, with duplicates of the device, the staging buffer and the semaphore, and gives them back on join. A failure undoes what was made.
+- `write` never blocks. It checks the size: rounded up to 16 bytes it must fit the staging buffer, `ExceedsStaging` otherwise. Then it numbers the write from 1 and sends a `DirectStorageRequest`: a duplicate of the destination, the offset, the size, the number and a closure that owns the data. Numbering and sending happen under one lock, so requests come in the order of their numbers. The number goes back as the `WriteToken`.
+- The thread blocks on the first request, then takes requests while there are any. A request takes the next range of the staging buffer, aligned to 16 bytes, and its closure writes the data there through the staging buffer's `write`: the only copy of the caller's data. The batch keeps a `DirectStorageCopy` per write: the destination's duplicate and both offsets. The batch is sent when the requests run out or when the next one does not fit; every batch starts at the beginning of the staging buffer.
+- Two timelines. Sending a batch records one staging `copy` per write and submits it on the queue, which signals the queue's own timeline; the thread waits for that value, so the staging buffer and the command buffer are free again. Then it drops the batch's copies with their duplicates and writes the number of the batch's last write into the storage's semaphore from the CPU. `wait(token)` waits for that number: when it returns, the copy is done and the destination can be destroyed. A number signalled by the GPU would wake the waiter while the thread still holds the duplicates.
+- An error in the thread panics. In release `panic = "abort"` takes the process down; in a debug build only the thread dies: the next `write` panics on the closed channel, and a `wait` for a number that never comes blocks forever.
+- `destroy` drops the sender: the thread uploads what is still queued, ends and gives its worker back, which destroys the command buffer and the queue's timeline; then the storage destroys the staging buffer and its semaphore. The device cannot be unwrapped while direct storage lives: the storage and its worker keep duplicates of it.
+- Two writes into one range of one buffer in one batch have no order between them. Synchronization validation reports it as `WRITE_AFTER_WRITE`: such a place is a bug to fix.
+- Not yet: the graphics queue does not wait for the written number, and the destination stays in the transfer family (exclusive) without an ownership transfer. Both come with the first reader of a `GpuOnly` buffer.
 
 ### Command buffer
 
-- A command buffer is one primary `VkCommandBuffer` from its own `TRANSIENT` pool on the graphics family: `reset` resets the pool, `begin` starts a one-time-submit recording, `destroy` destroys the pool.
+- A command buffer is one primary `VkCommandBuffer` from its own `TRANSIENT` pool on the family of the queue it is made for: inside the backend `VulkanCommandBuffer::create(device, queue)` takes the queue, the contract's `create(device)` makes it for the graphics queue. `reset` resets the pool, `begin` starts a one-time-submit recording, `destroy` destroys the pool.
 
 ### Pass
 

@@ -19,7 +19,7 @@ pub struct VulkanFrame {
 
 impl Frame<VulkanRhi> for VulkanFrame {
     fn create(device: &Original<VulkanDevice>, index: u32) -> Result<Self, FrameError> {
-        let command_buffer = VulkanCommandBuffer::create(device)
+        let command_buffer = VulkanCommandBuffer::create(device, &device.queues.graphics)
             .map_err(command_buffer_frame_error)?;
 
         Ok(Self {
@@ -69,7 +69,7 @@ impl Frame<VulkanRhi> for VulkanFrame {
             .device
             .queues
             .graphics
-            .submit(&self.device, &self.command_buffer, &waits, signal)
+            .submit(&self.device, &self.command_buffer, &waits, Some(signal))
             .map_err(frame_error)?;
 
         self.submitted = submitted;

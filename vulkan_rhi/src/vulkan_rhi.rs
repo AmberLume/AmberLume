@@ -2,6 +2,7 @@ use crate::buffer::vulkan_buffer::VulkanBuffer;
 use crate::command::vulkan_command_buffer::VulkanCommandBuffer;
 use crate::device::vulkan_device::VulkanDevice;
 use crate::device::vulkan_physical_device::VulkanPhysicalDevice;
+use crate::direct_storage::vulkan_direct_storage::VulkanDirectStorage;
 use crate::frame::vulkan_frame::VulkanFrame;
 use crate::frame::vulkan_frame_ring::VulkanFrameRing;
 use crate::image::vulkan_image::VulkanImage;
@@ -26,6 +27,7 @@ impl Rhi for VulkanRhi {
     type TargetImage = VulkanTargetImage;
     type Image = VulkanImage;
     type Buffer = VulkanBuffer;
+    type DirectStorage = VulkanDirectStorage;
     type FrameRing = VulkanFrameRing;
     type Frame = VulkanFrame;
     type CommandBuffer = VulkanCommandBuffer;
