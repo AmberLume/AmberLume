@@ -2,6 +2,7 @@ use crate::buffer::vulkan_buffer::VulkanBuffer;
 use crate::command::vulkan_command_buffer::VulkanCommandBuffer;
 use crate::device::vulkan_device::VulkanDevice;
 use crate::direct_storage::direct_storage_copy::DirectStorageCopy;
+use crate::direct_storage::direct_storage_destination::DirectStorageDestination;
 use crate::direct_storage::direct_storage_request::DirectStorageRequest;
 use crate::direct_storage::vulkan_direct_storage::VulkanDirectStorage;
 use crate::queue::vulkan_queue::VulkanQueue;
@@ -55,10 +56,10 @@ impl DirectStorageWorker {
         (request.write)(&self.staging, staging_offset);
 
         self.copies.push(DirectStorageCopy {
-            destination: request.destination,
-            destination_offset: request.offset,
             staging_offset,
             size: request.size,
+
+            destination: request.destination,
         });
 
         self.batch_end = request.sequence;
@@ -73,13 +74,21 @@ impl DirectStorageWorker {
             .expect("Failed to begin the direct storage command buffer");
 
         for copy in &self.copies {
-            self.staging.copy(
-                &mut self.command_buffer,
-                &copy.destination,
-                copy.staging_offset,
-                copy.destination_offset,
-                copy.size,
-            );
+            match &copy.destination {
+                DirectStorageDestination::Buffer { buffer, offset } => self.staging.copy(
+                    &mut self.command_buffer,
+                    copy.staging_offset,
+                    copy.size,
+                    buffer,
+                    *offset,
+                ),
+                DirectStorageDestination::Image { image, mip_level } => self.staging.copy_to_image(
+                    &mut self.command_buffer,
+                    copy.staging_offset,
+                    image,
+                    *mip_level,
+                ),
+            }
         }
 
         self.command_buffer

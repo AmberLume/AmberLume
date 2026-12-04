@@ -3,10 +3,15 @@ use crate::buffer::vulkan_buffer_usage::vulkan_buffer_usage;
 use crate::buffer::vulkan_memory_location::vulkan_memory_location;
 use crate::command::vulkan_command_buffer::VulkanCommandBuffer;
 use crate::device::vulkan_device::VulkanDevice;
+use crate::image::vulkan_image::VulkanImage;
+use crate::state::vulkan_image_state::VulkanImageState;
 use crate::vulkan_rhi::VulkanRhi;
-use ash::vk::{self, BufferCopy, BufferCreateInfo, BufferUsageFlags, SharingMode};
+use ash::vk::{
+    self, BufferCopy, BufferCreateInfo, BufferImageCopy, BufferUsageFlags, Extent3D,
+    ImageSubresourceLayers, SharingMode,
+};
 use gpu_allocator::vulkan::{Allocation, AllocationCreateDesc, AllocationScheme};
-use rhi::{Buffer, BufferDescription, BufferError, MemoryLocation};
+use rhi::{Buffer, BufferDescription, BufferError, Image, MemoryLocation};
 use std::mem::size_of_val;
 use std::ptr::copy_nonoverlapping;
 use utils::{Duplicate, Original};
@@ -112,10 +117,10 @@ impl Buffer<VulkanRhi> for VulkanBuffer {
     fn copy(
         &self,
         command_buffer: &mut VulkanCommandBuffer,
-        destination: &VulkanBuffer,
         source_offset: u64,
-        destination_offset: u64,
         size: u64,
+        destination: &VulkanBuffer,
+        destination_offset: u64,
     ) {
         let region = BufferCopy::default()
             .src_offset(source_offset)
@@ -127,6 +132,44 @@ impl Buffer<VulkanRhi> for VulkanBuffer {
                 command_buffer.handle,
                 self.handle,
                 destination.handle,
+                &[region],
+            )
+        };
+    }
+
+    fn copy_to_image(
+        &self,
+        command_buffer: &mut VulkanCommandBuffer,
+        source_offset: u64,
+        destination: &VulkanImage,
+        mip_level: u32,
+    ) {
+        let tracker = &self.device.resource_state_tracker;
+
+        tracker.transition(command_buffer, destination, VulkanImageState::COPY_DESTINATION);
+        tracker.flush(command_buffer);
+
+        let extent = destination.size();
+        let subresource = ImageSubresourceLayers::default()
+            .aspect_mask(destination.subresource_range.aspect_mask)
+            .mip_level(mip_level)
+            .base_array_layer(0)
+            .layer_count(destination.subresource_range.layer_count);
+        let region = BufferImageCopy::default()
+            .buffer_offset(source_offset)
+            .image_subresource(subresource)
+            .image_extent(Extent3D {
+                width: (extent.width >> mip_level).max(1),
+                height: (extent.height >> mip_level).max(1),
+                depth: 1,
+            });
+
+        unsafe {
+            self.device.handle.cmd_copy_buffer_to_image(
+                command_buffer.handle,
+                self.handle,
+                destination.handle,
+                VulkanImageState::COPY_DESTINATION.layout,
                 &[region],
             )
         };

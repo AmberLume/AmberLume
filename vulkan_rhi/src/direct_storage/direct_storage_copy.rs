@@ -1,9 +1,8 @@
-use crate::buffer::vulkan_buffer::VulkanBuffer;
-use utils::Duplicate;
+use crate::direct_storage::direct_storage_destination::DirectStorageDestination;
 
 pub(crate) struct DirectStorageCopy {
-    pub destination: Duplicate<VulkanBuffer>,
-    pub destination_offset: u64,
     pub staging_offset: u64,
     pub size: u64,
+
+    pub destination: DirectStorageDestination,
 }

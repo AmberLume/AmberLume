@@ -130,6 +130,7 @@ impl<R: Rhi> Renderer<R> {
                 format: Format::Rgba8UnormSrgb,
                 usage: ImageUsage {
                     color_attachment: true,
+                    copy_destination: false,
                 },
                 mip_levels: 1,
                 array_layers: 1,

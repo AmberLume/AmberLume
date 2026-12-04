@@ -15,10 +15,18 @@ pub trait Buffer<R: Rhi>: Sized {
     fn copy(
         &self,
         command_buffer: &mut R::CommandBuffer,
-        destination: &R::Buffer,
         source_offset: u64,
-        destination_offset: u64,
         size: u64,
+        destination: &R::Buffer,
+        destination_offset: u64,
+    );
+
+    fn copy_to_image(
+        &self,
+        command_buffer: &mut R::CommandBuffer,
+        source_offset: u64,
+        destination: &R::Image,
+        mip_level: u32,
     );
 
     fn size(&self) -> u64;
