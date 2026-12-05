@@ -1,18 +1,16 @@
-use math::Mat4;
 use crate::store::material::loaders::material_loader::MaterialLoader;
 use crate::store::mesh::backend::mesh_backend::MeshBackend;
 use crate::store::mesh::backend::mesh_config::MeshConfig;
 use crate::store::mesh::backend::submesh_config::SubmeshConfig;
 use crate::store::skeleton::loaders::skeleton_loader::SkeletonLoader;
 use anyhow::Result;
-use gpu_layout::MeshBinding;
-use resource_data::mesh_data::ArchivedMeshData;
+use bytemuck::{cast_slice, from_bytes, Pod};
+use resource_data::mesh_layout::MeshLayout;
+use resource_data::submesh_layout::SubmeshLayout;
 use resources::ResourceKey;
 use resources::ResourceReader;
 use resource_residency::ResRef;
 use resource_residency::ResourceProvider;
-use rkyv::access;
-use rkyv::rancor::Error;
 use std::sync::Arc;
 
 pub struct MeshLoader {
@@ -22,8 +20,6 @@ pub struct MeshLoader {
 
     material_loader: Arc<MaterialLoader>,
     skeleton_loader: Arc<SkeletonLoader>,
-
-    default_material: Arc<ResRef>,
 }
 
 impl MeshLoader {
@@ -32,7 +28,6 @@ impl MeshLoader {
         mesh_provider: Arc<ResourceProvider<MeshBackend>>,
         material_loader: Arc<MaterialLoader>,
         skeleton_loader: Arc<SkeletonLoader>,
-        default_material: Arc<ResRef>,
     ) -> Self {
         Self {
             resource_reader,
@@ -41,8 +36,6 @@ impl MeshLoader {
 
             material_loader,
             skeleton_loader,
-
-            default_material,
         }
     }
 
@@ -54,41 +47,41 @@ impl MeshLoader {
 
     fn read(&self, resource_key: ResourceKey) -> Result<MeshConfig> {
         let mesh_bytes = self.resource_reader.get_resource(resource_key)?;
-        let archived_mesh_data = access::<ArchivedMeshData, Error>(&mesh_bytes)?;
+        let layout = from_bytes::<MeshLayout>(&mesh_bytes[..size_of::<MeshLayout>()]);
 
-        let skinned = archived_mesh_data.skeleton.is_some();
-
-        let submeshes = archived_mesh_data.submeshes
+        let submeshes = chunk::<SubmeshLayout>(mesh_bytes, layout.submeshes_offset, layout.submesh_count)
             .iter()
-            .map(|submesh_data| {
-                let material = if let Some(resource_key) = submesh_data.material.as_ref() {
-                    self.material_loader.load(resource_key.into())?
-                } else {
-                    self.default_material.clone()
-                };
+            .map(|submesh| Ok(SubmeshConfig {
+                material: self.material_loader.load(submesh.material)?,
 
-                Ok(SubmeshConfig::from_archived(submesh_data, skinned, material))
-            })
+                index_offset: submesh.index_offset,
+                index_count: submesh.index_count,
+                vertex_offset: submesh.vertex_offset,
+                vertex_count: submesh.vertex_count,
+            }))
             .collect::<Result<Vec<_>>>()?;
 
-        let bindings = archived_mesh_data.bones
-            .iter()
-            .map(|bone| MeshBinding::create(
-                Mat4::from_cols_array_2d(&bone.inverse_bind_matrix.map(|column| column.map(|value| value.into()))),
-                bone.bounds.map(|value| value.into()),
-            ))
-            .collect::<Vec<_>>();
-
-        let skeleton = archived_mesh_data.skeleton
-            .as_ref()
-            .map(|skeleton| self.skeleton_loader.load(skeleton.into()))
-            .transpose()?;
+        let (skeleton, vertex_skin_count) = match layout.binding_count {
+            0 => (None, 0),
+            _ => (Some(self.skeleton_loader.load(layout.skeleton)?), layout.vertex_count),
+        };
 
         Ok(MeshConfig::Data {
             submeshes,
-            bindings,
+            submesh_bounds: chunk(mesh_bytes, layout.submesh_bounds_offset, layout.submesh_count).to_vec(),
+
+            indices: chunk(mesh_bytes, layout.indices_offset, layout.index_count).to_vec(),
+            positions: chunk(mesh_bytes, layout.positions_offset, layout.vertex_count).to_vec(),
+            normal_tangents: chunk(mesh_bytes, layout.normal_tangents_offset, layout.vertex_count).to_vec(),
+            uvs: chunk(mesh_bytes, layout.uvs_offset, layout.vertex_count).to_vec(),
+            vertex_skins: chunk(mesh_bytes, layout.vertex_skins_offset, vertex_skin_count).to_vec(),
+            bindings: chunk(mesh_bytes, layout.bindings_offset, layout.binding_count).to_vec(),
 
             skeleton,
         })
     }
+}
+
+fn chunk<T: Pod>(bytes: &[u8], offset: u32, count: u32) -> &[T] {
+    cast_slice(&bytes[offset as usize..][..count as usize * size_of::<T>()])
 }

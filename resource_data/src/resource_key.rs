@@ -1,6 +1,8 @@
+use bytemuck::{Pod, Zeroable};
 use rkyv::{Archive, Deserialize, Serialize};
 
-#[derive(Archive, Serialize, Deserialize, Debug, PartialEq, Eq, Hash, Clone, Copy)]
+#[repr(C)]
+#[derive(Archive, Serialize, Deserialize, Pod, Zeroable, Debug, PartialEq, Eq, Hash, Clone, Copy)]
 pub struct ResourceKey {
     pub value: u64,
 }

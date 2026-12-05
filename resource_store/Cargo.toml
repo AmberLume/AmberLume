@@ -13,6 +13,7 @@ asset_codec = { path = "../asset_codec" }
 gpu_layout = { path = "../gpu_layout" }
 resource_data = { path = "../resource_data" }
 ash = { workspace = true }
+bytemuck = { workspace = true }
 gpu-allocator = { workspace = true }
 rkyv = { workspace = true }
 anyhow = { workspace = true }

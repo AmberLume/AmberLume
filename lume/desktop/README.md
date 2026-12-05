@@ -99,7 +99,7 @@ These numbers are not fixed. Because both the asset pipeline (`builder`) and the
 Currently stored as KTX2 with Zstandard supercompression and transcoded to BC7/ASTC at load time. The supercompression gives good universal compatibility but requires a decode step on load. Baking platform-specific formats at build time (BC7 for desktop, ASTC for Android) would eliminate the transcode entirely — loading becomes a straight copy from the archive into the staging buffer.
 
 **Meshes (954 KB)**
-Stored as raw rkyv-serialized data, zero-copy at runtime. Could be compressed with any general-purpose codec (zstd, lz4) at build time and decompressed on load — trading a small CPU cost for smaller archives. Mesh data is typically very compressible.
+Stored as a Pod `MeshLayout` header followed by chunks already in GPU layout, uploaded as is with no decode step. Could be compressed with any general-purpose codec (zstd, lz4) at build time and decompressed on load — trading a small CPU cost for smaller archives. Mesh data is typically very compressible.
 
 **Animations (365 KB)**
 Stored as raw frame data. Can be compressed at rest and decompressed on load, or re-encoded with a curve-fitting scheme (storing control points instead of per-frame samples) to reduce size at the cost of a reconstruction step at runtime.
@@ -195,7 +195,7 @@ The staging flush does not wait to accumulate — it submits as soon as data arr
 
 | Asset type | Count | Time from request | Notes |
 |---|---|---|---|
-| Meshes | 9 | ~4 ms | rkyv zero-copy from mmap, no decode step |
+| Meshes | 9 | ~4 ms | Pod chunks from mmap, no decode step |
 | Materials | 12 | ~4.5 ms | concurrent with meshes, tiny data |
 | Animations | 6 | ~12 ms | rkyv zero-copy, loaded after meshes |
 | Textures — small (< 300 KB) | 15 | ~10–25 ms | Zstandard decompress + BC7 transcode per mip |
