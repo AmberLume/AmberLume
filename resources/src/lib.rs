@@ -4,7 +4,6 @@ mod loader;
 mod reader;
 
 pub use handle::animation_resource::AnimationResource;
-pub use handle::key_hash::key_hash;
 pub use handle::material_resource::MaterialResource;
 pub use handle::mesh_resource::MeshResource;
 pub use handle::physical_body_resource::PhysicalBodyResource;
@@ -17,3 +16,4 @@ pub use io::file_reader::FileReader;
 pub use loader::scene_loader::SceneLoader;
 pub use reader::alpaca_library::AlpacaLibrary;
 pub use reader::resource_reader::ResourceReader;
+pub use resource_data::resource_key::ResourceKey;

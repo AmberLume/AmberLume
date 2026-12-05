@@ -57,8 +57,8 @@ name = "alpaca"
 version = "1.0.0"
 dependencies = [
  "anyhow",
+ "bytemuck",
  "byteorder",
- "rkyv",
 ]
 
 [[package]]
@@ -2427,7 +2427,6 @@ version = "0.0.1"
 dependencies = [
  "alpaca",
  "anyhow",
- "blake3",
  "logger",
  "resource_data",
  "rkyv",

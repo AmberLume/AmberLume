@@ -11,7 +11,7 @@ use rkyv::rancor::Error;
 use rkyv::to_bytes;
 use crate::build_target::BuildTarget;
 use crate::build_task::BuildTask;
-use crate::processors::utils::resource_key;
+use crate::processors::utils::resource_path;
 use crate::processors::assets::adapter::mesh_adapter::Mesh;
 
 pub fn write_mesh_data_flat(
@@ -55,10 +55,10 @@ pub fn write_mesh_data_flat(
             .collect()
     };
 
-    let resource_key = resource_key(build_target, &name, "MESH");
+    let resource_path = resource_path(build_target, &name, "MESH");
     dispatcher.dispatch(BuildTask::archive(
         build_target,
-        &resource_key,
+        &resource_path,
         to_bytes::<Error>(&MeshData {
             name: name.clone(),
 

@@ -2,6 +2,7 @@ use std::collections::HashMap;
 use std::fs::write;
 use std::path::{Path, PathBuf};
 use anyhow::Result;
+use crate::resource_key::resource_key;
 
 const INDENT: &str = "    ";
 const GROUP_DEPTH: usize = 2;
@@ -17,18 +18,16 @@ pub fn generate_manifest(generated_dir: &Path, categories: &[Category]) -> Resul
 
     source.push_str("use resources::{");
     let mut handles: Vec<&str> = categories.iter().map(|c| c.handle).collect();
+    handles.push("ResourceKey");
     handles.sort_unstable();
     handles.dedup();
     source.push_str(&handles.join(", "));
     source.push_str("};\n\n");
 
     for category in categories {
-        let mut entries: Vec<(Vec<String>, String, String)> = category.files
+        let mut entries: Vec<(Vec<String>, String, u64)> = category.files
             .iter()
-            .map(|path| {
-                let key = path.to_str().unwrap().replace('\\', "/");
-                (module_path(path), constant_name(path), key)
-            })
+            .map(|path| (module_path(path), constant_name(path), resource_key(path).value))
             .collect();
 
         entries.sort();
@@ -43,11 +42,11 @@ pub fn generate_manifest(generated_dir: &Path, categories: &[Category]) -> Resul
     Ok(())
 }
 
-fn write_module(source: &mut String, name: &str, handle: &str, depth: usize, entries: &[(Vec<String>, String, String)]) {
+fn write_module(source: &mut String, name: &str, handle: &str, depth: usize, entries: &[(Vec<String>, String, u64)]) {
     let indent = INDENT.repeat(depth);
 
     source.push_str(&format!("{}pub mod {} {{\n", indent, name));
-    source.push_str(&format!("{}{}use super::{};\n", indent, INDENT, handle));
+    source.push_str(&format!("{}{}use super::{{{}, ResourceKey}};\n", indent, INDENT, handle));
 
     let split = entries.partition_point(|(modules, _, _)| modules.len() == depth);
     let (constants, nested) = entries.split_at(split);
@@ -58,7 +57,7 @@ fn write_module(source: &mut String, name: &str, handle: &str, depth: usize, ent
 
     for (_, constant, key) in constants {
         source.push_str(&format!(
-            "{}{}pub const {}: {} = {}(\"{}\");\n",
+            "{}{}pub const {}: {} = {} {{ key: ResourceKey::new(0x{:016x}) }};\n",
             indent, INDENT, constant, handle, handle, key,
         ));
     }
@@ -108,7 +107,7 @@ fn sanitize(value: &str, case: fn(&char) -> char) -> String {
     result
 }
 
-fn disambiguate(entries: &mut [(Vec<String>, String, String)]) {
+fn disambiguate(entries: &mut [(Vec<String>, String, u64)]) {
     let mut counts: HashMap<(Vec<String>, String), usize> = HashMap::new();
     for (modules, name, _) in entries.iter() {
         *counts.entry((modules.clone(), name.clone())).or_insert(0) += 1;

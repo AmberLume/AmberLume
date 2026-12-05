@@ -6,6 +6,7 @@ use ash::vk::{Extent3D, ImageAspectFlags, ImageCreateFlags, ImageTiling, ImageTy
 use asset_codec::TextureData;
 use gpu::ImageDescription;
 use gpu::ImageViewDescription;
+use resources::ResourceKey;
 use resources::ResourceReader;
 use resource_residency::ResRef;
 use resource_residency::ResourceProvider;
@@ -34,14 +35,13 @@ impl ImageLoader {
         }
     }
 
-    pub fn load(self: &Arc<Self>, resource_key: &str) -> Result<Arc<ResRef>> {
+    pub fn load(self: &Arc<Self>, resource_key: ResourceKey) -> Result<Arc<ResRef>> {
         let loader = self.clone();
-        let key = resource_key.to_string();
 
-        self.image_provider.get_or_load(&resource_key, move || loader.read(&key))
+        self.image_provider.get_or_load(&resource_key, move || loader.read(resource_key))
     }
 
-    fn read(&self, resource_key: &str) -> Result<ImageConfig> {
+    fn read(&self, resource_key: ResourceKey) -> Result<ImageConfig> {
         let image_bytes = self.resource_reader.get_resource(resource_key)?;
 
         let texture_data = TextureData::decode(
@@ -56,7 +56,7 @@ impl ImageLoader {
         };
 
         Ok(ImageConfig {
-            label: resource_key.to_string(),
+            label: format!("{:016x}", resource_key.value),
 
             image_description: ImageDescription {
                 image_type: ImageType::TYPE_2D,

@@ -9,6 +9,7 @@ use std::collections::hash_map::RandomState;
 use std::hash::BuildHasher;
 use amber_lume::data::component_data::ComponentData;
 use resources::AnimationResource;
+use resources::ResourceKey;
 use amber_lume::data::scene_data::{BodyTypeData, EntityPlaceholderData};
 use physics::BodyType;
 use amber_lume::resource_manifest::{animations, meshes, scenes};
@@ -68,13 +69,13 @@ fn add_scene_entity(world: &World, entity_placeholder_data: EntityPlaceholderDat
         all_storages.add_component(entity_id, create_physical_body_blueprint_component(
             &entity_placeholder_data.physical_body_type,
             scale,
-            entity_placeholder_data.physical_body.value.clone(),
+            entity_placeholder_data.physical_body,
         ));
 
         if let Some(mesh) = &entity_placeholder_data.mesh {
-            all_storages.add_component(entity_id, MeshBlueprintComponent::new(mesh.value.clone()));
+            all_storages.add_component(entity_id, MeshBlueprintComponent::new(*mesh));
 
-            if mesh.value == meshes::FOX.key() {
+            if *mesh == meshes::FOX.key {
                 let clip = FOX_CLIPS[RandomState::new().hash_one(entity_id) as usize % FOX_CLIPS.len()];
 
                 all_storages.add_component(entity_id, AnimationBlueprintComponent {
@@ -121,7 +122,7 @@ fn add_scene_entity(world: &World, entity_placeholder_data: EntityPlaceholderDat
 fn create_physical_body_blueprint_component(
     body_type_data: &BodyTypeData,
     scale: Vec3,
-    physical_body_asset_key: String,
+    physical_body_asset_key: ResourceKey,
 ) -> PhysicalBodyBlueprintComponent {
     let physical_body_blueprint = PhysicalBodyBlueprint {
         body_type: match body_type_data {

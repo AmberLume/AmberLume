@@ -42,7 +42,7 @@ pub fn animation_resolver_system(
         let clips = animation_blueprint
             .states
             .iter()
-            .map(|state| resource_resolver_unique.animation_loader.load(state.clip.key()))
+            .map(|state| resource_resolver_unique.animation_loader.load(state.clip.key))
             .collect::<Result<Vec<_>>>();
 
         let clips = match clips {
@@ -175,7 +175,7 @@ fn new_animation_state(
         .context("Resolved animation is not available")?;
 
     if clip_skeleton_id != skeleton_id {
-        bail!("Animation {} is not made for the mesh skeleton", blueprint.clip.key());
+        bail!("Animation {:016x} is not made for the mesh skeleton", blueprint.clip.key.value);
     }
 
     Ok(AnimationState {

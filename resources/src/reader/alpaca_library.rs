@@ -6,15 +6,14 @@ use anyhow::Result;
 use std::collections::HashMap;
 use std::sync::Arc;
 use logger::info;
-use crate::handle::key_hash::key_hash;
+use resource_data::resource_key::ResourceKey;
 use crate::reader::resource_entry_index::ResourceEntryIndex;
 use crate::reader::resource_reader::ResourceReader;
 
 pub struct AlpacaLibrary {
     alpacas: Vec<AlpacaReader>,
 
-    resource_indices: HashMap<String, ResourceEntryIndex>,
-    key_indices: HashMap<u64, ResourceEntryIndex>,
+    key_indices: HashMap<ResourceKey, ResourceEntryIndex>,
 }
 
 impl AlpacaLibrary {
@@ -22,7 +21,6 @@ impl AlpacaLibrary {
         let files = file_reader.list_files();
 
         let mut alpacas = Vec::with_capacity(files.len());
-        let mut resource_indices = HashMap::new();
         let mut key_indices = HashMap::new();
 
         for (index, file) in files.iter().enumerate() {
@@ -31,7 +29,7 @@ impl AlpacaLibrary {
             let asset = file_reader.open(file)?;
             let alpaca_reader = AlpacaReader::parse(Box::new(FileBytesSource::new(asset)))?;
 
-            Self::index_resource_entries(index, &mut resource_indices, &mut key_indices, &alpaca_reader.entries);
+            Self::index_resource_entries(index, &mut key_indices, alpaca_reader.entries());
 
             alpacas.push(alpaca_reader);
         }
@@ -39,49 +37,32 @@ impl AlpacaLibrary {
         Ok(Self {
             alpacas,
 
-            resource_indices,
             key_indices,
         })
     }
 
     fn index_resource_entries(
         alpaca_index: usize,
-        indices: &mut HashMap<String, ResourceEntryIndex>,
-        key_indices: &mut HashMap<u64, ResourceEntryIndex>,
+        key_indices: &mut HashMap<ResourceKey, ResourceEntryIndex>,
         entries: &[IndexEntry],
     ) {
         for (entry_index, entry) in entries.iter().enumerate() {
             info!("Found: {:#?}", entry);
 
-            let resource_index_entry = ResourceEntryIndex::new(alpaca_index, entry_index);
-
-            indices.insert(entry.name.clone(), resource_index_entry);
-            key_indices.insert(key_hash(&entry.name), ResourceEntryIndex::new(alpaca_index, entry_index));
+            key_indices.insert(ResourceKey::new(entry.key), ResourceEntryIndex::new(alpaca_index, entry_index));
         }
     }
 }
 
 impl ResourceReader for AlpacaLibrary {
-    fn get_resource(&self, name: &str) -> Result<&[u8]> {
-        let resource_entry_index = self
-            .resource_indices
-            .get(name)
-            .expect(&format!("Can't find requested resource index: '{}'", name));
-
-        let alpaca = &self.alpacas[resource_entry_index.alpaca_index];
-        let entry = &alpaca.entries[resource_entry_index.entry_index];
-
-        alpaca.read_slice(entry)
-    }
-
-    fn get_resource_by_key(&self, key: u64) -> Result<&[u8]> {
+    fn get_resource(&self, key: ResourceKey) -> Result<&[u8]> {
         let resource_entry_index = self
             .key_indices
             .get(&key)
-            .unwrap_or_else(|| panic!("Can't find requested resource key: {:016x}", key));
+            .unwrap_or_else(|| panic!("Can't find requested resource key: {:016x}", key.value));
 
         let alpaca = &self.alpacas[resource_entry_index.alpaca_index];
-        let entry = &alpaca.entries[resource_entry_index.entry_index];
+        let entry = &alpaca.entries()[resource_entry_index.entry_index];
 
         alpaca.read_slice(entry)
     }

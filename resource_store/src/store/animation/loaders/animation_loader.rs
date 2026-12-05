@@ -5,6 +5,7 @@ use crate::store::skeleton::loaders::skeleton_loader::SkeletonLoader;
 use anyhow::Result;
 use gpu_layout::AnimationFrame;
 use resource_data::animation_data::ArchivedAnimationData;
+use resources::ResourceKey;
 use resources::ResourceReader;
 use resource_residency::ResRef;
 use resource_residency::ResourceProvider;
@@ -33,18 +34,17 @@ impl AnimationLoader {
         }
     }
 
-    pub fn load(self: &Arc<Self>, resource_key: &str) -> Result<Arc<ResRef>> {
+    pub fn load(self: &Arc<Self>, resource_key: ResourceKey) -> Result<Arc<ResRef>> {
         let loader = self.clone();
-        let key = resource_key.to_string();
 
-        self.animation_provider.get_or_load(&resource_key, move || loader.read(&key))
+        self.animation_provider.get_or_load(&resource_key, move || loader.read(resource_key))
     }
 
-    fn read(&self, resource_key: &str) -> Result<AnimationConfig> {
+    fn read(&self, resource_key: ResourceKey) -> Result<AnimationConfig> {
         let animation_bytes = self.resource_reader.get_resource(resource_key)?;
         let archived_animation_data = access::<ArchivedAnimationData, Error>(&animation_bytes)?;
 
-        let skeleton = self.skeleton_loader.load(&archived_animation_data.skeleton.value)?;
+        let skeleton = self.skeleton_loader.load((&archived_animation_data.skeleton).into())?;
 
         let frames = archived_animation_data.keyframes
             .iter()

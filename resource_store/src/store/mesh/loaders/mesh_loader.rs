@@ -7,6 +7,7 @@ use crate::store::skeleton::loaders::skeleton_loader::SkeletonLoader;
 use anyhow::Result;
 use gpu_layout::MeshBinding;
 use resource_data::mesh_data::ArchivedMeshData;
+use resources::ResourceKey;
 use resources::ResourceReader;
 use resource_residency::ResRef;
 use resource_residency::ResourceProvider;
@@ -45,14 +46,13 @@ impl MeshLoader {
         }
     }
 
-    pub fn load(self: &Arc<Self>, resource_key: &str) -> Result<Arc<ResRef>> {
+    pub fn load(self: &Arc<Self>, resource_key: ResourceKey) -> Result<Arc<ResRef>> {
         let loader = self.clone();
-        let key = resource_key.to_string();
 
-        self.mesh_provider.get_or_load(&resource_key, move || loader.read(&key))
+        self.mesh_provider.get_or_load(&resource_key, move || loader.read(resource_key))
     }
 
-    fn read(&self, resource_key: &str) -> Result<MeshConfig> {
+    fn read(&self, resource_key: ResourceKey) -> Result<MeshConfig> {
         let mesh_bytes = self.resource_reader.get_resource(resource_key)?;
         let archived_mesh_data = access::<ArchivedMeshData, Error>(&mesh_bytes)?;
 
@@ -62,7 +62,7 @@ impl MeshLoader {
             .iter()
             .map(|submesh_data| {
                 let material = if let Some(resource_key) = submesh_data.material.as_ref() {
-                    self.material_loader.load(&resource_key.value)?
+                    self.material_loader.load(resource_key.into())?
                 } else {
                     self.default_material.clone()
                 };
@@ -81,7 +81,7 @@ impl MeshLoader {
 
         let skeleton = archived_mesh_data.skeleton
             .as_ref()
-            .map(|skeleton| self.skeleton_loader.load(&skeleton.value))
+            .map(|skeleton| self.skeleton_loader.load(skeleton.into()))
             .transpose()?;
 
         Ok(MeshConfig::Data {
