@@ -3,12 +3,12 @@ use std::hash::{Hash, Hasher};
 
 #[repr(C)]
 #[derive(Pod, Zeroable, Copy, Clone, Debug)]
-pub struct MeshVertexSkinGPU {
+pub struct MeshVertexSkin {
     pub bone_indices: [u32; 2],
     pub bone_weights: [f32; 4],
 }
 
-impl MeshVertexSkinGPU {
+impl MeshVertexSkin {
     pub fn new(bone_indices: [u32; 2], bone_weights: [f32; 4]) -> Self {
         Self {
             bone_indices,
@@ -17,7 +17,7 @@ impl MeshVertexSkinGPU {
     }
 }
 
-impl Hash for MeshVertexSkinGPU {
+impl Hash for MeshVertexSkin {
     fn hash<H: Hasher>(&self, state: &mut H) {
         let Self { bone_indices, bone_weights } = self;
 

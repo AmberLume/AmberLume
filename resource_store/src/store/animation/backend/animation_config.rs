@@ -1,4 +1,4 @@
-use gpu_data::AnimationFrameGPU;
+use gpu_layout::AnimationFrame;
 use resource_residency::ResRef;
 use std::sync::Arc;
 
@@ -12,5 +12,5 @@ pub struct AnimationConfig {
     pub bone_count: u32,
     pub frame_count: u32,
 
-    pub frames: Vec<AnimationFrameGPU>,
+    pub frames: Vec<AnimationFrame>,
 }

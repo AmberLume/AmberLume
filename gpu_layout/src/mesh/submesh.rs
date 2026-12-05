@@ -2,7 +2,7 @@ use bytemuck::{Pod, Zeroable};
 
 #[repr(C)]
 #[derive(Pod, Zeroable, Copy, Clone, Debug)]
-pub struct SubmeshGPU {
+pub struct Submesh {
     pub index_offset: u32,
     pub index_count: u32,
     pub vertex_offset: u32,
@@ -11,7 +11,7 @@ pub struct SubmeshGPU {
     pub bounds_index: u32,
 }
 
-impl SubmeshGPU {
+impl Submesh {
     pub fn create(
         index_count: u32,
         index_offset: u32,

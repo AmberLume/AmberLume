@@ -71,7 +71,7 @@ dependencies = [
  "ash",
  "bytemuck",
  "gpu",
- "gpu_data",
+ "gpu_layout",
  "index_allocator",
  "input",
  "legacy_render_graph",
@@ -1090,12 +1090,11 @@ dependencies = [
 ]
 
 [[package]]
-name = "gpu_data"
+name = "gpu_layout"
 version = "0.0.1"
 dependencies = [
  "bytemuck",
  "math",
- "resource_data",
 ]
 
 [[package]]
@@ -2252,7 +2251,7 @@ dependencies = [
  "anyhow",
  "ash",
  "gpu",
- "gpu_data",
+ "gpu_layout",
  "index_allocator",
  "parking_lot",
  "resource_store",
@@ -2412,7 +2411,7 @@ dependencies = [
  "dashmap",
  "gpu",
  "gpu-allocator",
- "gpu_data",
+ "gpu_layout",
  "index_allocator",
  "logger",
  "math",

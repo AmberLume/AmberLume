@@ -2,14 +2,14 @@ use bytemuck::{Pod, Zeroable};
 
 #[repr(C, align(16))]
 #[derive(Pod, Zeroable, Copy, Clone, Debug)]
-pub struct SkeletonGPU {
+pub struct Skeleton {
     pub offset: u32,
     pub count: u32,
 
     _pad0: [u32; 2],
 }
 
-impl SkeletonGPU {
+impl Skeleton {
     pub const EMPTY: Self = Self {
         offset: 0,
         count: 0,

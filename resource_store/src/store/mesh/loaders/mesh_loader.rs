@@ -5,7 +5,7 @@ use crate::store::mesh::backend::mesh_config::MeshConfig;
 use crate::store::mesh::backend::submesh_config::SubmeshConfig;
 use crate::store::skeleton::loaders::skeleton_loader::SkeletonLoader;
 use anyhow::Result;
-use gpu_data::MeshBindingGPU;
+use gpu_layout::MeshBinding;
 use resource_data::mesh_data::ArchivedMeshData;
 use resources::ResourceReader;
 use resource_residency::ResRef;
@@ -73,7 +73,7 @@ impl MeshLoader {
 
         let bindings = archived_mesh_data.bones
             .iter()
-            .map(|bone| MeshBindingGPU::create(
+            .map(|bone| MeshBinding::create(
                 Mat4::from_cols_array_2d(&bone.inverse_bind_matrix.map(|column| column.map(|value| value.into()))),
                 bone.bounds.map(|value| value.into()),
             ))

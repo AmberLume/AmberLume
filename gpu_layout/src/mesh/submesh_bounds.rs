@@ -3,12 +3,12 @@ use math::Vec3;
 
 #[repr(C)]
 #[derive(Pod, Zeroable, Copy, Clone, Debug)]
-pub struct SubmeshBoundsGPU {
+pub struct SubmeshBounds {
     pub min: Vec3,
     pub max: Vec3,
 }
 
-impl SubmeshBoundsGPU {
+impl SubmeshBounds {
     pub fn create(bounds: [f32; 6]) -> Self {
         Self {
             min: Vec3::new(bounds[0], bounds[1], bounds[2]),

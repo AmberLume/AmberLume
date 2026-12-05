@@ -1,8 +1,8 @@
 use math::{Vec2, Vec3, Vec4};
-use gpu_data::MeshVertexSkinGPU;
-use gpu_data::VertexNormalTangentGPU;
-use gpu_data::VertexPositionGPU;
-use gpu_data::VertexUvGPU;
+use gpu_layout::MeshVertexSkin;
+use gpu_layout::VertexNormalTangent;
+use gpu_layout::VertexPosition;
+use gpu_layout::VertexUv;
 use resource_data::submesh_data::ArchivedSubmeshData;
 use resource_residency::ResRef;
 use std::sync::Arc;
@@ -11,10 +11,10 @@ use std::sync::Arc;
 pub struct SubmeshConfig {
     pub indices: Vec<u32>,
 
-    pub positions: Vec<VertexPositionGPU>,
-    pub normal_tangents: Vec<VertexNormalTangentGPU>,
-    pub uvs: Vec<VertexUvGPU>,
-    pub skins: Vec<MeshVertexSkinGPU>,
+    pub positions: Vec<VertexPosition>,
+    pub normal_tangents: Vec<VertexNormalTangent>,
+    pub uvs: Vec<VertexUv>,
+    pub skins: Vec<MeshVertexSkin>,
 
     pub material: Arc<ResRef>,
     pub bounds: [f32; 6],
@@ -32,22 +32,22 @@ impl SubmeshConfig {
             .map(|v| v.to_native())
             .collect::<Vec<_>>();
         let positions = (0..vertex_count).map(|index| {
-            VertexPositionGPU::new(Vec3::from_array(submesh_data.positions[index].map(|v| v.into())))
+            VertexPosition::new(Vec3::from_array(submesh_data.positions[index].map(|v| v.into())))
         }).collect::<Vec<_>>();
         let normal_tangents = (0..vertex_count).map(|index| {
-            VertexNormalTangentGPU::new(
+            VertexNormalTangent::new(
                 Vec3::from_array(submesh_data.normals[index].map(|v| v.into())),
                 Vec4::from_array(submesh_data.tangents[index].map(|v| v.into())),
             )
         }).collect::<Vec<_>>();
         let uvs = (0..vertex_count).map(|index| {
-            VertexUvGPU::new(Vec2::from_array(submesh_data.uvs[index].map(|v| v.into())))
+            VertexUv::new(Vec2::from_array(submesh_data.uvs[index].map(|v| v.into())))
         }).collect::<Vec<_>>();
         let skins = if skinned {
             (0..vertex_count).map(|index| {
                 let bone_indices = &submesh_data.bone_indices[index];
 
-                MeshVertexSkinGPU::new(
+                MeshVertexSkin::new(
                     [
                         (bone_indices[0].to_native() as u32) | ((bone_indices[1].to_native() as u32) << 16),
                         (bone_indices[2].to_native() as u32) | ((bone_indices[3].to_native() as u32) << 16),

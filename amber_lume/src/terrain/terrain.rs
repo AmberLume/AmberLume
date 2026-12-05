@@ -5,9 +5,9 @@ use render_snapshot::TerrainStitchRequest;
 use crate::terrain::terrain_chunk::TerrainChunk;
 use anyhow::Result;
 use math::{Mat4, Vec2, Vec3, Vec4};
-use gpu_data::VertexNormalTangentGPU;
-use gpu_data::VertexPositionGPU;
-use gpu_data::VertexUvGPU;
+use gpu_layout::VertexNormalTangent;
+use gpu_layout::VertexPosition;
+use gpu_layout::VertexUv;
 use render_snapshot::{RenderEntity, RenderEntityId};
 use resource_residency::ResRef;
 use resource_residency::ResourceProvider;
@@ -51,17 +51,17 @@ impl Terrain {
         let positions = nodes
             .iter()
             .map(|(column, row)| {
-                VertexPositionGPU::new(ChunkGeometry::node_local_position(0, *column as i32, *row as i32, 0.0))
+                VertexPosition::new(ChunkGeometry::node_local_position(0, *column as i32, *row as i32, 0.0))
             })
             .collect::<Vec<_>>();
         let normal_tangents = nodes
             .iter()
-            .map(|_| VertexNormalTangentGPU::new(Vec3::Y, Vec4::new(1.0, 0.0, 0.0, 1.0)))
+            .map(|_| VertexNormalTangent::new(Vec3::Y, Vec4::new(1.0, 0.0, 0.0, 1.0)))
             .collect::<Vec<_>>();
         let uvs = nodes
             .iter()
             .map(|(column, row)| {
-                VertexUvGPU::new(Vec2::new(
+                VertexUv::new(Vec2::new(
                     *column as f32 / ChunkGeometry::CELLS as f32,
                     *row as f32 / ChunkGeometry::CELLS as f32,
                 ))

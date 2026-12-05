@@ -11,12 +11,12 @@ use dashmap::DashMap;
 use gpu::RangeAllocation;
 use gpu::ResourceTransfer;
 use gpu::SingleAllocation;
-use gpu_data::MeshBindingGPU;
-use gpu_data::MeshGPU;
-use gpu_data::MeshVertexSkinGPU;
-use gpu_data::SubmeshBoundsGPU;
-use gpu_data::SubmeshGPU;
-use gpu_data::VertexUvGPU;
+use gpu_layout::MeshBinding;
+use gpu_layout::Mesh;
+use gpu_layout::MeshVertexSkin;
+use gpu_layout::SubmeshBounds;
+use gpu_layout::Submesh;
+use gpu_layout::VertexUv;
 use index_allocator::Allocation;
 use index_allocator::ResourceId;
 use resource_residency::ResourceBackend;
@@ -26,15 +26,15 @@ use logger::info;
 pub struct MeshBackend {
     resource_transfer: Arc<ResourceTransfer>,
 
-    mesh: Arc<SingleAllocation<MeshGPU>>,
-    submesh: Arc<RangeAllocation<SubmeshGPU>>,
+    mesh: Arc<SingleAllocation<Mesh>>,
+    submesh: Arc<RangeAllocation<Submesh>>,
 
     index: Arc<RangeAllocation<u32>>,
     vertex: Arc<VertexAllocation>,
-    vertex_uv: Arc<RangeAllocation<VertexUvGPU>>,
-    submesh_bounds: Arc<RangeAllocation<SubmeshBoundsGPU>>,
-    mesh_vertex_skin: Arc<RangeAllocation<MeshVertexSkinGPU>>,
-    mesh_binding: Arc<RangeAllocation<MeshBindingGPU>>,
+    vertex_uv: Arc<RangeAllocation<VertexUv>>,
+    submesh_bounds: Arc<RangeAllocation<SubmeshBounds>>,
+    mesh_vertex_skin: Arc<RangeAllocation<MeshVertexSkin>>,
+    mesh_binding: Arc<RangeAllocation<MeshBinding>>,
 
     meshes: DashMap<ResourceId, ManagedMesh>,
     instances: DashMap<ResourceId, ManagedMeshInstance>,
@@ -43,14 +43,14 @@ pub struct MeshBackend {
 impl MeshBackend {
     pub(crate) fn new(
         resource_transfer: Arc<ResourceTransfer>,
-        mesh: Arc<SingleAllocation<MeshGPU>>,
-        submesh: Arc<RangeAllocation<SubmeshGPU>>,
+        mesh: Arc<SingleAllocation<Mesh>>,
+        submesh: Arc<RangeAllocation<Submesh>>,
         index: Arc<RangeAllocation<u32>>,
         vertex: Arc<VertexAllocation>,
-        vertex_uv: Arc<RangeAllocation<VertexUvGPU>>,
-        submesh_bounds: Arc<RangeAllocation<SubmeshBoundsGPU>>,
-        mesh_vertex_skin: Arc<RangeAllocation<MeshVertexSkinGPU>>,
-        mesh_binding: Arc<RangeAllocation<MeshBindingGPU>>,
+        vertex_uv: Arc<RangeAllocation<VertexUv>>,
+        submesh_bounds: Arc<RangeAllocation<SubmeshBounds>>,
+        mesh_vertex_skin: Arc<RangeAllocation<MeshVertexSkin>>,
+        mesh_binding: Arc<RangeAllocation<MeshBinding>>,
     ) -> Self {
         Self {
             resource_transfer,
@@ -102,7 +102,7 @@ impl MeshBackend {
         id: ResourceId,
         mesh: &ManagedMesh,
         submeshes: &[SubmeshConfig],
-        bindings: &[MeshBindingGPU],
+        bindings: &[MeshBinding],
     ) -> Result<()> {
         let mut vertex_skins_offset = mesh.skeletal.as_ref().map(|skeletal| skeletal.vertex_skins_allocation.offset);
 
@@ -125,7 +125,7 @@ impl MeshBackend {
             )?;
             self.resource_transfer.load_buffer_at(
                 self.submesh_bounds.slice(record.bounds_index, 1),
-                &[SubmeshBoundsGPU::create(submesh.bounds)],
+                &[SubmeshBounds::create(submesh.bounds)],
             )?;
 
             if let Some(offset) = vertex_skins_offset {
@@ -165,7 +165,7 @@ impl MeshBackend {
         if let Some(bounds) = bounds {
             self.resource_transfer.load_buffer_at(
                 self.submesh_bounds.slice(instance.bounds_allocation.offset, 1),
-                &[SubmeshBoundsGPU::create(bounds)],
+                &[SubmeshBounds::create(bounds)],
             )?;
         }
 
@@ -183,12 +183,12 @@ impl MeshBackend {
         &self,
         id: ResourceId,
         submeshes_allocation: Allocation,
-        submeshes: &[SubmeshGPU],
+        submeshes: &[Submesh],
         binding_offset: u32,
         vertex_slice_stride: u32,
         vertex_slice_count: u32,
     ) -> Result<()> {
-        let record = MeshGPU::create(
+        let record = Mesh::create(
             submeshes_allocation.offset,
             submeshes_allocation.size,
             binding_offset,
@@ -306,7 +306,7 @@ impl ResourceBackend for MeshBackend {
                     let submesh_index_count = submesh.indices.len() as u32;
                     let submesh_vertex_count = submesh.positions.len() as u32;
 
-                    records.push(SubmeshGPU::create(
+                    records.push(Submesh::create(
                         submesh_index_count,
                         index_offset,
                         vertex_offset,
@@ -398,7 +398,7 @@ impl ResourceBackend for MeshBackend {
                 let records = original_mesh.submeshes
                     .iter()
                     .map(|submesh| {
-                        SubmeshGPU::create(
+                        Submesh::create(
                             submesh.index_count,
                             submesh.index_offset,
                             vertices_allocation.offset + (submesh.vertex_offset - original_vertices.offset),
@@ -459,7 +459,7 @@ impl ResourceBackend for MeshBackend {
 
         self.resource_transfer.load_buffer_at(
             self.mesh.at(id.inner),
-            &[MeshGPU::EMPTY],
+            &[Mesh::EMPTY],
         )
     }
 
