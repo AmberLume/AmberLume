@@ -2,7 +2,7 @@ use bytemuck::{Pod, Zeroable};
 
 #[repr(C, align(16))]
 #[derive(Pod, Zeroable, Copy, Clone, Debug)]
-pub struct AnimationGPU {
+pub struct Animation {
     pub offset: u32,
     pub bone_count: u32,
     pub frame_count: u32,
@@ -12,7 +12,7 @@ pub struct AnimationGPU {
     _pad0: [u32; 3],
 }
 
-impl AnimationGPU {
+impl Animation {
     pub const EMPTY: Self = Self {
         offset: 0,
         bone_count: 0,

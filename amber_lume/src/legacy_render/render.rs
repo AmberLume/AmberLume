@@ -1,4 +1,4 @@
-use gpu_data::MaterialGPU;
+use gpu_layout::Material;
 use crate::limits::RenderLimits;
 use gpu::{profile_gpu_zone, RayTracingContext};
 use gpu::FrameProfiler;
@@ -489,8 +489,8 @@ impl LegacyRender {
                 main_culling_views_buffer,
                 draw_pool,
                 vec![
-                    CullRequest { accept_mask: MaterialGPU::FLAG_ALPHA_OPAQUE | MaterialGPU::FLAG_ALPHA_MASK, bucket: main_bucket },
-                    CullRequest { accept_mask: MaterialGPU::FLAG_ALPHA_BLEND, bucket: transparent_bucket },
+                    CullRequest { accept_mask: Material::FLAG_ALPHA_OPAQUE | Material::FLAG_ALPHA_MASK, bucket: main_bucket },
+                    CullRequest { accept_mask: Material::FLAG_ALPHA_BLEND, bucket: transparent_bucket },
                 ],
                 main_cull_requests_buffer,
                 render_snapshot,

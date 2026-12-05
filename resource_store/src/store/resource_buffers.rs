@@ -5,19 +5,19 @@ use gpu::ManagedBufferFactory;
 use gpu::RangeAllocation;
 use gpu::SingleAllocation;
 use gpu_allocator::MemoryLocation;
-use gpu_data::AnimationFrameGPU;
-use gpu_data::AnimationGPU;
-use gpu_data::MaterialGPU;
-use gpu_data::MeshBindingGPU;
-use gpu_data::MeshGPU;
-use gpu_data::MeshVertexSkinGPU;
-use gpu_data::SkeletonBoneGPU;
-use gpu_data::SkeletonGPU;
-use gpu_data::SubmeshBoundsGPU;
-use gpu_data::SubmeshGPU;
-use gpu_data::VertexNormalTangentGPU;
-use gpu_data::VertexPositionGPU;
-use gpu_data::VertexUvGPU;
+use gpu_layout::AnimationFrame;
+use gpu_layout::Animation;
+use gpu_layout::Material;
+use gpu_layout::MeshBinding;
+use gpu_layout::Mesh;
+use gpu_layout::MeshVertexSkin;
+use gpu_layout::SkeletonBone;
+use gpu_layout::Skeleton;
+use gpu_layout::SubmeshBounds;
+use gpu_layout::Submesh;
+use gpu_layout::VertexNormalTangent;
+use gpu_layout::VertexPosition;
+use gpu_layout::VertexUv;
 use index_allocator::ArcUnwrapOrErr;
 use index_allocator::IndexManager;
 use index_allocator::RangeAllocator;
@@ -27,19 +27,19 @@ use crate::store::vertex_allocation::VertexAllocation;
 
 pub struct ResourceBuffers {
     pub index: Arc<RangeAllocation<u32>>,
-    pub submesh: Arc<RangeAllocation<SubmeshGPU>>,
-    pub submesh_bounds: Arc<RangeAllocation<SubmeshBoundsGPU>>,
+    pub submesh: Arc<RangeAllocation<Submesh>>,
+    pub submesh_bounds: Arc<RangeAllocation<SubmeshBounds>>,
     pub vertex: Arc<VertexAllocation>,
-    pub vertex_uv: Arc<RangeAllocation<VertexUvGPU>>,
-    pub mesh_vertex_skin: Arc<RangeAllocation<MeshVertexSkinGPU>>,
-    pub mesh_binding: Arc<RangeAllocation<MeshBindingGPU>>,
-    pub skeleton_bone: Arc<RangeAllocation<SkeletonBoneGPU>>,
-    pub animation_frame: Arc<RangeAllocation<AnimationFrameGPU>>,
+    pub vertex_uv: Arc<RangeAllocation<VertexUv>>,
+    pub mesh_vertex_skin: Arc<RangeAllocation<MeshVertexSkin>>,
+    pub mesh_binding: Arc<RangeAllocation<MeshBinding>>,
+    pub skeleton_bone: Arc<RangeAllocation<SkeletonBone>>,
+    pub animation_frame: Arc<RangeAllocation<AnimationFrame>>,
 
-    pub mesh: Arc<SingleAllocation<MeshGPU>>,
-    pub skeleton: Arc<SingleAllocation<SkeletonGPU>>,
-    pub animation: Arc<SingleAllocation<AnimationGPU>>,
-    pub material: Arc<SingleAllocation<MaterialGPU>>,
+    pub mesh: Arc<SingleAllocation<Mesh>>,
+    pub skeleton: Arc<SingleAllocation<Skeleton>>,
+    pub animation: Arc<SingleAllocation<Animation>>,
+    pub material: Arc<SingleAllocation<Material>>,
 }
 
 impl ResourceBuffers {
@@ -63,8 +63,8 @@ impl ResourceBuffers {
             submesh: Arc::new(Self::create_range(buffer_factory, "submesh", limits.max_submeshes, table_usage)?),
             submesh_bounds: Arc::new(Self::create_range(buffer_factory, "submesh_bounds", limits.max_submesh_bounds, table_usage)?),
             vertex: Arc::new(VertexAllocation::create(
-                Self::create_memory::<VertexPositionGPU>(buffer_factory, "vertex_position", limits.max_vertices, position_usage)?,
-                Self::create_memory::<VertexNormalTangentGPU>(buffer_factory, "vertex_normal_tangent", limits.max_vertices, table_usage)?,
+                Self::create_memory::<VertexPosition>(buffer_factory, "vertex_position", limits.max_vertices, position_usage)?,
+                Self::create_memory::<VertexNormalTangent>(buffer_factory, "vertex_normal_tangent", limits.max_vertices, table_usage)?,
                 RangeAllocator::new(limits.max_vertices),
             )),
             vertex_uv: Arc::new(Self::create_range(buffer_factory, "vertex_uv", limits.max_vertex_uvs, table_usage)?),

@@ -10,7 +10,7 @@ index_allocator = { path = "../index_allocator" }
 gpu = { path = "../gpu" }
 resources = { path = "../resources" }
 asset_codec = { path = "../asset_codec" }
-gpu_data = { path = "../gpu_data" }
+gpu_layout = { path = "../gpu_layout" }
 resource_data = { path = "../resource_data" }
 ash = { workspace = true }
 gpu-allocator = { workspace = true }

@@ -1,5 +1,5 @@
 use crate::store::mesh::backend::submesh_config::SubmeshConfig;
-use gpu_data::MeshBindingGPU;
+use gpu_layout::MeshBinding;
 use resource_residency::ResRef;
 use std::sync::Arc;
 
@@ -7,7 +7,7 @@ use std::sync::Arc;
 pub enum MeshConfig {
     Data {
         submeshes: Vec<SubmeshConfig>,
-        bindings: Vec<MeshBindingGPU>,
+        bindings: Vec<MeshBinding>,
 
         skeleton: Option<Arc<ResRef>>,
     },

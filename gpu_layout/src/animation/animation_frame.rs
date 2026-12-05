@@ -3,7 +3,7 @@ use math::{Quat, Vec3};
 
 #[repr(C, align(16))]
 #[derive(Pod, Zeroable, Copy, Clone, Debug)]
-pub struct AnimationFrameGPU {
+pub struct AnimationFrame {
     pub translation: Vec3,
     _pad0: u32,
     pub rotation: Quat,
@@ -11,7 +11,7 @@ pub struct AnimationFrameGPU {
     _pad1: u32,
 }
 
-impl AnimationFrameGPU {
+impl AnimationFrame {
     pub fn create(
         translation: Vec3,
         rotation: Quat,

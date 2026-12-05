@@ -2,7 +2,7 @@ use bytemuck::{Pod, Zeroable};
 
 #[repr(C)]
 #[derive(Pod, Zeroable, Copy, Clone, Debug)]
-pub struct MeshGPU {
+pub struct Mesh {
     pub submesh_offset: u32,
     pub submesh_count: u32,
     pub binding_offset: u32,
@@ -10,7 +10,7 @@ pub struct MeshGPU {
     pub vertex_slice_count: u32,
 }
 
-impl MeshGPU {
+impl Mesh {
     pub const EMPTY: Self = Self {
         submesh_offset: 0,
         submesh_count: 0,

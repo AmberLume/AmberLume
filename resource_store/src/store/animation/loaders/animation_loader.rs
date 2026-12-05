@@ -3,7 +3,7 @@ use crate::store::animation::backend::animation_backend::AnimationBackend;
 use crate::store::animation::backend::animation_config::AnimationConfig;
 use crate::store::skeleton::loaders::skeleton_loader::SkeletonLoader;
 use anyhow::Result;
-use gpu_data::AnimationFrameGPU;
+use gpu_layout::AnimationFrame;
 use resource_data::animation_data::ArchivedAnimationData;
 use resources::ResourceReader;
 use resource_residency::ResRef;
@@ -49,7 +49,7 @@ impl AnimationLoader {
         let frames = archived_animation_data.keyframes
             .iter()
             .map(|keyframe| {
-                AnimationFrameGPU::create(
+                AnimationFrame::create(
                     Vec3::from_array(keyframe.translation.map(|v| v.into())),
                     Quat::from_array(keyframe.rotation.map(|v| v.into())),
                     Vec3::from_array(keyframe.scale.map(|v| v.into()))

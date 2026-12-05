@@ -11,7 +11,7 @@ physics = { path = "../physics" }
 terrain = { path = "../terrain" }
 input = { path = "../input" }
 resources = { path = "../resources" }
-gpu_data = { path = "../gpu_data" }
+gpu_layout = { path = "../gpu_layout" }
 resource_store = { path = "../resource_store" }
 pipeline_store = { path = "../pipeline_store" }
 settings = { path = "../settings" }

@@ -3,7 +3,7 @@ use statistics::CascadeStatisticsGPU;
 use statistics::CullingIndirectRequestStatisticsGPU;
 use legacy_render_graph::VirtualData;
 use render_snapshot::RenderSnapshot;
-use gpu_data::MaterialGPU;
+use gpu_layout::Material;
 use anyhow::Result;
 use ash::vk::Format;
 use std::array::from_fn;
@@ -126,7 +126,7 @@ impl Shadows {
                         cascade_culling_views_buffer,
                         draw_pool,
                         vec![
-                            CullRequest { accept_mask: MaterialGPU::FLAG_ALPHA_OPAQUE | MaterialGPU::FLAG_ALPHA_MASK, bucket: shadow_bucket },
+                            CullRequest { accept_mask: Material::FLAG_ALPHA_OPAQUE | Material::FLAG_ALPHA_MASK, bucket: shadow_bucket },
                         ],
                         cascade_cull_requests_buffer,
                         shared_render_snapshot,

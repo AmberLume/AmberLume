@@ -1,7 +1,7 @@
 use crate::store::skeleton::backend::skeleton_backend::SkeletonBackend;
 use crate::store::skeleton::backend::skeleton_config::SkeletonConfig;
 use anyhow::Result;
-use gpu_data::SkeletonBoneGPU;
+use gpu_layout::SkeletonBone;
 use resource_data::skeleton_data::ArchivedSkeletonData;
 use resources::ResourceReader;
 use resource_residency::ResRef;
@@ -42,7 +42,7 @@ impl SkeletonLoader {
         let bones = archived_skeleton_data
             .bones
             .iter()
-            .map(|archived_bone| SkeletonBoneGPU::create(archived_bone.parent_index.to_native()))
+            .map(|archived_bone| SkeletonBone::create(archived_bone.parent_index.to_native()))
             .collect::<Vec<_>>();
 
         Ok(SkeletonConfig {

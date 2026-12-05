@@ -3,14 +3,14 @@ use math::{Mat4, Vec4};
 
 #[repr(C, align(16))]
 #[derive(Pod, Zeroable, Copy, Clone, Debug)]
-pub struct MeshBindingGPU {
+pub struct MeshBinding {
     pub inverse_bind_matrix: Mat4,
 
     pub bounds_min: Vec4,
     pub bounds_max: Vec4,
 }
 
-impl MeshBindingGPU {
+impl MeshBinding {
     pub fn create(inverse_bind_matrix: Mat4, bounds: [f32; 6]) -> Self {
         Self {
             inverse_bind_matrix,
