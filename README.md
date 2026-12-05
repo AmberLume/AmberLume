@@ -24,7 +24,7 @@ Build-time and runtime are cleanly separated: `builder` produces `.alpaca` archi
 The engine itself has no dependency on any OS, window system, or filesystem — it relies entirely on two traits:
 
 - **`SurfaceProvider`** — raw window handles and size for Vulkan surface creation
-- **`IOProvider`** — list of available asset paths for resource discovery
+- **`FileReader`** — list of available asset paths for resource discovery
 
 Platform launchers implement these traits and hand them to `lume/core`, which wires the engine and runs it.
 
@@ -175,7 +175,7 @@ Shadows and ambient occlusion each have interchangeable raster and ray-traced br
 The engine depends on two traits, never on a concrete window or filesystem:
 
 - `SurfaceProvider` — returns raw window handles and window size for Vulkan surface creation
-- `IOProvider` — returns a list of available asset file paths for resource discovery
+- `FileReader` — returns a list of available asset file paths for resource discovery
 
 **Why this design**
 
@@ -198,7 +198,7 @@ Owns scene setup, ECS workload composition, and the per-frame `draw()` loop. Sha
 
 See [`lume/desktop/README.md`](lume/desktop/README.md).
 
-Thin adapter between `winit` and `lume/core`. Implements `SurfaceProvider` (winit window handles) and `IOProvider` (directory walk). Supports X11 via a feature flag on Linux.
+Thin adapter between `winit` and `lume/core`. Implements `SurfaceProvider` (winit window handles) and `FileReader` (directory walk). Supports X11 via a feature flag on Linux.
 
 ---
 

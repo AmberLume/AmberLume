@@ -10,7 +10,7 @@ use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 use crate::choreographer::{FrameRateBinding, VsyncDriver};
-use crate::platform_providers::io_provider::AndroidIOProvider;
+use crate::platform_providers::android_file_reader::AndroidFileReader;
 use crate::platform_providers::surface_provider::AndroidSurfaceProvider;
 use android_activity::{AndroidApp, InputStatus, MainEvent, PollEvent};
 use core::lume::Lume;
@@ -118,7 +118,7 @@ fn engine_main(rx: Receiver<EngineEvent>, asset_manager: AssetManager) {
 
     let input_handler = Arc::new(InputHandler::new());
     let ui_renderer = Arc::new(AndroidUiRenderer::new(input_handler.clone()));
-    let io_provider = Arc::new(AndroidIOProvider::new(asset_manager));
+    let file_reader = Arc::new(AndroidFileReader::new(asset_manager));
     let display_handle = RawDisplayHandle::Android(AndroidDisplayHandle::new());
 
     let amber_lume = AmberLume::new(
@@ -126,7 +126,7 @@ fn engine_main(rx: Receiver<EngineEvent>, asset_manager: AssetManager) {
         vec![],
         vec![],
         ui_renderer,
-        io_provider,
+        file_reader,
         display_handle,
         EngineSettings::default(),
     ).expect("AmberLume creation failed");

@@ -1,5 +1,5 @@
-use crate::io::asset_bytes_source::AssetBytesSource;
-use crate::io::io_provider::IOProvider;
+use crate::io::file_bytes_source::FileBytesSource;
+use crate::io::file_reader::FileReader;
 use alpaca::alpaca::index_entry::IndexEntry;
 use alpaca::unpacker::alpaca_reader::AlpacaReader;
 use anyhow::Result;
@@ -10,16 +10,16 @@ use crate::handle::key_hash::key_hash;
 use crate::reader::resource_entry_index::ResourceEntryIndex;
 use crate::reader::resource_reader::ResourceReader;
 
-pub struct AlpacaResourceReader {
+pub struct AlpacaLibrary {
     alpacas: Vec<AlpacaReader>,
 
     resource_indices: HashMap<String, ResourceEntryIndex>,
     key_indices: HashMap<u64, ResourceEntryIndex>,
 }
 
-impl AlpacaResourceReader {
-    pub fn new(io_provider: Arc<dyn IOProvider>) -> Result<Self> {
-        let files = io_provider.list_files();
+impl AlpacaLibrary {
+    pub fn new(file_reader: Arc<dyn FileReader>) -> Result<Self> {
+        let files = file_reader.list_files();
 
         let mut alpacas = Vec::with_capacity(files.len());
         let mut resource_indices = HashMap::new();
@@ -28,8 +28,8 @@ impl AlpacaResourceReader {
         for (index, file) in files.iter().enumerate() {
             info!("Indexing {}...", file.display());
 
-            let asset = io_provider.open(file)?;
-            let alpaca_reader = AlpacaReader::parse(Box::new(AssetBytesSource::new(asset)))?;
+            let asset = file_reader.open(file)?;
+            let alpaca_reader = AlpacaReader::parse(Box::new(FileBytesSource::new(asset)))?;
 
             Self::index_resource_entries(index, &mut resource_indices, &mut key_indices, &alpaca_reader.entries);
 
@@ -61,7 +61,7 @@ impl AlpacaResourceReader {
     }
 }
 
-impl ResourceReader for AlpacaResourceReader {
+impl ResourceReader for AlpacaLibrary {
     fn get_resource(&self, name: &str) -> Result<&[u8]> {
         let resource_entry_index = self
             .resource_indices

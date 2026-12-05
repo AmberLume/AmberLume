@@ -8,7 +8,7 @@ use raw_window_handle::RawDisplayHandle;
 use input::{HardwarePointerKeyCodes, InputHandler};
 use crate::lifecycle::lifecycle::AmberLumeLifecycle;
 use crate::limits::AmberLumeLimits;
-use resources::IOProvider;
+use resources::FileReader;
 use gpu::SurfaceProvider;
 use gpu::ContextProfile;
 use gpu::DeviceContext;
@@ -22,7 +22,7 @@ use gpu::ResourceContext;
 use crate::legacy_render::state::render_state::RenderState;
 use gpu::RenderTarget;
 use gpu::SurfaceRenderTarget;
-use resources::AlpacaResourceReader;
+use resources::AlpacaLibrary;
 use gpu::BindingLayout;
 use resources::SceneLoader;
 use pipeline_store::PipelineStore;
@@ -99,7 +99,7 @@ impl AmberLume {
         layers: Vec<VulkanLayer>,
         validation_features: Vec<ValidationFeatures>,
         ui_renderer: Arc<dyn UiRenderer>,
-        io_provider: Arc<dyn IOProvider>,
+        file_reader: Arc<dyn FileReader>,
         display_handle: RawDisplayHandle,
         engine_settings: EngineSettings,
     ) -> Result<Self> {
@@ -129,7 +129,7 @@ impl AmberLume {
             engine_settings.with_hardware_defaults(hardware_capabilities),
         );
 
-        let resource_reader = Arc::new(AlpacaResourceReader::new(io_provider)?);
+        let resource_reader = Arc::new(AlpacaLibrary::new(file_reader)?);
 
         let ray_tracing_context = hardware_capabilities
             .ray_tracing
