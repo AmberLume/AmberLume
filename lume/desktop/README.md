@@ -8,7 +8,7 @@ Desktop platform target for AmberLume.
 
 ## What it does
 
-Provides `SurfaceProvider` and `IOProvider` implementations for desktop operating systems, then drives the main loop via `winit`'s `EventLoop`. All application logic lives in `lume/core`; this crate is a thin adapter between the OS window system and the engine.
+Provides `SurfaceProvider` and `FileReader` implementations for desktop operating systems, then drives the main loop via `winit`'s `EventLoop`. All application logic lives in `lume/core`; this crate is a thin adapter between the OS window system and the engine.
 
 ---
 
@@ -16,7 +16,7 @@ Provides `SurfaceProvider` and `IOProvider` implementations for desktop operatin
 
 `main.rs` creates a winit `EventLoop` and an `Application` that implements `ApplicationHandler`:
 
-- **`resumed`**: creates the window, constructs `DesktopIOProvider` (walks `assets/`) and `VulkanSurfaceProvider` (wraps the winit window), then calls `Lume::create`.
+- **`resumed`**: creates the window, constructs `DesktopFileReader` (walks `assets/`) and `VulkanSurfaceProvider` (wraps the winit window), then calls `Lume::create`.
 - **`window_event`**: routes keyboard, mouse, scroll, and resize events to the engine; triggers a redraw on each `about_to_wait`.
 - **`CloseRequested`**: calls `Lume::on_close()` for a clean Vulkan teardown.
 
@@ -36,7 +36,7 @@ This is useful when Wayland compositing adds unwanted frame latency.
 
 ## Building
 
-The launcher must be started from `target/distribution/` — `DesktopIOProvider` walks `assets/` relative to the working directory, and `builder` writes all `.alpaca` archives to `target/distribution/assets/`.
+The launcher must be started from `target/distribution/` — `DesktopFileReader` walks `assets/` relative to the working directory, and `builder` writes all `.alpaca` archives to `target/distribution/assets/`.
 
 ```bash
 # Compile assets first (required once, or after changing source assets)

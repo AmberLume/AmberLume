@@ -1,21 +1,21 @@
-use resources::AssetBytes;
-use resources::IOProvider;
+use resources::FileBytes;
+use resources::FileReader;
 use ndk::asset::{Asset, AssetManager};
 use anyhow::{anyhow, Context, Result};
 use std::ffi::CString;
 use std::path::{Path, PathBuf};
 
-pub struct AndroidIOProvider {
+pub struct AndroidFileReader {
     asset_manager: AssetManager,
 }
 
-impl AndroidIOProvider {
+impl AndroidFileReader {
     pub fn new(asset_manager: AssetManager) -> Self {
         Self { asset_manager }
     }
 }
 
-impl IOProvider for AndroidIOProvider {
+impl FileReader for AndroidFileReader {
     fn list_files(&self) -> Vec<PathBuf> {
         vec![
             PathBuf::from("scenes.alpaca"),
@@ -29,7 +29,7 @@ impl IOProvider for AndroidIOProvider {
         ]
     }
 
-    fn open(&self, path: &Path) -> Result<Box<dyn AssetBytes>> {
+    fn open(&self, path: &Path) -> Result<Box<dyn FileBytes>> {
         let name = path
             .to_str()
             .ok_or_else(|| anyhow!("non-utf8 path: {}", path.display()))?;
@@ -52,8 +52,8 @@ impl IOProvider for AndroidIOProvider {
     }
 }
 
-unsafe impl Send for AndroidIOProvider {}
-unsafe impl Sync for AndroidIOProvider {}
+unsafe impl Send for AndroidFileReader {}
+unsafe impl Sync for AndroidFileReader {}
 
 struct AndroidAsset {
     buffer_ptr: *const u8,
@@ -61,7 +61,7 @@ struct AndroidAsset {
     _asset: Asset,
 }
 
-impl AssetBytes for AndroidAsset {
+impl FileBytes for AndroidAsset {
     fn bytes(&self) -> &[u8] {
         unsafe { std::slice::from_raw_parts(self.buffer_ptr, self.buffer_len) }
     }

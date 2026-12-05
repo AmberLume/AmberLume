@@ -1,3 +1,3 @@
-pub(crate) mod asset_bytes;
-pub(crate) mod asset_bytes_source;
-pub(crate) mod io_provider;
+pub(crate) mod file_bytes;
+pub(crate) mod file_bytes_source;
+pub(crate) mod file_reader;

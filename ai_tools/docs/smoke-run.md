@@ -64,6 +64,6 @@ this chain plus the absence of a draw panic.
 
 - `lume/desktop/src/main.rs` — entry point, window, validation env parsing.
 - `lume/desktop/src/application.rs` — winit event loop, redraw, close handling.
-- `lume/desktop/src/platform_providers/desktop_io_provider.rs` — cwd-relative
+- `lume/desktop/src/platform_providers/desktop_file_reader.rs` — cwd-relative
   asset resolution.
 - `.cargo/config.toml` — `target-dir = target/build`.

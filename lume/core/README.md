@@ -30,7 +30,7 @@ Platform launchers instantiate `Lume::create(providers, ...)` and then call `dra
 `core` never touches OS APIs directly. The two traits it receives from the launcher are:
 
 - **`SurfaceProvider`** — provides raw window handles and size for Vulkan surface creation
-- **`IOProvider`** — returns the list of available asset paths for resource discovery
+- **`FileReader`** — returns the list of available asset paths for resource discovery
 
 Swapping the platform means providing a different pair of implementations. The `core` code does not change.
 

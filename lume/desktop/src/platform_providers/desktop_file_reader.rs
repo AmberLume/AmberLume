@@ -1,5 +1,5 @@
-use resources::AssetBytes;
-use resources::IOProvider;
+use resources::FileBytes;
+use resources::FileReader;
 use anyhow::Context;
 use anyhow::Result;
 use memmap2::Mmap;
@@ -12,17 +12,17 @@ struct MmapAsset {
     mmap: Mmap,
 }
 
-impl AssetBytes for MmapAsset {
+impl FileBytes for MmapAsset {
     fn bytes(&self) -> &[u8] {
         &self.mmap
     }
 }
 
-pub struct DesktopIOProvider {
+pub struct DesktopFileReader {
     root: PathBuf,
 }
 
-impl DesktopIOProvider {
+impl DesktopFileReader {
     pub fn new() -> Self {
         let root = current_dir().unwrap().join("assets");
 
@@ -30,7 +30,7 @@ impl DesktopIOProvider {
     }
 }
 
-impl IOProvider for DesktopIOProvider {
+impl FileReader for DesktopFileReader {
     fn list_files(&self) -> Vec<PathBuf> {
         WalkDir::new(&self.root)
             .into_iter()
@@ -40,7 +40,7 @@ impl IOProvider for DesktopIOProvider {
             .collect()
     }
 
-    fn open(&self, path: &Path) -> Result<Box<dyn AssetBytes>> {
+    fn open(&self, path: &Path) -> Result<Box<dyn FileBytes>> {
         let file = File::open(path).with_context(|| format!("open {:?}", path))?;
         let mmap = unsafe { Mmap::map(&file) }.with_context(|| format!("mmap {:?}", path))?;
 
