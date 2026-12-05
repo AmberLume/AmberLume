@@ -5,6 +5,7 @@ use render_snapshot::TerrainStitchRequest;
 use crate::terrain::terrain_chunk::TerrainChunk;
 use anyhow::Result;
 use math::{Mat4, Vec2, Vec3, Vec4};
+use gpu_layout::SubmeshBounds;
 use gpu_layout::VertexNormalTangent;
 use gpu_layout::VertexPosition;
 use gpu_layout::VertexUv;
@@ -68,22 +69,29 @@ impl Terrain {
             })
             .collect::<Vec<_>>();
 
+        let indices = ChunkTopology::build().indices().to_vec();
+
         let half_size = ChunkGeometry::half_size(0);
+        let bounds = SubmeshBounds::create([-half_size, 0.0, -half_size, half_size, 0.0, half_size]);
 
         let topology = mesh_provider.reserve()?;
 
         mesh_provider.write(&topology, MeshConfig::Data {
             submeshes: vec![SubmeshConfig {
-                indices: ChunkTopology::build().indices().to_vec(),
-
-                positions,
-                normal_tangents,
-                uvs,
-                skins: Vec::new(),
-
                 material,
-                bounds: [-half_size, 0.0, -half_size, half_size, 0.0, half_size],
+
+                index_offset: 0,
+                index_count: indices.len() as u32,
+                vertex_offset: 0,
+                vertex_count: positions.len() as u32,
             }],
+            submesh_bounds: vec![bounds],
+
+            indices,
+            positions,
+            normal_tangents,
+            uvs,
+            vertex_skins: Vec::new(),
             bindings: Vec::new(),
 
             skeleton: None,

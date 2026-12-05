@@ -65,7 +65,7 @@ At build time, `AlpacaWriter` appends blobs one by one, keeps an in-memory index
 
 **Why this design**
 
-- **Zero-copy reads**: mmap + rkyv means the engine can hand a GPU upload buffer a pointer straight into the file mapping — no intermediate `Vec<u8>`.
+- **Zero-copy reads**: mmap + rkyv (meshes: Pod chunks) means the engine can hand a GPU upload buffer a pointer straight into the file mapping — no intermediate `Vec<u8>`.
 - **Single seek on open**: the index is at the end, so opening an archive reads the header, then the index. No scanning.
 - **Alignment for GPU**: padded offsets make it safe to pass slices directly to Vulkan upload commands without re-aligning.
 - **One archive per asset type** (meshes.alpaca, textures.alpaca, …): selective loading — loading a level doesn't force all textures into memory.
@@ -85,10 +85,10 @@ Transforms raw source assets — `.gltf` models, Slang shaders, PNG textures —
 ```
 RouteTargetProcessor
   ├── ShaderProcessor      (.shader → SPIR-V via slangc)
-  ├── ExtractAssetsProcessor  (.gltf → SceneData, MeshData, SkeletonData,
+  ├── ExtractAssetsProcessor  (.gltf → SceneData, MeshLayout, SkeletonData,
   │                             AnimationData, MaterialData, PhysicalBodyData)
   ├── ConvertKTX2Processor (PNG → KTX2 via basis-universal compression)
-  └── WriteFileProcessor   (serialize with rkyv, write to generated/alpaca/)
+  └── WriteFileProcessor   (serialize with rkyv or as Pod chunks, write to generated/alpaca/)
 ```
 
 Processors run in parallel via `rayon`. Each processor may enqueue downstream tasks (e.g. extracting a glTF file enqueues one WriteFile task per extracted asset type). A `DashMap`-backed `Dispatcher` tracks completion with an `AtomicUsize` counter and a `Condvar` for `wait_all()`.
@@ -118,7 +118,7 @@ distribution/assets/
 
 - **Parallel pipeline**: asset compilation is CPU and I/O bound; rayon saturates all cores with no lock contention (DashMap).
 - **Processor chain**: adding a new asset type means writing one new `Processor<T>` implementation without touching anything else.
-- **rkyv for intermediates**: the same zero-copy format used at runtime means no re-serialization step; what the builder writes is what the engine reads.
+- **rkyv for intermediates**: the same zero-copy format used at runtime means no re-serialization step; what the builder writes is what the engine reads. Meshes skip rkyv: a Pod `MeshLayout` header with counts and offsets, then chunks already in GPU layout, each aligned to its element type.
 - **Build-time vs runtime**: heavy work (shader compilation, KTX2 encoding, glTF parsing) happens once at build time, keeping runtime startup fast.
 
 ---

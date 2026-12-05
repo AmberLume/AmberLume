@@ -337,6 +337,7 @@ dependencies = [
  "bytemuck",
  "dashmap",
  "gltf",
+ "gpu_layout",
  "math",
  "memmap2",
  "parking_lot",
@@ -2385,6 +2386,7 @@ dependencies = [
 name = "resource_data"
 version = "1.0.0"
 dependencies = [
+ "bytemuck",
  "rkyv",
  "serde",
 ]
@@ -2408,6 +2410,7 @@ dependencies = [
  "anyhow",
  "ash",
  "asset_codec",
+ "bytemuck",
  "dashmap",
  "gpu",
  "gpu-allocator",
