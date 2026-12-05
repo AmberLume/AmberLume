@@ -5,7 +5,7 @@ use index_allocator::DeferredDestroy;
 use index_allocator::IndexManager;
 use gpu::BindingLayout;
 use gpu::DeviceContext;
-use resource_reader::ResourceReader;
+use resources::ResourceReader;
 use resource_residency::ResourceProvider;
 use std::sync::Arc;
 use crate::compute_pipeline_backend::ComputePipelineBackend;

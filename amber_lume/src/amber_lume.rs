@@ -8,7 +8,7 @@ use raw_window_handle::RawDisplayHandle;
 use input::{HardwarePointerKeyCodes, InputHandler};
 use crate::lifecycle::lifecycle::AmberLumeLifecycle;
 use crate::limits::AmberLumeLimits;
-use resource_reader::IOProvider;
+use resources::IOProvider;
 use gpu::SurfaceProvider;
 use gpu::ContextProfile;
 use gpu::DeviceContext;
@@ -22,9 +22,9 @@ use gpu::ResourceContext;
 use crate::legacy_render::state::render_state::RenderState;
 use gpu::RenderTarget;
 use gpu::SurfaceRenderTarget;
-use resource_reader::AlpacaResourceReader;
+use resources::AlpacaResourceReader;
 use gpu::BindingLayout;
-use resource_reader::SceneLoader;
+use resources::SceneLoader;
 use pipeline_store::PipelineStore;
 use index_allocator::DeferredDestroy;
 use resource_store::ResourceStore;
@@ -51,6 +51,7 @@ use crate::world::unique::user_input_unique::UserInputUnique;
 use crate::world::unique::world_time_unique::WorldTimeUnique;
 use crate::rhi::rhi_settings::rhi_settings;
 use renderer::Renderer;
+use render_graph::GraphSettings;
 use render::{FrameSnapshot, Render};
 use settings::RenderKind;
 use surface::Surface;
@@ -106,7 +107,15 @@ impl AmberLume {
         let deferred_destroy = Arc::new(DeferredDestroy::new(limits.render.frames_in_flight, frame_counter.clone()));
         let input = Some(InputHandler::new());
 
-        let rhi_settings = rhi_settings(&layers, &validation_features, limits.render.frames_in_flight);
+        let rhi_settings = rhi_settings(
+            &layers,
+            &validation_features,
+            limits.render.frames_in_flight,
+            limits.render.resource_limits.max_staging_size as u64,
+        );
+        let graph_settings = GraphSettings {
+            initial_frame_heap_size: 4 * 1024 * 1024,
+        };
 
         let context_profile = ContextProfile::from(display_handle, layers, validation_features)?;
 
@@ -203,7 +212,7 @@ impl AmberLume {
 
         let render: Option<Box<dyn Render>> = match engine_settings.render_kind {
             RenderKind::Vulkan => {
-                let renderer = Renderer::<VulkanRhi>::create(rhi_settings)?;
+                let renderer = Renderer::<VulkanRhi>::create(rhi_settings, graph_settings)?;
                 
                 Some(Box::new(renderer))
             },

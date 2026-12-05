@@ -1,4 +1,4 @@
-use resource_reader::ResourceReader;
+use resources::ResourceReader;
 use crate::compute_pipeline_config::ComputePipelineConfig;
 use resource_residency::ResourceBackend;
 use index_allocator::ResourceId;

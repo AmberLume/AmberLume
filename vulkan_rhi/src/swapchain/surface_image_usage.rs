@@ -1,15 +1,15 @@
-use ash::vk::{ImageUsageFlags, SurfaceCapabilitiesKHR};
+use crate::image::vulkan_image_usage::vulkan_image_usage;
+use ash::vk::SurfaceCapabilitiesKHR;
 use rhi::{ImageUsage, TargetError};
 
 pub(crate) struct SurfaceImageUsage;
 
 impl SurfaceImageUsage {
-    pub fn select(capabilities: &SurfaceCapabilitiesKHR, usage: ImageUsage) -> Result<ImageUsageFlags, TargetError> {
-        let mut flags = ImageUsageFlags::empty();
-
-        if usage.color_attachment {
-            flags |= ImageUsageFlags::COLOR_ATTACHMENT;
-        }
+    pub fn select(
+        capabilities: &SurfaceCapabilitiesKHR,
+        usage: ImageUsage,
+    ) -> Result<ImageUsage, TargetError> {
+        let flags = vulkan_image_usage(usage);
 
         if flags.is_empty() {
             return Err(TargetError::Unsupported("no image usage".into()));
@@ -22,6 +22,6 @@ impl SurfaceImageUsage {
             )));
         }
 
-        Ok(flags)
+        Ok(usage)
     }
 }

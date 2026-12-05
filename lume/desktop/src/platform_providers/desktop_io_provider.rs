@@ -1,5 +1,5 @@
-use resource_reader::AssetBytes;
-use resource_reader::IOProvider;
+use resources::AssetBytes;
+use resources::IOProvider;
 use anyhow::Context;
 use anyhow::Result;
 use memmap2::Mmap;

@@ -1,6 +1,6 @@
 use std::hash::{Hash, Hasher};
 use ash::vk::{BlendFactor, BlendOp, ColorComponentFlags, CompareOp, CullModeFlags, Format, FrontFace, PolygonMode, PrimitiveTopology, SampleCountFlags, ShaderStageFlags};
-use resource_data::resource_handle::ShaderResource;
+use resources::ShaderResource;
 
 #[derive(Clone, Debug)]
 pub struct PipelineConfig {

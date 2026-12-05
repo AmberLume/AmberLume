@@ -7,14 +7,12 @@ use std::collections::HashMap;
 
 pub(crate) struct VulkanResourceStateTracker {
     images: Mutex<HashMap<Image, VulkanImageState>>,
-    pending: Mutex<Vec<ImageMemoryBarrier2<'static>>>,
 }
 
 impl VulkanResourceStateTracker {
     pub fn create() -> Self {
         Self {
             images: Mutex::new(HashMap::new()),
-            pending: Mutex::new(Vec::new()),
         }
     }
 
@@ -24,7 +22,12 @@ impl VulkanResourceStateTracker {
         }
     }
 
-    pub fn transition(&self, image: &VulkanImage, state: VulkanImageState) {
+    pub fn transition(
+        &self,
+        command_buffer: &VulkanCommandBuffer,
+        image: &VulkanImage,
+        state: VulkanImageState,
+    ) {
         let mut images = self.images.lock();
 
         let Some(current) = images.get_mut(&image.handle) else {
@@ -38,7 +41,7 @@ impl VulkanResourceStateTracker {
             return;
         }
 
-        self.pending.lock().push(
+        command_buffer.pending.lock().push(
             ImageMemoryBarrier2::default()
                 .src_stage_mask(current.stage)
                 .src_access_mask(current.access)
@@ -54,7 +57,7 @@ impl VulkanResourceStateTracker {
     }
 
     pub fn flush(&self, command_buffer: &VulkanCommandBuffer) {
-        let mut pending = self.pending.lock();
+        let mut pending = command_buffer.pending.lock();
 
         if pending.is_empty() {
             return;

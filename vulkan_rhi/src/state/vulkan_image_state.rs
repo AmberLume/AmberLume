@@ -36,4 +36,10 @@ impl VulkanImageState {
         access: AccessFlags2::NONE,
         stage: PipelineStageFlags2::COLOR_ATTACHMENT_OUTPUT,
     };
+
+    pub const COPY_DESTINATION: Self = Self {
+        layout: ImageLayout::TRANSFER_DST_OPTIMAL,
+        access: AccessFlags2::TRANSFER_WRITE,
+        stage: PipelineStageFlags2::COPY,
+    };
 }

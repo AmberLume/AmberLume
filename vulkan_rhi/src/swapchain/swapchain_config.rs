@@ -7,11 +7,9 @@ use crate::swapchain::surface_image_count::SurfaceImageCount;
 use crate::swapchain::surface_image_usage::SurfaceImageUsage;
 use crate::swapchain::surface_present_mode::SurfacePresentMode;
 use crate::target::target_error::target_error;
-use ash::vk::{
-    CompositeAlphaFlagsKHR, ImageUsageFlags, PresentModeKHR, SurfaceTransformFlagsKHR,
-};
+use ash::vk::{CompositeAlphaFlagsKHR, PresentModeKHR, SurfaceTransformFlagsKHR};
 use math::Extent2D;
-use rhi::{PresentFormat, PresentSettings, RenderSurface, TargetError};
+use rhi::{ImageUsage, PresentFormat, PresentSettings, RenderSurface, TargetError};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct SwapchainConfig {
@@ -21,7 +19,7 @@ pub(crate) struct SwapchainConfig {
 
     pub extent: Extent2D,
     pub image_count: u32,
-    pub usage: ImageUsageFlags,
+    pub usage: ImageUsage,
     pub pre_transform: SurfaceTransformFlagsKHR,
 }
 

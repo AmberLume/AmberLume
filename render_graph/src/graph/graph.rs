@@ -1,29 +1,44 @@
 use crate::context::context::Context;
 use crate::feature::feature::Feature;
-use crate::resource_scope::image_resource_scope::ImageResourceScope;
+use crate::graph::graph_settings::GraphSettings;
+use crate::resource_scope::buffer_slice_scope::BufferSliceScope;
+use crate::resource_scope::image_scope::ImageScope;
 use anyhow::Result;
 use render::FrameSnapshot;
-use rhi::Rhi;
+use rhi::{BufferError, Rhi};
+use utils::Original;
 
 pub struct Graph<R: Rhi> {
     features: Vec<Box<dyn Feature<R>>>,
-    image_scope: ImageResourceScope<R>,
+    
+    image_scope: ImageScope<R>,
+    buffer_slice_scope: BufferSliceScope<R>,
 }
 
 impl<R: Rhi> Graph<R> {
-    pub fn create() -> Self {
-        Self {
+    pub fn create(
+        device: &Original<R::Device>,
+        frames_in_flight: u32,
+        settings: GraphSettings,
+    ) -> Result<Self, BufferError> {
+        Ok(Self {
             features: Vec::new(),
-            image_scope: ImageResourceScope::create(),
-        }
+            
+            image_scope: ImageScope::create(),
+            buffer_slice_scope: BufferSliceScope::create(device, frames_in_flight, settings)?,
+        })
     }
 
     pub fn add(&mut self, feature: impl Feature<R> + 'static) {
         self.features.push(Box::new(feature));
     }
 
-    pub fn image_scope(&mut self) -> &mut ImageResourceScope<R> {
+    pub fn image_scope(&mut self) -> &mut ImageScope<R> {
         &mut self.image_scope
+    }
+
+    pub fn buffer_slice_scope(&mut self) -> &mut BufferSliceScope<R> {
+        &mut self.buffer_slice_scope
     }
 
     pub fn execute(
@@ -33,7 +48,9 @@ impl<R: Rhi> Graph<R> {
     ) -> Result<()> {
         let mut context = Context {
             command_buffer,
-            image: &self.image_scope,
+            
+            image_scope: &self.image_scope,
+            buffer_slice_scope: &self.buffer_slice_scope,
 
             snapshot,
         };
@@ -43,7 +60,7 @@ impl<R: Rhi> Graph<R> {
             .iter_mut()
             .try_for_each(|feature| feature.execute(&mut context));
 
-        self.image_scope.release_images();
+        self.image_scope.release();
 
         executed
     }
@@ -52,5 +69,8 @@ impl<R: Rhi> Graph<R> {
         for feature in self.features {
             feature.destroy();
         }
+
+        self.image_scope.destroy();
+        self.buffer_slice_scope.destroy();
     }
 }

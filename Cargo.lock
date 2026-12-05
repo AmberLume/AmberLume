@@ -83,12 +83,13 @@ dependencies = [
  "raw-window-handle",
  "ray_tracing",
  "render",
+ "render_graph",
  "render_snapshot",
  "renderer",
  "resource_data",
- "resource_reader",
  "resource_residency",
  "resource_store",
+ "resources",
  "rhi",
  "rkyv",
  "settings",
@@ -113,7 +114,7 @@ dependencies = [
  "ndk",
  "parking_lot",
  "raw-window-handle",
- "resource_reader",
+ "resources",
  "settings",
  "statistics",
  "tracing",
@@ -159,8 +160,8 @@ checksum = "85965b6739a430150bdd138e2374a98af0c3ee0d030b3bb7fc3bddff58d0102e"
 name = "animation"
 version = "0.0.1"
 dependencies = [
- "resource_data",
  "resource_residency",
+ "resources",
 ]
 
 [[package]]
@@ -534,7 +535,7 @@ dependencies = [
  "logger",
  "math",
  "physics",
- "resource_reader",
+ "resources",
  "settings",
  "shipyard",
  "statistics",
@@ -669,7 +670,7 @@ dependencies = [
  "math",
  "memmap2",
  "parking_lot",
- "resource_reader",
+ "resources",
  "settings",
  "statistics",
  "surface",
@@ -1095,6 +1096,18 @@ dependencies = [
  "bytemuck",
  "math",
  "resource_data",
+]
+
+[[package]]
+name = "gpu_stores"
+version = "0.0.1"
+dependencies = [
+ "anyhow",
+ "crossbeam-channel",
+ "logger",
+ "resources",
+ "stores",
+ "utils",
 ]
 
 [[package]]
@@ -2030,9 +2043,8 @@ dependencies = [
  "gpu",
  "index_allocator",
  "logger",
- "resource_data",
- "resource_reader",
  "resource_residency",
+ "resources",
 ]
 
 [[package]]
@@ -2334,6 +2346,7 @@ name = "render_graph"
 version = "0.0.1"
 dependencies = [
  "anyhow",
+ "math",
  "render",
  "rhi",
  "utils",
@@ -2363,22 +2376,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "resource_backends"
+version = "0.0.1"
+dependencies = [
+ "parking_lot",
+]
+
+[[package]]
 name = "resource_data"
 version = "1.0.0"
 dependencies = [
  "rkyv",
  "serde",
-]
-
-[[package]]
-name = "resource_reader"
-version = "0.0.1"
-dependencies = [
- "alpaca",
- "anyhow",
- "logger",
- "resource_data",
- "rkyv",
 ]
 
 [[package]]
@@ -2408,8 +2417,20 @@ dependencies = [
  "logger",
  "math",
  "resource_data",
- "resource_reader",
  "resource_residency",
+ "resources",
+ "rkyv",
+]
+
+[[package]]
+name = "resources"
+version = "0.0.1"
+dependencies = [
+ "alpaca",
+ "anyhow",
+ "blake3",
+ "logger",
+ "resource_data",
  "rkyv",
 ]
 
@@ -2772,6 +2793,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "stores"
+version = "0.0.1"
+dependencies = [
+ "crossbeam-channel",
+ "parking_lot",
+ "utils",
+]
+
+[[package]]
 name = "strict-num"
 version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3107,6 +3137,7 @@ version = "0.0.1"
 dependencies = [
  "ash",
  "ash-window",
+ "gpu-allocator",
  "logger",
  "math",
  "parking_lot",

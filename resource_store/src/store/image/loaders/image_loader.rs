@@ -6,7 +6,7 @@ use ash::vk::{Extent3D, ImageAspectFlags, ImageCreateFlags, ImageTiling, ImageTy
 use asset_codec::TextureData;
 use gpu::ImageDescription;
 use gpu::ImageViewDescription;
-use resource_reader::ResourceReader;
+use resources::ResourceReader;
 use resource_residency::ResRef;
 use resource_residency::ResourceProvider;
 use std::sync::Arc;

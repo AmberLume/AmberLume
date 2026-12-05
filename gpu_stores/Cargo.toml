@@ -1,0 +1,15 @@
+[package]
+name = "gpu_stores"
+version = "0.0.1"
+edition = "2024"
+
+[dependencies]
+utils = { path = "../utils" }
+logger = { path = "../logger" }
+resources = { path = "../resources" }
+stores = { path = "../stores" }
+anyhow = { workspace = true }
+crossbeam-channel = { workspace = true }
+
+[lib]
+path = "src/lib.rs"

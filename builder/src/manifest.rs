@@ -15,7 +15,7 @@ pub struct Category {
 pub fn generate_manifest(generated_dir: &Path, categories: &[Category]) -> Result<()> {
     let mut source = String::new();
 
-    source.push_str("use crate::data::resource_handle::{");
+    source.push_str("use resources::{");
     let mut handles: Vec<&str> = categories.iter().map(|c| c.handle).collect();
     handles.sort_unstable();
     handles.dedup();

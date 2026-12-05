@@ -11,6 +11,7 @@ surface = { path = "../surface" }
 utils = { path = "../utils" }
 ash = { workspace = true }
 ash-window = { workspace = true }
+gpu-allocator = { workspace = true }
 parking_lot = { workspace = true }
 
 [lib]

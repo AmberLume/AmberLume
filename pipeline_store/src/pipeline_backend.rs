@@ -10,7 +10,7 @@ use ash::Device;
 use logger::info;
 use gpu::BindingLayout;
 use gpu::PipelineLayoutType;
-use resource_reader::ResourceReader;
+use resources::ResourceReader;
 use crate::pipeline_config::PipelineConfig;
 
 pub struct PipelineBackend {

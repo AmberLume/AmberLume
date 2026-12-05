@@ -7,7 +7,7 @@ use crate::store::skeleton::loaders::skeleton_loader::SkeletonLoader;
 use anyhow::Result;
 use gpu_data::MeshBindingGPU;
 use resource_data::mesh_data::ArchivedMeshData;
-use resource_reader::ResourceReader;
+use resources::ResourceReader;
 use resource_residency::ResRef;
 use resource_residency::ResourceProvider;
 use rkyv::access;

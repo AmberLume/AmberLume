@@ -1,5 +1,5 @@
-use resource_reader::AssetBytes;
-use resource_reader::IOProvider;
+use resources::AssetBytes;
+use resources::IOProvider;
 use ndk::asset::{Asset, AssetManager};
 use anyhow::{anyhow, Context, Result};
 use std::ffi::CString;

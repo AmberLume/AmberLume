@@ -16,7 +16,7 @@ settings = { path = "../../settings" }
 statistics = { path = "../../statistics" }
 gpu = { path = "../../gpu" }
 input = { path = "../../input" }
-resource_reader = { path = "../../resource_reader" }
+resources = { path = "../../resources" }
 core = { path = "../core" }
 logger = { path = "../../logger" }
 winit = { workspace = true }

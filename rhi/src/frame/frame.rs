@@ -3,7 +3,9 @@ use crate::rhi::Rhi;
 use utils::Original;
 
 pub trait Frame<R: Rhi>: Sized {
-    fn create(device: &Original<R::Device>) -> Result<Self, FrameError>;
+    fn create(device: &Original<R::Device>, index: u32) -> Result<Self, FrameError>;
+
+    fn index(&self) -> u32;
 
     fn reset(&mut self) -> Result<(), FrameError>;
 

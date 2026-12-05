@@ -27,7 +27,7 @@ use index_allocator::ArcUnwrapOrErr;
 use index_allocator::DeferredDestroy;
 use index_allocator::IndexManager;
 use index_allocator::ResourceId;
-use resource_reader::ResourceReader;
+use resources::ResourceReader;
 use crate::store::image::loaders::texture_format::TextureFormat;
 
 pub struct ResourceStore {

@@ -1,0 +1,191 @@
+use crate::buffer::buffer_error::{allocation_buffer_error, buffer_error};
+use crate::buffer::vulkan_buffer_usage::vulkan_buffer_usage;
+use crate::buffer::vulkan_memory_location::vulkan_memory_location;
+use crate::command::vulkan_command_buffer::VulkanCommandBuffer;
+use crate::device::vulkan_device::VulkanDevice;
+use crate::image::vulkan_image::VulkanImage;
+use crate::state::vulkan_image_state::VulkanImageState;
+use crate::vulkan_rhi::VulkanRhi;
+use ash::vk::{
+    self, BufferCopy, BufferCreateInfo, BufferImageCopy, BufferUsageFlags, Extent3D,
+    ImageSubresourceLayers, SharingMode,
+};
+use gpu_allocator::vulkan::{Allocation, AllocationCreateDesc, AllocationScheme};
+use rhi::{Buffer, BufferDescription, BufferError, Image, MemoryLocation};
+use std::mem::size_of_val;
+use std::ptr::copy_nonoverlapping;
+use utils::{Duplicate, Original};
+
+pub struct VulkanBuffer {
+    pub(crate) device: Duplicate<VulkanDevice>,
+
+    description: BufferDescription,
+
+    pub(crate) handle: vk::Buffer,
+    allocation: Allocation,
+}
+
+impl Buffer<VulkanRhi> for VulkanBuffer {
+    fn create(
+        device: &Original<VulkanDevice>,
+        description: BufferDescription,
+        label: &str,
+    ) -> Result<Self, BufferError> {
+        let create_info = BufferCreateInfo::default()
+            .size(description.size)
+            .usage(vulkan_buffer_usage(description.usage) | BufferUsageFlags::SHADER_DEVICE_ADDRESS)
+            .sharing_mode(SharingMode::EXCLUSIVE);
+
+        let handle =
+            unsafe { device.handle.create_buffer(&create_info, None) }.map_err(buffer_error)?;
+
+        let requirements = unsafe { device.handle.get_buffer_memory_requirements(handle) };
+
+        let allocated = device.allocator.lock().allocate(&AllocationCreateDesc {
+            name: label,
+            requirements,
+            location: vulkan_memory_location(description.location),
+            linear: true,
+            allocation_scheme: AllocationScheme::GpuAllocatorManaged,
+        });
+
+        let allocation = match allocated {
+            Ok(allocation) => allocation,
+            Err(error) => {
+                unsafe { device.handle.destroy_buffer(handle, None) };
+
+                return Err(allocation_buffer_error(error));
+            }
+        };
+
+        if let Err(result) = unsafe {
+            device
+                .handle
+                .bind_buffer_memory(handle, allocation.memory(), allocation.offset())
+        } {
+            unsafe { device.handle.destroy_buffer(handle, None) };
+
+            device
+                .allocator
+                .lock()
+                .free(allocation)
+                .expect("Failed to free buffer memory");
+
+            return Err(buffer_error(result));
+        }
+
+        device.name(handle, label);
+
+        Ok(Self {
+            device: device.duplicate("buffer"),
+
+            description,
+
+            handle,
+            allocation,
+        })
+    }
+
+    fn write<T: Copy>(&self, offset: u64, data: &[T]) {
+        match self.description.location {
+            MemoryLocation::CpuToGpu | MemoryLocation::GpuToCpu => {
+                let size = size_of_val(data);
+
+                assert!(
+                    offset + size as u64 <= self.description.size,
+                    "Write of {} bytes at {} is out of a buffer of {} bytes",
+                    size,
+                    offset,
+                    self.description.size
+                );
+
+                let mapped = self
+                    .allocation
+                    .mapped_ptr()
+                    .expect("Host-visible memory is mapped");
+
+                unsafe {
+                    let target = mapped.as_ptr().cast::<u8>().add(offset as usize);
+
+                    copy_nonoverlapping(data.as_ptr().cast::<u8>(), target, size)
+                };
+            }
+            MemoryLocation::GpuOnly => panic!("GpuOnly memory is written through DirectStorage"),
+        }
+    }
+
+    fn copy(
+        &self,
+        command_buffer: &mut VulkanCommandBuffer,
+        source_offset: u64,
+        size: u64,
+        destination: &VulkanBuffer,
+        destination_offset: u64,
+    ) {
+        let region = BufferCopy::default()
+            .src_offset(source_offset)
+            .dst_offset(destination_offset)
+            .size(size);
+
+        unsafe {
+            self.device.handle.cmd_copy_buffer(
+                command_buffer.handle,
+                self.handle,
+                destination.handle,
+                &[region],
+            )
+        };
+    }
+
+    fn copy_to_image(
+        &self,
+        command_buffer: &mut VulkanCommandBuffer,
+        source_offset: u64,
+        destination: &VulkanImage,
+        mip_level: u32,
+    ) {
+        let tracker = &self.device.resource_state_tracker;
+
+        tracker.transition(command_buffer, destination, VulkanImageState::COPY_DESTINATION);
+        tracker.flush(command_buffer);
+
+        let extent = destination.size();
+        let subresource = ImageSubresourceLayers::default()
+            .aspect_mask(destination.subresource_range.aspect_mask)
+            .mip_level(mip_level)
+            .base_array_layer(0)
+            .layer_count(destination.subresource_range.layer_count);
+        let region = BufferImageCopy::default()
+            .buffer_offset(source_offset)
+            .image_subresource(subresource)
+            .image_extent(Extent3D {
+                width: (extent.width >> mip_level).max(1),
+                height: (extent.height >> mip_level).max(1),
+                depth: 1,
+            });
+
+        unsafe {
+            self.device.handle.cmd_copy_buffer_to_image(
+                command_buffer.handle,
+                self.handle,
+                destination.handle,
+                VulkanImageState::COPY_DESTINATION.layout,
+                &[region],
+            )
+        };
+    }
+
+    fn size(&self) -> u64 {
+        self.description.size
+    }
+
+    fn destroy(self) {
+        unsafe { self.device.handle.destroy_buffer(self.handle, None) };
+
+        self.device
+            .allocator
+            .lock()
+            .free(self.allocation)
+            .expect("Failed to free buffer memory");
+    }
+}

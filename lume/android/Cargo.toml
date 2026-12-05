@@ -11,7 +11,7 @@ statistics = { path = "../../statistics" }
 core = { path = "../core" }
 gpu = { path = "../../gpu" }
 input = { path = "../../input" }
-resource_reader = { path = "../../resource_reader" }
+resources = { path = "../../resources" }
 raw-window-handle = { workspace = true }
 parking_lot = { workspace = true }
 anyhow = { workspace = true }

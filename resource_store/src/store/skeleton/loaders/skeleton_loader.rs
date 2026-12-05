@@ -3,7 +3,7 @@ use crate::store::skeleton::backend::skeleton_config::SkeletonConfig;
 use anyhow::Result;
 use gpu_data::SkeletonBoneGPU;
 use resource_data::skeleton_data::ArchivedSkeletonData;
-use resource_reader::ResourceReader;
+use resources::ResourceReader;
 use resource_residency::ResRef;
 use resource_residency::ResourceProvider;
 use rkyv::access;

@@ -1,5 +1,5 @@
 use std::hash::{Hash, Hasher};
-use resource_data::resource_handle::ShaderResource;
+use resources::ShaderResource;
 
 #[derive(Clone, Debug)]
 pub struct ComputePipelineConfig {

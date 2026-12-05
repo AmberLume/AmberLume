@@ -52,7 +52,7 @@ impl Pass<VulkanRhi> for VulkanPass {
 
         let tracker = &command_buffer.device.resource_state_tracker;
 
-        tracker.transition(image, VulkanImageState::COLOR_ATTACHMENT);
+        tracker.transition(command_buffer, image, VulkanImageState::COLOR_ATTACHMENT);
         tracker.flush(command_buffer);
 
         unsafe {

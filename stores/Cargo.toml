@@ -1,0 +1,12 @@
+[package]
+name = "stores"
+version = "0.0.1"
+edition = "2024"
+
+[dependencies]
+utils = { path = "../utils" }
+crossbeam-channel = { workspace = true }
+parking_lot = { workspace = true }
+
+[lib]
+path = "src/lib.rs"
