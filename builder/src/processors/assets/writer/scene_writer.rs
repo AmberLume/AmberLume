@@ -11,7 +11,8 @@ use crate::dispatcher::Dispatcher;
 use std::collections::HashMap;
 use std::fs::read;
 use std::path::{Path, PathBuf};
-use crate::processors::utils::resource_key;
+use crate::processors::utils::resource_path;
+use crate::resource_key::resource_key;
 use crate::processors::assets::adapter::placeholder_adapter::Placeholder;
 
 pub fn write_scene_data_flat(
@@ -40,12 +41,12 @@ pub fn write_scene_data_flat(
             .or_insert_with(|| gltf_has_mesh_node(&referenced.entry));
 
         let mesh = if has_mesh {
-            Some(resource_key(&referenced, &reference_name, "MESH"))
+            Some(resource_key(&resource_path(&referenced, &reference_name, "MESH")))
         } else {
             None
         };
 
-        let physical_body = resource_key(&referenced, &reference_name, "PHYSICAL_BODY");
+        let physical_body = resource_key(&resource_path(&referenced, &reference_name, "PHYSICAL_BODY"));
 
         placeholders.push(EntityPlaceholderData {
             name: reference_name,
@@ -72,10 +73,10 @@ fn dispatch_scene(
     name: String,
     placeholders: Vec<EntityPlaceholderData>,
 ) -> Result<()> {
-    let resource_key = resource_key(build_target, &name, "SCENE");
+    let resource_path = resource_path(build_target, &name, "SCENE");
     dispatcher.dispatch(BuildTask::archive(
         build_target,
-        &resource_key,
+        &resource_path,
         to_bytes::<Error>(&SceneData {
             name: name.clone(),
 

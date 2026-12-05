@@ -3,6 +3,7 @@ use crate::store::skeleton::backend::skeleton_config::SkeletonConfig;
 use anyhow::Result;
 use gpu_layout::SkeletonBone;
 use resource_data::skeleton_data::ArchivedSkeletonData;
+use resources::ResourceKey;
 use resources::ResourceReader;
 use resource_residency::ResRef;
 use resource_residency::ResourceProvider;
@@ -28,14 +29,13 @@ impl SkeletonLoader {
         }
     }
 
-    pub fn load(self: &Arc<Self>, resource_key: &str) -> Result<Arc<ResRef>> {
+    pub fn load(self: &Arc<Self>, resource_key: ResourceKey) -> Result<Arc<ResRef>> {
         let loader = self.clone();
-        let key = resource_key.to_string();
 
-        self.skeleton_provider.get_or_load(&resource_key, move || loader.read(&key))
+        self.skeleton_provider.get_or_load(&resource_key, move || loader.read(resource_key))
     }
 
-    fn read(&self, resource_key: &str) -> Result<SkeletonConfig> {
+    fn read(&self, resource_key: ResourceKey) -> Result<SkeletonConfig> {
         let skeleton_bytes = self.resource_reader.get_resource(resource_key)?;
         let archived_skeleton_data = access::<ArchivedSkeletonData, Error>(&skeleton_bytes)?;
 

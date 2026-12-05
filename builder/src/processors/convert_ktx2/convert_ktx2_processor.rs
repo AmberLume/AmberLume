@@ -69,7 +69,7 @@ impl ConvertKTX2Processor {
 
 impl Processor<ConvertKTX2Task> for ConvertKTX2Processor {
     fn process(&self, _dispatcher: Arc<Dispatcher>, task: &ConvertKTX2Task) -> Result<()> {
-        let target_path = task.build_target.destination.join(&task.resource_key);
+        let target_path = task.build_target.destination.join(&task.resource_path);
         let origin_key = task.build_target.entry.to_string_lossy().into_owned();
 
         if !target_path.exists() {

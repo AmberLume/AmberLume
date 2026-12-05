@@ -45,28 +45,28 @@ Platform launchers implement these traits and hand them to `lume/core`, which wi
 
 **What it does**
 
-Packs and unpacks binary asset archives (`.alpaca` files). Each archive holds a collection of named blobs — compiled shaders, meshes, textures, animations — indexed for fast lookup.
+Packs and unpacks binary asset archives (`.alpaca` files). Each archive holds a collection of blobs — compiled shaders, meshes, textures, animations — indexed by key for fast lookup.
 
 **How it works**
 
 The archive has three sections written sequentially:
 
 ```
-[ Header 64 bytes ] [ Data blobs (aligned) ] [ Index (rkyv-serialized) ]
+[ Header 64 bytes ] [ Data blobs (aligned) ] [ Index (raw IndexEntry array) ]
 ```
 
 - **Header**: magic bytes, version, offset and size of the index section.
 - **Data blobs**: raw binary, padded to a configurable alignment (32–64 bytes) for SIMD and GPU upload compatibility.
-- **Index**: a `Vec<IndexEntry>` (name + offset + size) serialized with `rkyv` and appended at the end so it can be read without scanning the whole file.
+- **Index**: a raw array of `IndexEntry { key, offset, size }` (`#[repr(C)]` + `Pod`), appended at the end so it can be read without scanning the whole file. No names: the key is the resource's `ResourceKey`, which the builder makes from the resource's path (with `/` separators) and also writes into the generated manifest and into references inside the data. Two paths with the same key fail the build.
 
-At runtime, `AlpacaReader` memory-maps the file with `memmap2`, deserializes the index via `rkyv::access` (zero-copy, no allocation), then returns `&[u8]` slices directly from the mmap for any requested asset.
+At runtime, `AlpacaReader` memory-maps the file with `memmap2`, reads the index bytes as `&[IndexEntry]` in place, then returns `&[u8]` slices directly from the mmap for any requested asset.
 
 At build time, `AlpacaWriter` appends blobs one by one, keeps an in-memory index, and finalizes everything on `pack()`.
 
 **Why this design**
 
 - **Zero-copy reads**: mmap + rkyv means the engine can hand a GPU upload buffer a pointer straight into the file mapping — no intermediate `Vec<u8>`.
-- **Single seek on open**: the index is at the end, so `AlpacaReader::parse` does two reads: header, then index. No scanning.
+- **Single seek on open**: the index is at the end, so opening an archive reads the header, then the index. No scanning.
 - **Alignment for GPU**: padded offsets make it safe to pass slices directly to Vulkan upload commands without re-aligning.
 - **One archive per asset type** (meshes.alpaca, textures.alpaca, …): selective loading — loading a level doesn't force all textures into memory.
 

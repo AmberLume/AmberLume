@@ -23,7 +23,7 @@ pub fn resource_resolver_system(
             continue;
         };
 
-        let handle = match mesh_loader.load(&mesh_blueprint.resource_key) {
+        let handle = match mesh_loader.load(mesh_blueprint.resource_key) {
             Ok(handle) => handle,
             Err(error) => {
                 error!("Failed to resolve mesh: {:#}", error);

@@ -1,6 +1,18 @@
 use rkyv::{Archive, Deserialize, Serialize};
 
-#[derive(Archive, Serialize, Deserialize, Debug, PartialEq)]
+#[derive(Archive, Serialize, Deserialize, Debug, PartialEq, Eq, Hash, Clone, Copy)]
 pub struct ResourceKey {
-    pub value: String,
+    pub value: u64,
+}
+
+impl ResourceKey {
+    pub const fn new(value: u64) -> Self {
+        Self { value }
+    }
+}
+
+impl From<&ArchivedResourceKey> for ResourceKey {
+    fn from(value: &ArchivedResourceKey) -> Self {
+        Self::new(value.value.to_native())
+    }
 }

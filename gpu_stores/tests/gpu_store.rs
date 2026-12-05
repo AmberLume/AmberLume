@@ -1,6 +1,7 @@
 use anyhow::{Result, anyhow};
 use crossbeam_channel::{Sender, unbounded};
 use gpu_stores::{GpuStore, ResourceBackend};
+use resources::ResourceKey;
 use resources::ResourceReader;
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -21,12 +22,8 @@ impl MemoryReader {
 }
 
 impl ResourceReader for MemoryReader {
-    fn get_resource(&self, _name: &str) -> Result<&[u8]> {
-        unreachable!()
-    }
-
-    fn get_resource_by_key(&self, key: u64) -> Result<&[u8]> {
-        Ok(&self.resources[&key])
+    fn get_resource(&self, key: ResourceKey) -> Result<&[u8]> {
+        Ok(&self.resources[&key.value])
     }
 }
 

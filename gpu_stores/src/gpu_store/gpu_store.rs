@@ -2,6 +2,7 @@ use crate::backend::resource_backend::ResourceBackend;
 use crate::gpu_store::erasure::Erasure;
 use crossbeam_channel::{Receiver, Sender, select, unbounded};
 use logger::error;
+use resources::ResourceKey;
 use resources::ResourceReader;
 use std::collections::VecDeque;
 use std::sync::Arc;
@@ -47,7 +48,7 @@ impl<B: ResourceBackend> GpuStore<B> {
                                 recv(orders) -> order => match order {
                                     Ok(order) => {
                                         let written = reader
-                                            .get_resource_by_key(order.key)
+                                            .get_resource(ResourceKey::new(order.key))
                                             .and_then(|bytes| backend.write(order.id(), bytes));
 
                                         match written {
