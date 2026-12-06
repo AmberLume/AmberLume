@@ -98,6 +98,7 @@ impl DirectStorage<VulkanRhi> for VulkanDirectStorage {
             size: settings.staging_size,
             usage: BufferUsage {
                 storage: false,
+                index: false,
                 copy_source: true,
                 copy_destination: false,
             },

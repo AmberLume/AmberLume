@@ -7,6 +7,7 @@ use crate::frame::frame::Frame;
 use crate::frame::frame_ring::FrameRing;
 use crate::image::image::Image;
 use crate::pass::pass::Pass;
+use crate::pipeline::pipeline::Pipeline;
 use crate::render_surface::render_surface::RenderSurface;
 use crate::render_surface::render_surface_error::RenderSurfaceError;
 use crate::rhi_error::RhiError;
@@ -28,6 +29,7 @@ pub trait Rhi: Sized + 'static {
     type Frame: Frame<Self>;
     type CommandBuffer: CommandBuffer<Self>;
     type Pass: Pass<Self>;
+    type Pipeline: Pipeline<Self>;
 
     fn create(settings: RhiSettings) -> Result<Self, RhiError>;
 

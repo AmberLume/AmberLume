@@ -8,6 +8,7 @@ use crate::frame::vulkan_frame_ring::VulkanFrameRing;
 use crate::image::vulkan_image::VulkanImage;
 use crate::instance::vulkan_instance::VulkanInstance;
 use crate::pass::vulkan_pass::VulkanPass;
+use crate::pipeline::vulkan_pipeline::VulkanPipeline;
 use crate::render_surface::vulkan_window_render_surface::VulkanWindowRenderSurface;
 use crate::target::vulkan_target::VulkanTarget;
 use crate::target::vulkan_target_image::VulkanTargetImage;
@@ -32,6 +33,7 @@ impl Rhi for VulkanRhi {
     type Frame = VulkanFrame;
     type CommandBuffer = VulkanCommandBuffer;
     type Pass = VulkanPass;
+    type Pipeline = VulkanPipeline;
 
     fn create(settings: RhiSettings) -> Result<Self, RhiError> {
         let instance = VulkanInstance::create(settings)?;

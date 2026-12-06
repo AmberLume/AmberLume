@@ -7,7 +7,7 @@ use crate::image::vulkan_image::VulkanImage;
 use crate::state::vulkan_image_state::VulkanImageState;
 use crate::vulkan_rhi::VulkanRhi;
 use ash::vk::{
-    self, BufferCopy, BufferCreateInfo, BufferImageCopy, BufferUsageFlags, Extent3D,
+    self, BufferCopy, BufferCreateInfo, BufferDeviceAddressInfo, BufferImageCopy, BufferUsageFlags, Extent3D,
     ImageSubresourceLayers, SharingMode,
 };
 use gpu_allocator::vulkan::{Allocation, AllocationCreateDesc, AllocationScheme};
@@ -23,6 +23,7 @@ pub struct VulkanBuffer {
 
     pub(crate) handle: vk::Buffer,
     allocation: Allocation,
+    address: u64,
 }
 
 impl Buffer<VulkanRhi> for VulkanBuffer {
@@ -74,6 +75,9 @@ impl Buffer<VulkanRhi> for VulkanBuffer {
             return Err(buffer_error(result));
         }
 
+        let address_info = BufferDeviceAddressInfo::default().buffer(handle);
+        let address = unsafe { device.handle.get_buffer_device_address(&address_info) };
+
         device.name(handle, label);
 
         Ok(Self {
@@ -83,6 +87,7 @@ impl Buffer<VulkanRhi> for VulkanBuffer {
 
             handle,
             allocation,
+            address,
         })
     }
 
@@ -177,6 +182,10 @@ impl Buffer<VulkanRhi> for VulkanBuffer {
 
     fn size(&self) -> u64 {
         self.description.size
+    }
+
+    fn address(&self) -> u64 {
+        self.address
     }
 
     fn destroy(self) {

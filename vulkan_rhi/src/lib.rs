@@ -7,6 +7,7 @@ mod frame;
 mod image;
 mod instance;
 mod pass;
+mod pipeline;
 mod queue;
 mod render_surface;
 mod semaphore;
