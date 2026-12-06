@@ -4,6 +4,17 @@ version = "0.0.1"
 edition = "2024"
 
 [dependencies]
+gpu_layout = { path = "../gpu_layout" }
+gpu_stores = { path = "../gpu_stores" }
+logger = { path = "../logger" }
+resource_buffers = { path = "../resource_buffers" }
+resource_data = { path = "../resource_data" }
+rhi = { path = "../rhi" }
+stores = { path = "../stores" }
+utils = { path = "../utils" }
+anyhow = { workspace = true }
+bytemuck = { workspace = true }
+dashmap = { workspace = true }
 parking_lot = { workspace = true }
 
 [lib]

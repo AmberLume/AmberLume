@@ -11,7 +11,7 @@ use gpu::RangeAllocation;
 use gpu::ResourceTransfer;
 use gpu::SingleAllocation;
 use gpu_layout::MeshBinding;
-use gpu_layout::Mesh;
+use crate::store::mesh::backend::mesh::Mesh;
 use gpu_layout::MeshVertexSkin;
 use gpu_layout::SubmeshBounds;
 use gpu_layout::Submesh;

@@ -10,20 +10,20 @@ use stores::{ResourceId, Store};
 const FRAMES_IN_FLIGHT: u32 = 3;
 
 struct MemoryReader {
-    resources: HashMap<u64, Vec<u8>>,
+    resources: HashMap<u64, &'static [u8]>,
 }
 
 impl MemoryReader {
     fn create(count: u64) -> Self {
         Self {
-            resources: (0..count).map(|key| (key, vec![key as u8; 4])).collect(),
+            resources: (0..count).map(|key| (key, &*vec![key as u8; 4].leak())).collect(),
         }
     }
 }
 
 impl ResourceReader for MemoryReader {
-    fn get_resource(&self, key: ResourceKey) -> Result<&[u8]> {
-        Ok(&self.resources[&key.value])
+    fn get_resource(&self, key: ResourceKey) -> Result<&'static [u8]> {
+        Ok(self.resources[&key.value])
     }
 }
 
@@ -41,7 +41,7 @@ struct MemoryBackend {
 }
 
 impl ResourceBackend for MemoryBackend {
-    fn write(&self, id: ResourceId, bytes: &[u8]) -> Result<()> {
+    fn write(&self, id: ResourceId, bytes: &'static [u8]) -> Result<()> {
         self.events.send(Event::Written { id, bytes: bytes.to_vec() })?;
 
         match self.fails {

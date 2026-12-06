@@ -1,4 +1,3 @@
-use crate::io::file_bytes_source::FileBytesSource;
 use crate::io::file_reader::FileReader;
 use alpaca::alpaca::index_entry::IndexEntry;
 use alpaca::unpacker::alpaca_reader::AlpacaReader;
@@ -26,8 +25,8 @@ impl AlpacaLibrary {
         for (index, file) in files.iter().enumerate() {
             info!("Indexing {}...", file.display());
 
-            let asset = file_reader.open(file)?;
-            let alpaca_reader = AlpacaReader::parse(Box::new(FileBytesSource::new(asset)))?;
+            let asset = Box::leak(file_reader.open(file)?);
+            let alpaca_reader = AlpacaReader::parse(asset.bytes())?;
 
             Self::index_resource_entries(index, &mut key_indices, alpaca_reader.entries());
 
@@ -55,7 +54,7 @@ impl AlpacaLibrary {
 }
 
 impl ResourceReader for AlpacaLibrary {
-    fn get_resource(&self, key: ResourceKey) -> Result<&[u8]> {
+    fn get_resource(&self, key: ResourceKey) -> Result<&'static [u8]> {
         let resource_entry_index = self
             .key_indices
             .get(&key)

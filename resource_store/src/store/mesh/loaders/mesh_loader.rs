@@ -4,7 +4,8 @@ use crate::store::mesh::backend::mesh_config::MeshConfig;
 use crate::store::mesh::backend::submesh_config::SubmeshConfig;
 use crate::store::skeleton::loaders::skeleton_loader::SkeletonLoader;
 use anyhow::Result;
-use bytemuck::{cast_slice, from_bytes, Pod};
+use bytemuck::from_bytes;
+use resource_data::chunk::chunk;
 use resource_data::mesh_layout::MeshLayout;
 use resource_data::submesh_layout::SubmeshLayout;
 use resources::ResourceKey;
@@ -80,8 +81,4 @@ impl MeshLoader {
             skeleton,
         })
     }
-}
-
-fn chunk<T: Pod>(bytes: &[u8], offset: u32, count: u32) -> &[T] {
-    cast_slice(&bytes[offset as usize..][..count as usize * size_of::<T>()])
 }

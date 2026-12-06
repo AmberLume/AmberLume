@@ -26,7 +26,7 @@ A resource passes through six layers. Each knows only its own part; between them
 
    *Why:* threads, reading, orders and frames in flight are the same for meshes, skeletons and textures, so they are written once, and a new kind of resource only adds a backend. It lives in the renderer because the frames in flight and the GPU are the renderer's.
 
-5. **Reader: `ResourceReader` in `resources`.** `get_resource(key)` gives the bytes of a resource from the packs the platform opened. A key is a `ResourceKey`: the builder makes it from the resource's path, the first 8 bytes of the path's BLAKE3, little-endian. The store keeps it as a plain `u64`, and the GPU store wraps it back into a `ResourceKey` for the reader. A key the reader does not know is a bug and panics.
+5. **Reader: `ResourceReader` in `resources`.** `get_resource(key)` gives the bytes of a resource from the packs the platform opened. The bytes are `&'static`: a pack stays mapped for the whole run, so a backend hands a slice of it to `DirectStorage` without a copy. A key is a `ResourceKey`: the builder makes it from the resource's path, the first 8 bytes of the path's BLAKE3, little-endian. The store keeps it as a plain `u64`, and the GPU store wraps it back into a `ResourceKey` for the reader. A key the reader does not know is a bug and panics.
 
    *Why:* nothing above the platform touches files. The hash is the same in every run and on every machine, so a key is stored and compared as a plain `u64`.
 
@@ -86,7 +86,7 @@ let gpu_meshes = GpuStore::create(frames_in_flight, 4, reader.clone(), orders, m
 
 ```rust
 impl ResourceBackend for MeshBackend {
-    fn write(&self, id: ResourceId, bytes: &[u8]) -> Result<()> { ... }
+    fn write(&self, id: ResourceId, bytes: &'static [u8]) -> Result<()> { ... }
 
     fn erase(&self, id: ResourceId) { ... }
 

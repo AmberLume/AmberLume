@@ -9,7 +9,7 @@ use gpu_layout::AnimationFrame;
 use gpu_layout::Animation;
 use gpu_layout::Material;
 use gpu_layout::MeshBinding;
-use gpu_layout::Mesh;
+use crate::store::mesh::backend::mesh::Mesh;
 use gpu_layout::MeshVertexSkin;
 use gpu_layout::SkeletonBone;
 use gpu_layout::Skeleton;

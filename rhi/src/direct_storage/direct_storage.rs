@@ -4,7 +4,7 @@ use crate::rhi::Rhi;
 use crate::settings::rhi_settings::RhiSettings;
 use utils::{Duplicate, Original};
 
-pub trait DirectStorage<R: Rhi>: Sized {
+pub trait DirectStorage<R: Rhi>: Sized + Send + Sync {
     fn create(
         device: &Original<R::Device>,
         settings: RhiSettings,
