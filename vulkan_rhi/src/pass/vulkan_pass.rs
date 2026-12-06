@@ -1,59 +1,96 @@
+use crate::buffer::vulkan_buffer::VulkanBuffer;
 use crate::command::vulkan_command_buffer::VulkanCommandBuffer;
-use crate::image::vulkan_image::VulkanImage;
+use crate::pass::vulkan_load_op::vulkan_load_op;
+use crate::pass::vulkan_store_op::vulkan_store_op;
+use crate::pipeline::vulkan_pipeline::VulkanPipeline;
 use crate::state::vulkan_image_state::VulkanImageState;
 use crate::vulkan_rhi::VulkanRhi;
-use ash::vk::{AttachmentLoadOp, AttachmentStoreOp, ClearColorValue, ClearValue, Extent2D, ImageLayout, Offset2D, Rect2D, RenderingAttachmentInfo, RenderingInfo};
-use rhi::{Image, LoadOp, Pass, StoreOp};
+use ash::vk::{self, ClearColorValue, ClearDepthStencilValue, ClearValue, IndexType, PipelineBindPoint, Rect2D, RenderingAttachmentInfo, RenderingInfo, ShaderStageFlags, Viewport};
+use bytemuck::{Pod, bytes_of};
+use math::{Extent2D, Offset2D};
+use rhi::{ColorAttachment, DepthAttachment, Image, LoadOp, Pass};
 
 pub struct VulkanPass;
 
 impl Pass<VulkanRhi> for VulkanPass {
     fn begin(
         command_buffer: &mut VulkanCommandBuffer,
-        image: &VulkanImage,
-        load: LoadOp,
-        store: StoreOp,
+        colors: &[ColorAttachment<VulkanRhi>],
+        depth: Option<DepthAttachment<VulkanRhi>>,
     ) -> Self {
-        let load_op = match load {
-            LoadOp::Clear(_) => AttachmentLoadOp::CLEAR,
-            LoadOp::Load => AttachmentLoadOp::LOAD,
-            LoadOp::DontCare => AttachmentLoadOp::DONT_CARE,
-        };
-        let clear_value = match load {
-            LoadOp::Clear(color) => ClearValue {
-                color: ClearColorValue {
-                    float32: [color.red, color.green, color.blue, color.alpha],
+        let tracker = &command_buffer.device.resource_state_tracker;
+
+        for color in colors {
+            tracker.transition(command_buffer, color.image, VulkanImageState::COLOR_ATTACHMENT);
+        }
+
+        if let Some(depth) = &depth {
+            tracker.transition(command_buffer, depth.image, VulkanImageState::DEPTH_ATTACHMENT);
+        }
+
+        tracker.flush(command_buffer);
+
+        let color_attachments = colors
+            .iter()
+            .map(|color| {
+                let clear_value = match color.load {
+                    LoadOp::Clear(clear) => ClearValue {
+                        color: ClearColorValue {
+                            float32: [clear.red, clear.green, clear.blue, clear.alpha],
+                        },
+                    },
+                    LoadOp::Load | LoadOp::DontCare => ClearValue::default(),
+                };
+
+                RenderingAttachmentInfo::default()
+                    .image_view(color.image.view)
+                    .image_layout(VulkanImageState::COLOR_ATTACHMENT.layout)
+                    .load_op(vulkan_load_op(&color.load))
+                    .store_op(vulkan_store_op(color.store))
+                    .clear_value(clear_value)
+            })
+            .collect::<Vec<_>>();
+
+        let depth_attachment = depth.as_ref().map(|depth| {
+            let clear_value = match depth.load {
+                LoadOp::Clear(clear) => ClearValue {
+                    depth_stencil: ClearDepthStencilValue {
+                        depth: clear,
+                        stencil: 0,
+                    },
                 },
+                LoadOp::Load | LoadOp::DontCare => ClearValue::default(),
+            };
+
+            RenderingAttachmentInfo::default()
+                .image_view(depth.image.view)
+                .image_layout(VulkanImageState::DEPTH_ATTACHMENT.layout)
+                .load_op(vulkan_load_op(&depth.load))
+                .store_op(vulkan_store_op(depth.store))
+                .clear_value(clear_value)
+        });
+
+        let size = colors
+            .first()
+            .map(|color| color.image.size())
+            .or(depth.as_ref().map(|depth| depth.image.size()))
+            .expect("A pass draws into at least one image");
+        let render_area = Rect2D {
+            offset: vk::Offset2D { x: 0, y: 0 },
+            extent: vk::Extent2D {
+                width: size.width,
+                height: size.height,
             },
-            LoadOp::Load | LoadOp::DontCare => ClearValue::default(),
-        };
-        let store_op = match store {
-            StoreOp::Store => AttachmentStoreOp::STORE,
-            StoreOp::DontCare => AttachmentStoreOp::DONT_CARE,
         };
 
-        let color_attachments = [RenderingAttachmentInfo::default()
-            .image_view(image.view)
-            .image_layout(ImageLayout::COLOR_ATTACHMENT_OPTIMAL)
-            .load_op(load_op)
-            .store_op(store_op)
-            .clear_value(clear_value)];
-        let render_area = Rect2D {
-            offset: Offset2D { x: 0, y: 0 },
-            extent: Extent2D {
-                width: image.size().width,
-                height: image.size().height,
-            },
-        };
-        let rendering_info = RenderingInfo::default()
+        let mut rendering_info = RenderingInfo::default()
             .render_area(render_area)
             .layer_count(1)
             .color_attachments(&color_attachments);
 
-        let tracker = &command_buffer.device.resource_state_tracker;
-
-        tracker.transition(command_buffer, image, VulkanImageState::COLOR_ATTACHMENT);
-        tracker.flush(command_buffer);
+        if let Some(depth_attachment) = &depth_attachment {
+            rendering_info = rendering_info.depth_attachment(depth_attachment);
+        }
 
         unsafe {
             command_buffer
@@ -63,6 +100,105 @@ impl Pass<VulkanRhi> for VulkanPass {
         };
 
         Self
+    }
+
+    fn set_viewport(
+        &self,
+        command_buffer: &mut VulkanCommandBuffer,
+        offset: Offset2D,
+        extent: Extent2D,
+        min_depth: f32,
+        max_depth: f32,
+    ) {
+        let viewport = Viewport {
+            x: offset.x as f32,
+            y: offset.y as f32,
+            width: extent.width as f32,
+            height: extent.height as f32,
+            min_depth,
+            max_depth,
+        };
+
+        unsafe {
+            command_buffer
+                .device
+                .handle
+                .cmd_set_viewport(command_buffer.handle, 0, &[viewport])
+        };
+    }
+
+    fn set_scissor(&self, command_buffer: &mut VulkanCommandBuffer, offset: Offset2D, extent: Extent2D) {
+        let scissor = Rect2D {
+            offset: vk::Offset2D {
+                x: offset.x,
+                y: offset.y,
+            },
+            extent: vk::Extent2D {
+                width: extent.width,
+                height: extent.height,
+            },
+        };
+
+        unsafe {
+            command_buffer
+                .device
+                .handle
+                .cmd_set_scissor(command_buffer.handle, 0, &[scissor])
+        };
+    }
+
+    fn bind_pipeline(&self, command_buffer: &mut VulkanCommandBuffer, pipeline: &VulkanPipeline) {
+        unsafe {
+            command_buffer.device.handle.cmd_bind_pipeline(
+                command_buffer.handle,
+                PipelineBindPoint::GRAPHICS,
+                pipeline.handle,
+            )
+        };
+    }
+
+    fn push_constants<T: Pod>(&self, command_buffer: &mut VulkanCommandBuffer, pipeline: &VulkanPipeline, data: &T) {
+        unsafe {
+            command_buffer.device.handle.cmd_push_constants(
+                command_buffer.handle,
+                pipeline.layout,
+                ShaderStageFlags::ALL_GRAPHICS,
+                0,
+                bytes_of(data),
+            )
+        };
+    }
+
+    fn bind_index_buffer(&self, command_buffer: &mut VulkanCommandBuffer, buffer: &VulkanBuffer, offset: u64) {
+        unsafe {
+            command_buffer.device.handle.cmd_bind_index_buffer(
+                command_buffer.handle,
+                buffer.handle,
+                offset,
+                IndexType::UINT32,
+            )
+        };
+    }
+
+    fn draw_indexed(
+        &self,
+        command_buffer: &mut VulkanCommandBuffer,
+        index_count: u32,
+        instance_count: u32,
+        first_index: u32,
+        vertex_offset: i32,
+        first_instance: u32,
+    ) {
+        unsafe {
+            command_buffer.device.handle.cmd_draw_indexed(
+                command_buffer.handle,
+                index_count,
+                instance_count,
+                first_index,
+                vertex_offset,
+                first_instance,
+            )
+        };
     }
 
     fn end(self, command_buffer: &mut VulkanCommandBuffer) {

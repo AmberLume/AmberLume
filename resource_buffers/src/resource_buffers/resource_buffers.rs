@@ -22,6 +22,7 @@ impl<R: Rhi> ResourceBuffers<R> {
     pub fn create(device: &Original<R::Device>, limits: &ResourceBufferLimits) -> Result<Self, BufferError> {
         let usage = BufferUsage {
             storage: true,
+            index: false,
             copy_source: false,
             copy_destination: true,
         };

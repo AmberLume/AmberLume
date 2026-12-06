@@ -31,5 +31,7 @@ pub trait Buffer<R: Rhi>: Sized + Send + Sync {
 
     fn size(&self) -> u64;
 
+    fn address(&self) -> u64;
+
     fn destroy(self);
 }

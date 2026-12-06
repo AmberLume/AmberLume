@@ -31,6 +31,18 @@ impl VulkanImageState {
         stage: PipelineStageFlags2::COLOR_ATTACHMENT_OUTPUT,
     };
 
+    pub const DEPTH_ATTACHMENT: Self = Self {
+        layout: ImageLayout::DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
+        access: AccessFlags2::from_raw(
+            AccessFlags2::DEPTH_STENCIL_ATTACHMENT_READ.as_raw()
+                | AccessFlags2::DEPTH_STENCIL_ATTACHMENT_WRITE.as_raw(),
+        ),
+        stage: PipelineStageFlags2::from_raw(
+            PipelineStageFlags2::EARLY_FRAGMENT_TESTS.as_raw()
+                | PipelineStageFlags2::LATE_FRAGMENT_TESTS.as_raw(),
+        ),
+    };
+
     pub const PRESENT: Self = Self {
         layout: ImageLayout::PRESENT_SRC_KHR,
         access: AccessFlags2::NONE,

@@ -2470,6 +2470,7 @@ dependencies = [
 name = "rhi"
 version = "0.0.1"
 dependencies = [
+ "bytemuck",
  "math",
  "surface",
  "utils",
@@ -3169,6 +3170,7 @@ version = "0.0.1"
 dependencies = [
  "ash",
  "ash-window",
+ "bytemuck",
  "gpu-allocator",
  "logger",
  "math",

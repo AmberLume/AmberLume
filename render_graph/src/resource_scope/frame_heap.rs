@@ -22,6 +22,7 @@ impl<R: Rhi> FrameHeap<R> {
             size: settings.initial_frame_heap_size,
             usage: BufferUsage {
                 storage: true,
+                index: false,
                 copy_source: false,
                 copy_destination: false,
             },

@@ -8,6 +8,10 @@ pub(crate) fn vulkan_buffer_usage(usage: BufferUsage) -> BufferUsageFlags {
         flags |= BufferUsageFlags::STORAGE_BUFFER;
     }
 
+    if usage.index {
+        flags |= BufferUsageFlags::INDEX_BUFFER;
+    }
+
     if usage.copy_source {
         flags |= BufferUsageFlags::TRANSFER_SRC;
     }
