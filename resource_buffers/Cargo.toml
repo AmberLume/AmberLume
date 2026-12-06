@@ -1,0 +1,12 @@
+[package]
+name = "resource_buffers"
+version = "0.0.1"
+edition = "2024"
+
+[dependencies]
+gpu_layout = { path = "../gpu_layout" }
+rhi = { path = "../rhi" }
+utils = { path = "../utils" }
+
+[lib]
+path = "src/lib.rs"

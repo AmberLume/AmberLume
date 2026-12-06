@@ -2379,7 +2379,27 @@ dependencies = [
 name = "resource_backends"
 version = "0.0.1"
 dependencies = [
+ "anyhow",
+ "bytemuck",
+ "dashmap",
+ "gpu_layout",
+ "gpu_stores",
+ "logger",
  "parking_lot",
+ "resource_buffers",
+ "resource_data",
+ "rhi",
+ "stores",
+ "utils",
+]
+
+[[package]]
+name = "resource_buffers"
+version = "0.0.1"
+dependencies = [
+ "gpu_layout",
+ "rhi",
+ "utils",
 ]
 
 [[package]]

@@ -15,7 +15,7 @@ use crate::target::target::Target;
 use crate::target::target_image::TargetImage;
 use surface::Surface;
 
-pub trait Rhi: Sized {
+pub trait Rhi: Sized + 'static {
     type PhysicalDevice: PhysicalDevice<Self>;
     type Device: Device<Self>;
     type RenderSurface: RenderSurface<Self>;

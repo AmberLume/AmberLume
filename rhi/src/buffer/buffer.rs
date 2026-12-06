@@ -3,7 +3,7 @@ use crate::buffer::buffer_error::BufferError;
 use crate::rhi::Rhi;
 use utils::Original;
 
-pub trait Buffer<R: Rhi>: Sized {
+pub trait Buffer<R: Rhi>: Sized + Send + Sync {
     fn create(
         device: &Original<R::Device>,
         description: BufferDescription,
