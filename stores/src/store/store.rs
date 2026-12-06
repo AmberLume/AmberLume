@@ -3,7 +3,7 @@ use crate::resource::resource_id::ResourceId;
 use crate::store::indices::Indices;
 use crate::store::store_error::StoreError;
 use crate::store::store_order::StoreOrder;
-use crossbeam_channel::Sender;
+use crossbeam_channel::{Receiver, Sender, unbounded};
 use parking_lot::Mutex;
 use std::collections::HashMap;
 use std::collections::hash_map::Entry;
@@ -15,16 +15,24 @@ pub struct Store {
     indices: Mutex<Indices>,
 
     orders: Sender<StoreOrder>,
+    subscription: Receiver<StoreOrder>,
 }
 
 impl Store {
-    pub fn create(base: u32, capacity: u32, orders: Sender<StoreOrder>) -> Self {
+    pub fn create(base: u32, capacity: u32) -> Self {
+        let (orders, subscription) = unbounded();
+
         Self {
             resources: Mutex::new(HashMap::new()),
             indices: Mutex::new(Indices::create(base, capacity)),
 
             orders,
+            subscription,
         }
+    }
+
+    pub fn subscribe(&self) -> Receiver<StoreOrder> {
+        self.subscription.clone()
     }
 
     pub fn load(&self, key: u64) -> Result<Duplicate<Resource>, StoreError> {
@@ -52,7 +60,7 @@ impl Store {
 
         self.orders
             .send(order)
-            .expect("The backend takes orders until it is destroyed");
+            .expect("The store keeps the receiving end of its orders");
 
         Ok(duplicate)
     }
@@ -74,6 +82,8 @@ impl Store {
     }
 
     pub fn destroy(self) {
+        self.subscription.try_iter().for_each(drop);
+
         for (_, resource) in self.resources.into_inner() {
             resource.unwrap();
         }

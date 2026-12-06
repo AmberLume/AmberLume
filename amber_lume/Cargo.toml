@@ -25,6 +25,9 @@ renderer = { path = "../renderer" }
 render_graph = { path = "../render_graph" }
 rhi = { path = "../rhi" }
 vulkan_rhi = { path = "../vulkan_rhi" }
+stores = { path = "../stores" }
+resource_buffers = { path = "../resource_buffers" }
+utils = { path = "../utils" }
 surface = { path = "../surface" }
 animation = { path = "../animation" }
 gpu = { path = "../gpu" }

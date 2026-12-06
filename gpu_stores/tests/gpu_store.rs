@@ -6,6 +6,7 @@ use resources::ResourceReader;
 use std::collections::HashMap;
 use std::sync::Arc;
 use stores::{ResourceId, Store};
+use utils::Original;
 
 const FRAMES_IN_FLIGHT: u32 = 3;
 
@@ -61,13 +62,12 @@ impl ResourceBackend for MemoryBackend {
 
 #[test]
 fn every_order_is_written_once_with_its_bytes() {
-    let (sender, orders) = unbounded();
-    let store = Store::create(1, 64, sender);
+    let store = Original::create(Store::create(1, 64));
 
     let (events, received) = unbounded();
     let reader = MemoryReader::create(64);
 
-    let gpu_store = GpuStore::create(FRAMES_IN_FLIGHT, 4, Arc::new(reader), orders, MemoryBackend { fails: false, events });
+    let gpu_store = GpuStore::create(FRAMES_IN_FLIGHT, 4, Arc::new(reader), store.duplicate("gpu store"), MemoryBackend { fails: false, events });
 
     let resources = (0..64).map(|key| store.load(key).unwrap()).collect::<Vec<_>>();
 
@@ -91,18 +91,17 @@ fn every_order_is_written_once_with_its_bytes() {
 
     drop(resources);
 
-    store.destroy();
+    store.unwrap().destroy();
 }
 
 #[test]
 fn a_failed_write_leaves_the_resource_unloaded() {
-    let (sender, orders) = unbounded();
-    let store = Store::create(1, 1, sender);
+    let store = Original::create(Store::create(1, 1));
 
     let (events, received) = unbounded();
     let reader = MemoryReader::create(1);
 
-    let gpu_store = GpuStore::create(FRAMES_IN_FLIGHT, 1, Arc::new(reader), orders, MemoryBackend { fails: true, events });
+    let gpu_store = GpuStore::create(FRAMES_IN_FLIGHT, 1, Arc::new(reader), store.duplicate("gpu store"), MemoryBackend { fails: true, events });
 
     let resource = store.load(0).unwrap();
 
@@ -114,74 +113,100 @@ fn a_failed_write_leaves_the_resource_unloaded() {
 
     drop(resource);
 
-    store.destroy();
+    store.unwrap().destroy();
 }
 
 #[test]
-fn erased_resources_come_back_after_the_frames_in_flight() {
-    let (_sender, orders) = unbounded();
+fn unused_resources_are_erased_after_the_frames_in_flight_and_released() {
+    let store = Original::create(Store::create(1, 2));
+    let orders = store.subscribe();
 
     let (events, received) = unbounded();
     let reader = MemoryReader::create(0);
 
-    let mut gpu_store = GpuStore::create(FRAMES_IN_FLIGHT, 1, Arc::new(reader), orders, MemoryBackend { fails: false, events });
+    let mut gpu_store = GpuStore::create(FRAMES_IN_FLIGHT, 0, Arc::new(reader), store.duplicate("gpu store"), MemoryBackend { fails: false, events });
 
-    let first = ResourceId { index: 1, generation: 0 };
-    let second = ResourceId { index: 2, generation: 0 };
+    let first = store.load(0).unwrap();
+    let second = store.load(1).unwrap();
 
-    gpu_store.erase(7, &[first]);
-    gpu_store.erase(8, &[second]);
+    let first_id = first.id;
+    let second_id = second.id;
 
-    assert!(gpu_store.get_erased(8).is_empty());
+    for order in orders.try_iter() {
+        order.finish();
+    }
+
+    drop(first);
+
+    gpu_store.update(7);
+
+    drop(second);
+
+    gpu_store.update(8);
+    gpu_store.update(9);
+
     assert!(received.try_iter().next().is_none());
 
-    assert_eq!(gpu_store.get_erased(9), vec![first]);
-    assert_eq!(received.try_iter().collect::<Vec<_>>(), vec![Event::Erased { id: first }]);
+    gpu_store.update(10);
 
-    assert_eq!(gpu_store.get_erased(10), vec![second]);
-    assert_eq!(received.try_iter().collect::<Vec<_>>(), vec![Event::Erased { id: second }]);
+    assert_eq!(received.try_iter().collect::<Vec<_>>(), vec![Event::Erased { id: first_id }]);
+
+    gpu_store.update(11);
+
+    assert_eq!(received.try_iter().collect::<Vec<_>>(), vec![Event::Erased { id: second_id }]);
+
+    let third = store.load(2).unwrap();
+    let fourth = store.load(3).unwrap();
+
+    assert_eq!(third.id.generation, 1);
+    assert_eq!(fourth.id.generation, 1);
+
+    drop(third);
+    drop(fourth);
 
     gpu_store.destroy();
+
+    store.unwrap().destroy();
 }
 
 #[test]
 fn destroy_stops_the_threads_while_the_store_is_alive() {
-    let (sender, orders) = unbounded();
-    let store = Store::create(1, 1, sender);
+    let store = Original::create(Store::create(1, 1));
 
     let (events, _received) = unbounded();
     let reader = MemoryReader::create(0);
 
-    let gpu_store = GpuStore::create(FRAMES_IN_FLIGHT, 4, Arc::new(reader), orders, MemoryBackend { fails: false, events });
+    let gpu_store = GpuStore::create(FRAMES_IN_FLIGHT, 4, Arc::new(reader), store.duplicate("gpu store"), MemoryBackend { fails: false, events });
 
     gpu_store.destroy();
 
-    store.destroy();
+    store.unwrap().destroy();
 }
 
 #[test]
 fn destroy_destroys_the_backend() {
-    let (_sender, orders) = unbounded();
+    let store = Original::create(Store::create(1, 1));
 
     let (events, received) = unbounded();
     let reader = MemoryReader::create(0);
 
-    let gpu_store = GpuStore::create(FRAMES_IN_FLIGHT, 1, Arc::new(reader), orders, MemoryBackend { fails: false, events });
+    let gpu_store = GpuStore::create(FRAMES_IN_FLIGHT, 1, Arc::new(reader), store.duplicate("gpu store"), MemoryBackend { fails: false, events });
 
     gpu_store.destroy();
 
     assert_eq!(received.try_iter().collect::<Vec<_>>(), vec![Event::Destroyed]);
+
+    store.unwrap().destroy();
 }
 
 #[test]
-fn orders_not_taken_before_destroy_are_let_go() {
-    let (sender, orders) = unbounded();
-    let store = Store::create(1, 64, sender);
+fn orders_not_taken_before_destroy_are_let_go_with_the_store() {
+    let store = Original::create(Store::create(1, 64));
 
     let (events, _received) = unbounded();
     let reader = MemoryReader::create(64);
 
-    let gpu_store = GpuStore::create(FRAMES_IN_FLIGHT, 1, Arc::new(reader), orders, MemoryBackend { fails: false, events });
+    let gpu_store = GpuStore::create(FRAMES_IN_FLIGHT, 0, Arc::new(reader), store.duplicate("gpu store"), MemoryBackend { fails: false, events });
 
     for key in 0..64 {
         drop(store.load(key).unwrap());
@@ -189,7 +214,5 @@ fn orders_not_taken_before_destroy_are_let_go() {
 
     gpu_store.destroy();
 
-    assert_eq!(store.get_unused().len(), 64);
-
-    store.destroy();
+    store.unwrap().destroy();
 }

@@ -55,8 +55,8 @@ impl<R: Rhi> FrameHeap<R> {
         self.top.store(0, Ordering::Relaxed);
     }
 
-    pub(crate) fn set_frame(&self, index: u32) {
-        self.slot.store(index as usize, Ordering::Relaxed);
+    pub(crate) fn set_frame(&self, frame_number: u64) {
+        self.slot.store((frame_number % self.buffers.len() as u64) as usize, Ordering::Relaxed);
     }
 
     pub(crate) fn allocate(&self, size: u64) -> u64 {

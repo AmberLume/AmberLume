@@ -75,9 +75,9 @@ impl<R: Rhi> BufferSliceScope<R> {
         handle
     }
 
-    pub fn begin_frame(&mut self, index: u32) {
+    pub fn begin_frame(&mut self, frame_number: u64) {
         self.heap.reset();
-        self.heap.set_frame(index);
+        self.heap.set_frame(frame_number);
 
         self.slices
             .values_mut()

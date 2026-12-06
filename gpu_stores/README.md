@@ -8,7 +8,7 @@ The GPU side of resources, the pair of [`stores`](../stores/README.md): a `GpuSt
 
 ## The chain, layer by layer
 
-A resource passes through six layers. Each knows only its own part; between them go values: orders through a channel, ids as lists once a frame.
+A resource passes through six layers. Each knows only its own part; between them go values: orders through the store's channel, ids as lists once a frame.
 
 1. **Component: the user of a resource.** It holds a `Duplicate<Resource>` from the store, puts its `id` into the frame snapshot and may read `is_loaded()` or block on `wait()`. Letting the duplicate go is the only way to say the resource is no longer needed.
 
@@ -16,13 +16,13 @@ A resource passes through six layers. Each knows only its own part; between them
 
 2. **`Store`: the engine side, [`stores`](../stores/README.md).** One per resource family. `load(key)` gives a duplicate at once; for a new key it also takes an id from its piece of indices, keeps the original by key and sends an order. Once a frame `get_unused()` takes out what nobody holds, and `release(&ids)` frees indices with the next generation.
 
-   *Why:* ids live in components and must outlive a renderer, so the engine owns them. The store knows who uses what, but not the data, the GPU or frames, so it works without a renderer.
+   *Why:* ids live in components, so the engine owns them and the ECS reaches the store. It lives as long as the renderer, because the records behind the ids are on its device. The store knows who uses what, but not the data, the GPU or frames.
 
-3. **Orders: a channel the engine makes.** The store sends a `StoreOrder` into it: the key, the id and a duplicate. The threads of the GPU store receive.
+3. **Orders: the store's own channel.** The store sends a `StoreOrder` into it: the key, the id and a duplicate. The threads of the GPU store subscribe with `store.subscribe()` and receive.
 
-   *Why:* the store and the GPU store do not hold each other; the store only knows that someone takes its orders. The duplicate in the order keeps a loading resource from looking unused. Only the order can mark the resource loaded, and only `stores` can build one.
+   *Why:* the store only knows that someone takes its orders. It keeps a receiving end itself, so sending never fails, and the orders nobody took are dropped in its `destroy`. The duplicate in the order keeps a loading resource from looking unused. Only the order can mark the resource loaded, and only `stores` can build one.
 
-4. **`GpuStore`: the renderer side, this crate.** One per store, the same code for every kind of resource. Its threads take the orders, read the bytes, give them to the backend and finish the orders. Once a frame it erases what the store gave as unused, after the frames in flight are done with it, and gives the ids back.
+4. **`GpuStore`: the renderer side, this crate.** One per store, the same code for every kind of resource. It holds a duplicate of its store. Its threads take the orders, read the bytes, give them to the backend and finish the orders. Once a frame `update(frame_number)` erases what the store gave as unused, after the frames in flight are done with it, gives the ids back and takes the newly unused ones.
 
    *Why:* threads, reading, orders and frames in flight are the same for meshes, skeletons and textures, so they are written once, and a new kind of resource only adds a backend. It lives in the renderer because the frames in flight and the GPU are the renderer's.
 
@@ -46,19 +46,18 @@ If the read or the write fails, the error goes to the log and the order is let g
 
 ### Once a frame
 
-1. Before the frame snapshot is built, `store.get_unused()` takes out what nobody holds, neither a component nor an order.
-2. `gpu_store.erase(frame, &unused)` remembers those ids with the frame.
-3. After the frame's fence wait, `gpu_store.get_erased(frame)` erases in the backend the ids whose frames are done and gives them back.
-4. `store.release(&erased)` frees their indices with the next generation; a later `load` may get such an index again.
+1. The renderer takes the slot of the frame's number, `frame_number % F`, from the frame ring: the ring waits until the GPU is done with that slot.
+2. `gpu_store.update(frame_number)` takes the list of the same slot, filled `F` frames back. It erases those ids in the backend and gives them back with `store.release(&ids)`: their indices are freed with the next generation; a later `load` may get such an index again.
+3. Then it fills the slot's list with `store.get_unused()`: what nobody holds, neither a component nor an order.
 
-With `F` frames in flight, an id unused in frame `N` was last seen by frame `N − 1`, which is done at the start of frame `N + F − 1`: with 3, unused in frame 7, erased in frame 9. An index comes back only after the erase, so a new resource never takes a slot that a frame still reads for the old one.
+An id taken as unused in frame `N` may still be seen by frame `N`: its snapshot was built before. Frame `N` is done once frame `N + F` has its slot: with 3, unused in frame 7, erased in frame 10. The frame number comes with the frame and never skips, so every frame in between has waited for its own slot, and the frames before `N` are done too. An index comes back only after the erase, so a new resource never takes a slot that a frame still reads for the old one.
 
 ### Destroy
 
-1. `gpu_store.destroy()` closes its stop channel; the threads leave and are joined, then the backend is destroyed. The orders nobody took are dropped with their duplicates, and their resources are failed; the ids still waiting to be erased go with the backend.
-2. Once the components have let their duplicates go, `store.destroy()` unwraps every original; a resource still held panics with its holders.
+1. `gpu_store.destroy()` closes its stop channel; the threads leave and are joined, then the backend is destroyed and the duplicate of the store goes. The ids still waiting to be erased go with the backend.
+2. Once the components have let their duplicates go, `store.destroy()` drops the orders nobody took, with their duplicates, so their resources are failed, and unwraps every original; a resource still held panics with its holders.
 
-The GPU store goes first: the store's sender keeps the channel of orders open, and the store can be destroyed only once the orders, with their duplicates, are gone.
+The GPU store goes first: it holds a duplicate of the store, and the store's original is unwrapped only once every duplicate is gone.
 
 ---
 
@@ -66,20 +65,19 @@ The GPU store goes first: the store's sender keeps the channel of orders open, a
 
 - **One GPU store per store, each with its own threads.** A model's thread waits for its skeleton synchronously, with `wait()`. With one pool for everything, waiting models could take all the threads and leave none to load the skeleton.
 - **A fixed pool, not a thread per order.** A level start orders hundreds of resources at once; the threads are made once in `create` and all wait on the same channel, which hands each order to one of them.
-- **Its own stop channel.** A thread sleeps in the channel of orders until an order comes or the channel closes, and it closes only with the store, which outlives the GPU store. So `destroy` drops a channel of its own, and every thread wakes up and leaves.
+- **Its own stop channel.** A thread sleeps in the channel of orders until an order comes; the channel never closes while the store lives, because the store keeps a receiving end, and the store outlives the GPU store. So `destroy` drops a channel of its own, and every thread wakes up and leaves.
 
 ---
 
 ## How
 
 ```rust
-let (sender, orders) = unbounded();
-let meshes = Store::create(1, 4096, sender);
+let meshes = Original::create(Store::create(0, limits.meshes));
 
-let gpu_meshes = GpuStore::create(frames_in_flight, 4, reader.clone(), orders, mesh_backend);
+let gpu_meshes = GpuStore::create(frames_in_flight, 2, reader.clone(), meshes.duplicate("renderer"), mesh_backend);
 ```
 
-- `GpuStore::create(frames_in_flight, threads, reader, orders, backend)` starts `threads` threads on the receiving end of the store's orders and keeps the backend.
+- `GpuStore::create(frames_in_flight, threads, reader, store, backend)` keeps the duplicate of the store and the backend, and starts `threads` threads, each subscribed to the store's orders.
 - A panic in a thread, from the reader or the backend, comes out in `destroy`, which panics on joining it.
 
 ### A backend
@@ -100,20 +98,16 @@ impl ResourceBackend for MeshBackend {
 ### Once a frame
 
 ```rust
-let unused = meshes.get_unused();
+let frame = frame_ring.acquire(snapshot.frame_number)?;
 
-gpu_meshes.erase(frame, &unused);
-
-let erased = gpu_meshes.get_erased(frame);
-
-meshes.release(&erased);
+gpu_meshes.update(snapshot.frame_number);
 ```
 
-- The frames given to `erase` and `get_erased` never go back.
+- `update` comes once a frame, after the frame ring has given the slot of the same number. The numbers go one by one and never skip.
 
 ### Destroy
 
 ```rust
 gpu_meshes.destroy();
-meshes.destroy();
+meshes.unwrap().destroy();
 ```

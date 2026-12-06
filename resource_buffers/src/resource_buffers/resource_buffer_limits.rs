@@ -1,3 +1,4 @@
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ResourceBufferLimits {
     pub meshes: u32,
     pub submeshes: u32,

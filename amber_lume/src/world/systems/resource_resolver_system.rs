@@ -11,6 +11,7 @@ pub fn resource_resolver_system(
     resource_resolver_unique: UniqueView<ResourceResolverUnique>,
 ) {
     let mesh_loader = &resource_resolver_unique.mesh_loader;
+    let meshes = &resource_resolver_unique.meshes;
 
     let entities_to_resolve = mesh_blueprint_components.iter().with_id()
         .map(|(entity_id, _)| entity_id)
@@ -32,8 +33,18 @@ pub fn resource_resolver_system(
             }
         };
 
+        let resource = match meshes.as_ref().map(|meshes| meshes.load(mesh_blueprint.resource_key.value)).transpose() {
+            Ok(resource) => resource,
+            Err(error) => {
+                error!("Failed to resolve mesh: {:#}", error);
+
+                continue;
+            }
+        };
+
         entities.add_component(entity_id, &mut mesh_components, MeshComponent {
             handle,
+            resource,
         });
     }
 }

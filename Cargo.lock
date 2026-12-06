@@ -86,6 +86,7 @@ dependencies = [
  "render_graph",
  "render_snapshot",
  "renderer",
+ "resource_buffers",
  "resource_data",
  "resource_residency",
  "resource_store",
@@ -95,9 +96,11 @@ dependencies = [
  "settings",
  "shipyard",
  "statistics",
+ "stores",
  "surface",
  "terrain",
  "ui",
+ "utils",
  "vulkan_rhi",
 ]
 
@@ -736,6 +739,7 @@ version = "0.0.1"
 dependencies = [
  "anyhow",
  "logger",
+ "render",
  "render_graph",
  "rhi",
 ]
@@ -2337,7 +2341,10 @@ version = "0.0.1"
 dependencies = [
  "anyhow",
  "math",
+ "render_graph",
  "render_snapshot",
+ "resource_buffers",
+ "rhi",
  "surface",
 ]
 
@@ -2347,7 +2354,6 @@ version = "0.0.1"
 dependencies = [
  "anyhow",
  "math",
- "render",
  "rhi",
  "utils",
 ]
@@ -2366,11 +2372,16 @@ version = "0.0.1"
 dependencies = [
  "anyhow",
  "environment_feature",
+ "gpu_stores",
  "logger",
  "math",
  "render",
  "render_graph",
+ "resource_backends",
+ "resource_buffers",
+ "resources",
  "rhi",
+ "stores",
  "surface",
  "utils",
 ]
