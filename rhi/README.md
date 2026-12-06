@@ -33,7 +33,7 @@ let mut frame_ring = R::FrameRing::create(&device)?;
 let render_surface = rhi.render_surface(&surface)?;
 let mut target = R::Target::create(&device, render_surface, PresentSettings::default())?;
 
-let frame = frame_ring.acquire_next()?;
+let frame = frame_ring.acquire(frame_number)?;
 let Some(image) = target.acquire_next_image()? else { return Ok(()) };
 frame.command_buffer().begin()?;
 let pass = R::Pass::begin(frame.command_buffer(), image.image(), LoadOp::Clear(color), StoreOp::Store);
@@ -63,13 +63,13 @@ rhi.destroy();
 | `Buffer` | A buffer that describes itself: its size. `Buffer::create` makes one with its own memory from a `BufferDescription`, `write` copies data into its memory the CPU sees at an offset, `copy` records into a command buffer a copy of its range into another buffer, `copy_to_image` a copy from an offset into one mip of an image, `destroy` releases both | `Buffer::create(&device, description, label)` |
 | `DirectStorage` | Writes into `GpuOnly` buffers and into images: `write_buffer` takes the data and a buffer with an offset, `write_image` the data and one mip of an image; both return a `WriteToken` at once, the copy is made later; `wait(token)` blocks until it is done | `DirectStorage::create(&device, settings)` |
 | `FrameRing` | Frames in flight: a slot per frame with its command buffer | `FrameRing::create(&device)` |
-| `Frame` | One frame: its index in the ring, its command buffer and its submission | `Frame::create(&device, index)` in the frame ring; the renderer takes it from `frame_ring.acquire_next()` |
-| `CommandBuffer` | The list of a frame's commands: `reset`, `begin` and `end` of its recording, other parts write into it in between; `acquire_next` resets it, the renderer begins it, `Frame::submit` ends it | `CommandBuffer::create(&device)` in the frame; the renderer takes it from `frame.command_buffer()` |
+| `Frame` | One frame: its command buffer and its submission | `Frame::create(&device)` in the frame ring; the renderer takes it from `frame_ring.acquire(frame_number)` |
+| `CommandBuffer` | The list of a frame's commands: `reset`, `begin` and `end` of its recording, other parts write into it in between; `acquire` resets it, the renderer begins it, `Frame::submit` ends it | `CommandBuffer::create(&device)` in the frame; the renderer takes it from `frame.command_buffer()` |
 | `Pass` | One render pass into an image; `begin` moves the image into the state for drawing | `Pass::begin(command_buffer, image, load, store)` |
 
 - **The renderer picks the card once.** It takes one from `physical_devices` by its kind when it is created, without any surface. On attach it checks with `supports_surface` that the card can show frames on the render surface.
-- **Frames and images are two queues.** `FrameRing::acquire_next` hands out the slot `k mod frames_in_flight` once the GPU is done with it, its command buffer reset; the renderer begins it. `Target::acquire_next_image` takes the next image the target can show. They meet in `Frame::submit`, which waits until the image is free and marks it drawn; `Target::present` shows it.
-- **`Frame::index` is the frame's slot in the ring.** The ring gives each frame its index when it makes it. Whatever is kept once per frame in flight is picked by it: when the ring hands out a frame, the GPU is done with everything of that slot.
+- **Frames and images are two queues.** `FrameRing::acquire(frame_number)` hands out the slot `frame_number mod frames_in_flight` once the GPU is done with it, its command buffer reset; the renderer begins it. `Target::acquire_next_image` takes the next image the target can show. They meet in `Frame::submit`, which waits until the image is free and marks it drawn; `Target::present` shows it.
+- **The slot comes from the frame number.** The ring keeps no counter: the renderer gives it the number of the frame, which comes from the engine and never skips, and the slot is `frame_number mod frames_in_flight`. Whatever else is kept once per frame in flight takes its slot from the number the same way: when the ring hands out the slot, the GPU is done with everything of it.
 - **A frame gets its timeline value only at `submit`.** A frame that was not submitted breaks nothing: its slot is reset when its turn comes again.
 - **`None` from `acquire_next_image`:** the window is minimized or still being resized, the frame is skipped.
 - **`resize` and `set_settings` only store.** The target is rebuilt in the next `acquire_next_image`, as after a suboptimal or out-of-date result; the first swapchain is built there too. Out-of-date on acquire skips the frame.

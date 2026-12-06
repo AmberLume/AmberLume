@@ -7,7 +7,6 @@ use utils::Original;
 
 pub struct VulkanFrameRing {
     frames: Vec<VulkanFrame>,
-    next: usize,
 }
 
 impl FrameRing<VulkanRhi> for VulkanFrameRing {
@@ -16,8 +15,8 @@ impl FrameRing<VulkanRhi> for VulkanFrameRing {
 
         let mut frames = Vec::with_capacity(count as usize);
 
-        for index in 0..count {
-            match VulkanFrame::create(device, index) {
+        for _ in 0..count {
+            match VulkanFrame::create(device) {
                 Ok(frame) => frames.push(frame),
                 Err(error) => {
                     for frame in frames {
@@ -35,14 +34,11 @@ impl FrameRing<VulkanRhi> for VulkanFrameRing {
 
         Ok(Self {
             frames,
-            next: 0,
         })
     }
 
-    fn acquire_next(&mut self) -> Result<&mut VulkanFrame, FrameError> {
-        let index = self.next;
-
-        self.next = (self.next + 1) % self.frames.len();
+    fn acquire(&mut self, frame_number: u64) -> Result<&mut VulkanFrame, FrameError> {
+        let index = (frame_number % self.frames.len() as u64) as usize;
 
         let frame = &mut self.frames[index];
 

@@ -1,6 +1,7 @@
 use std::f32::consts::TAU;
 use anyhow::Result;
 use logger::info;
+use render::FrameSnapshot;
 use render_graph::{Context, Feature, VirtualImage};
 use rhi::{ClearColor, LoadOp, Pass, Rhi, StoreOp};
 
@@ -15,7 +16,7 @@ impl EnvironmentFeature {
         Self { target }
     }
 
-    fn clear<R: Rhi>(&self, context: &mut Context<'_, R>) {
+    fn clear<R: Rhi>(&self, context: &mut Context<'_, R, FrameSnapshot>) {
         let phase = context.snapshot.snapshot.time / 6.0 * TAU;
 
         let color = ClearColor {
@@ -38,8 +39,8 @@ impl EnvironmentFeature {
     }
 }
 
-impl<R: Rhi> Feature<R> for EnvironmentFeature {
-    fn execute(&mut self, context: &mut Context<'_, R>) -> Result<()> {
+impl<R: Rhi> Feature<R, FrameSnapshot> for EnvironmentFeature {
+    fn execute(&mut self, context: &mut Context<'_, R, FrameSnapshot>) -> Result<()> {
         self.clear(context);
 
         Ok(())

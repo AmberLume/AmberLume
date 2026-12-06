@@ -10,6 +10,11 @@ surface = { path = "../surface" }
 rhi = { path = "../rhi" }
 render_graph = { path = "../render_graph" }
 environment_feature = { path = "../features/environment" }
+gpu_stores = { path = "../gpu_stores" }
+resource_backends = { path = "../resource_backends" }
+resource_buffers = { path = "../resource_buffers" }
+resources = { path = "../resources" }
+stores = { path = "../stores" }
 logger = { path = "../logger" }
 utils = { path = "../utils" }
 anyhow = { workspace = true }

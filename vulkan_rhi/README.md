@@ -17,7 +17,7 @@ The Vulkan implementation of [`rhi`](../rhi/README.md), written from scratch on 
 ## How
 
 ```rust
-let renderer = Renderer::<vulkan_rhi::VulkanRhi>::create(settings)?;
+let renderer = Renderer::<vulkan_rhi::VulkanRhi>::create(settings, reader, meshes)?;
 ```
 
 | Part | Type | Holds |
@@ -31,8 +31,8 @@ let renderer = Renderer::<vulkan_rhi::VulkanRhi>::create(settings)?;
 | `Image` | `VulkanImage` | a duplicate of the device, its `ImageDescription`, the `VkImage`, its view, its memory when the image owns it, and the subresource range of the whole image |
 | `Buffer` | `VulkanBuffer` | a duplicate of the device, its `BufferDescription`, the `VkBuffer` and its memory |
 | `DirectStorage` | `VulkanDirectStorage` | a duplicate of the device, the staging buffer, the number of the last write, the sender of requests, its semaphore and its thread with the `DirectStorageWorker` |
-| `FrameRing` | `VulkanFrameRing` | a `VulkanFrame` per frame in flight, the next slot |
-| `Frame` | `VulkanFrame` | a duplicate of the device, its index in the ring, its `VulkanCommandBuffer`, the timeline value of its last submission |
+| `FrameRing` | `VulkanFrameRing` | a `VulkanFrame` per frame in flight |
+| `Frame` | `VulkanFrame` | a duplicate of the device, its `VulkanCommandBuffer`, the timeline value of its last submission |
 | `CommandBuffer` | `VulkanCommandBuffer` | a duplicate of the device, a command pool and the `VkCommandBuffer` from it |
 | `Pass` | `VulkanPass` | nothing: one open render pass |
 
@@ -76,14 +76,14 @@ Files follow the parts: `instance/`, `device/`, `queue/`, `semaphore/`, `render_
   - a rebuild waits for the graphics queue to be idle (it also presents) and hands the old swapchain to `VulkanSwapchain::create`. It destroys the old swapchain's images first: while building the new swapchain Vulkan may free them and give the new images the same handles, and the tracker keeps states by handle. Then it builds the new swapchain from the old one and destroys the old one, which is retired even when the new one fails.
 - Out-of-date from `vkAcquireNextImageKHR` gives no image: the frame is skipped, the next acquire rebuilds. Suboptimal gives the image.
 - A swapchain image is a `SwapchainImage`: its `VulkanImage` in an `Original` and its present semaphore. `VulkanImage::create_from_handle` takes the `VkImage` the swapchain owns, a duplicate of the device, its `ImageDescription` (the config's format, extent and usage, one mip level, one layer) and an `ImageViewDescription` (2D): it names the image, works out the subresource range of the whole image, creates the view over it and names the view. `destroy` destroys the view; the `VkImage` stays the swapchain's. The swapchain hands the device to its images as a duplicate, so the device cannot be destroyed while an image lives. The swapchain keeps each `SwapchainImage` in an `Original`; the target's image for a frame keeps a duplicate of its `SwapchainImage` and the image index, and `TargetImage::image` gives the `Original` of the `VulkanImage` to whoever keeps a duplicate of it. A rebuild or `destroy` while an image or a duplicate of it is still held panics.
-- Acquire semaphores live in the target's `AcquireSemaphoreRing`: `frames_in_flight + 1` binary semaphores and the next one. An acquire takes the next one; the ring moves on only when the acquire gave an image. One comes back after `frames_in_flight + 1` acquires, when the submission that waited on it is done: every `FrameRing::acquire_next` waits for the submission `frames_in_flight` frames back, and the extra semaphore covers an image acquired before its frame. Present semaphores belong to the swapchain images.
+- Acquire semaphores live in the target's `AcquireSemaphoreRing`: `frames_in_flight + 1` binary semaphores and the next one. An acquire takes the next one; the ring moves on only when the acquire gave an image. One comes back after `frames_in_flight + 1` acquires, when the submission that waited on it is done: every `FrameRing::acquire` waits for the submission `frames_in_flight` frames back, and the extra semaphore covers an image acquired before its frame. Present semaphores belong to the swapchain images.
 - `present` shows the image by its index on the target's swapchain, waiting on its present semaphore. Out-of-date there is not an error: the next acquire rebuilds.
 - `destroy` waits for the graphics queue to be idle, then destroys the swapchain, the acquire semaphores and the render surface.
 
 ### Frames
 
-- The ring makes its frames with their indices, `0` to `frames_in_flight - 1`, in the order of the slots.
-- `acquire_next` takes the next slot and resets it: the frame waits on the timeline for its last submission, its command buffer resets its pool. The renderer begins the command buffer itself.
+- The ring makes `frames_in_flight` frames, one per slot.
+- `acquire(frame_number)` takes the slot `frame_number % frames_in_flight` and resets it: the frame waits on the timeline for its last submission, its command buffer resets its pool. The renderer begins the command buffer itself.
 - `Frame::submit` moves the target image to `PRESENT` through the device's tracker, then ends the command buffer and submits it on the graphics queue, waiting on the acquire semaphore at `COLOR_ATTACHMENT_OUTPUT` and signaling the present semaphore and the next timeline value.
 - A frame's `destroy` waits on the timeline for its last submission and destroys its command buffer; the ring's `destroy` destroys every frame.
 

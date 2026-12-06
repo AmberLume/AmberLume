@@ -7,6 +7,9 @@ edition = "2024"
 render_snapshot = { path = "../render_snapshot" }
 math = { path = "../math" }
 surface = { path = "../surface" }
+rhi = { path = "../rhi" }
+render_graph = { path = "../render_graph" }
+resource_buffers = { path = "../resource_buffers" }
 anyhow = { workspace = true }
 
 [lib]

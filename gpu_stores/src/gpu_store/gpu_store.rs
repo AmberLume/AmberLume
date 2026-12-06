@@ -1,20 +1,18 @@
 use crate::backend::resource_backend::ResourceBackend;
-use crate::gpu_store::erasure::Erasure;
-use crossbeam_channel::{Receiver, Sender, select, unbounded};
+use crossbeam_channel::{Sender, select, unbounded};
 use logger::error;
 use resources::ResourceKey;
 use resources::ResourceReader;
-use std::collections::VecDeque;
 use std::sync::Arc;
 use std::thread::{Builder, JoinHandle};
-use stores::{ResourceId, StoreOrder};
-use utils::Original;
+use stores::{ResourceId, Store};
+use utils::{Duplicate, Original};
 
 pub struct GpuStore<B: ResourceBackend> {
+    store: Duplicate<Store>,
     backend: Original<B>,
 
-    frames_in_flight: u32,
-    erasures: VecDeque<Erasure>,
+    erasures: Vec<Vec<ResourceId>>,
 
     threads: Vec<JoinHandle<()>>,
 
@@ -26,7 +24,7 @@ impl<B: ResourceBackend> GpuStore<B> {
         frames_in_flight: u32,
         threads: usize,
         reader: Arc<dyn ResourceReader>,
-        orders: Receiver<StoreOrder>,
+        store: Duplicate<Store>,
         backend: B,
     ) -> Self {
         let backend = Original::create(backend);
@@ -37,7 +35,7 @@ impl<B: ResourceBackend> GpuStore<B> {
             .map(|_| {
                 let backend = backend.duplicate("gpu store thread");
                 let reader = reader.clone();
-                let orders = orders.clone();
+                let orders = store.subscribe();
                 let stopped = stopped.clone();
 
                 Builder::new()
@@ -67,10 +65,10 @@ impl<B: ResourceBackend> GpuStore<B> {
             .collect();
 
         Self {
+            store,
             backend,
 
-            frames_in_flight,
-            erasures: VecDeque::new(),
+            erasures: vec![Vec::new(); frames_in_flight as usize],
 
             threads,
 
@@ -78,26 +76,16 @@ impl<B: ResourceBackend> GpuStore<B> {
         }
     }
 
-    pub fn erase(&mut self, frame: u64, unused: &[ResourceId]) {
-        let ready_frame = frame + self.frames_in_flight as u64 - 1;
+    pub fn update(&mut self, frame_number: u64) {
+        let slot = (frame_number % self.erasures.len() as u64) as usize;
 
-        self.erasures
-            .extend(unused.iter().map(|id| Erasure { id: *id, ready_frame }));
-    }
+        for id in &self.erasures[slot] {
+            self.backend.erase(*id);
+        }
 
-    pub fn get_erased(&mut self, frame: u64) -> Vec<ResourceId> {
-        let ready = self
-            .erasures
-            .partition_point(|erasure| erasure.ready_frame <= frame);
+        self.store.release(&self.erasures[slot]);
 
-        self.erasures
-            .drain(..ready)
-            .map(|erasure| {
-                self.backend.erase(erasure.id);
-
-                erasure.id
-            })
-            .collect()
+        self.erasures[slot] = self.store.get_unused();
     }
 
     pub fn destroy(self) {
