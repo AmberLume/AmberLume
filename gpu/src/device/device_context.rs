@@ -4,7 +4,7 @@ use crate::queue::queues::Queues;
 use crate::device::vulkan_context::VulkanContext;
 use anyhow::{Result, anyhow};
 use ash::Device;
-use ash::khr::{acceleration_structure, deferred_host_operations, ray_query, shader_draw_parameters, swapchain};
+use ash::khr::{acceleration_structure, deferred_host_operations, portability_subset, ray_query, shader_draw_parameters, swapchain};
 use ash::vk::{DeviceCreateInfo, DeviceQueueCreateInfo, PhysicalDevice, PhysicalDeviceAccelerationStructureFeaturesKHR, PhysicalDeviceFeatures, PhysicalDeviceRayQueryFeaturesKHR, PhysicalDeviceVulkan11Features, PhysicalDeviceVulkan12Features, PhysicalDeviceVulkan13Features, SurfaceKHR};
 use gpu_allocator::vulkan::{Allocator, AllocatorCreateDesc};
 use std::mem::ManuallyDrop;
@@ -40,11 +40,15 @@ impl DeviceContext {
         let ray_tracing = physical_device_info.supports_ray_tracing();
         info!("Ray tracing support: {}", ray_tracing);
 
+        let portability = physical_device_info.supports_portability_subset();
+
         let device = Self::create_device(
             &vulkan_context,
             physical_device_info.handle,
             &queue_families,
             ray_tracing,
+            portability,
+            physical_device_info.draw_indirect_count,
         )?;
 
         let debug_utils = DebugUtils::create(&vulkan_context, &device);
@@ -87,6 +91,8 @@ impl DeviceContext {
         physical_device: PhysicalDevice,
         queue_families: &QueueFamilies,
         ray_tracing: bool,
+        portability: bool,
+        draw_indirect_count: bool,
     ) -> Result<Device> {
         let unique = queue_families.unique_families();
         let priorities = [1.0f32];
@@ -108,6 +114,9 @@ impl DeviceContext {
             extensions.push(deferred_host_operations::NAME.as_ptr());
             extensions.push(ray_query::NAME.as_ptr());
         }
+        if portability {
+            extensions.push(portability_subset::NAME.as_ptr());
+        }
         info!("Created device extensions: {:?}", extensions);
 
         let physical_device_features = PhysicalDeviceFeatures::default()
@@ -126,7 +135,7 @@ impl DeviceContext {
 
         let mut features_1_2 = PhysicalDeviceVulkan12Features::default()
             .buffer_device_address(true)
-            .draw_indirect_count(true)
+            .draw_indirect_count(draw_indirect_count)
             .descriptor_indexing(true)
             .descriptor_binding_sampled_image_update_after_bind(true)
             .descriptor_binding_storage_image_update_after_bind(true)

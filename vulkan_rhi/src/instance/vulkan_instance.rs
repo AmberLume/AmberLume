@@ -3,11 +3,12 @@ use crate::instance::rhi_error::rhi_error;
 use crate::instance::validation_layer::ValidationLayer;
 use ash::ext::{debug_utils, metal_surface, swapchain_colorspace};
 use ash::khr::{
-    android_surface, surface, wayland_surface, win32_surface, xcb_surface, xlib_surface,
+    android_surface, portability_enumeration, surface, wayland_surface, win32_surface,
+    xcb_surface, xlib_surface,
 };
 use ash::vk::{
-    API_VERSION_1_3, ApplicationInfo, ExtensionProperties, InstanceCreateInfo,
-    ValidationFeaturesEXT, make_api_version,
+    API_VERSION_1_3, ApplicationInfo, ExtensionProperties, InstanceCreateFlags,
+    InstanceCreateInfo, ValidationFeaturesEXT, make_api_version,
 };
 use ash::{Entry, Instance};
 use logger::info;
@@ -27,7 +28,7 @@ pub(crate) struct VulkanInstance {
 }
 
 impl VulkanInstance {
-    const EXTENSIONS: [&'static CStr; 9] = [
+    const EXTENSIONS: [&'static CStr; 10] = [
         surface::NAME,
         wayland_surface::NAME,
         xlib_surface::NAME,
@@ -37,6 +38,7 @@ impl VulkanInstance {
         metal_surface::NAME,
         swapchain_colorspace::NAME,
         debug_utils::NAME,
+        portability_enumeration::NAME,
     ];
 
     pub fn create(settings: RhiSettings) -> Result<Self, RhiError> {
@@ -72,6 +74,10 @@ impl VulkanInstance {
             .application_info(&application_info)
             .enabled_extension_names(&extension_names)
             .enabled_layer_names(&layers);
+
+        if extensions.contains(&portability_enumeration::NAME) {
+            create_info = create_info.flags(InstanceCreateFlags::ENUMERATE_PORTABILITY_KHR);
+        }
 
         if let Some(validation_layer) = &validation_layer && !validation_layer.features.is_empty() {
             validation_features = validation_features.enabled_validation_features(&validation_layer.features);

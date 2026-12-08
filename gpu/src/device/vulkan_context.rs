@@ -2,11 +2,12 @@ use crate::builder::context_profile::ContextProfile;
 use crate::device::physical_device_info::PhysicalDeviceInfo;
 use anyhow::Result;
 use ash::khr::surface::Instance as SurfaceLoader;
-use ash::vk::{ApplicationInfo, InstanceCreateInfo, make_api_version, ValidationFeaturesEXT};
+use ash::vk::{ApplicationInfo, InstanceCreateFlags, InstanceCreateInfo, make_api_version, ValidationFeaturesEXT};
 use ash::{Entry, Instance, vk};
 use std::ffi::{CStr, c_char};
 use ash::ext::debug_utils;
 use ash::ext::swapchain_colorspace;
+use ash::khr::portability_enumeration;
 use logger::info;
 use crate::device::layers::VulkanLayer;
 
@@ -58,6 +59,13 @@ impl VulkanContext {
         ];
         extension_names.extend(context_profile.extensions);
 
+        let portability = unsafe { entry.enumerate_instance_extension_properties(None)? }
+            .iter()
+            .any(|extension| extension.extension_name_as_c_str() == Ok(portability_enumeration::NAME));
+        if portability {
+            extension_names.push(portability_enumeration::NAME.as_ptr());
+        }
+
         let instance_layers = context_profile.layers.iter()
             .map(|layer| layer.as_vulkan_value())
             .collect::<Vec<_>>();
@@ -73,6 +81,10 @@ impl VulkanContext {
             .application_info(&app_info)
             .enabled_extension_names(&extension_names)
             .enabled_layer_names(&instance_layers);
+
+        if portability {
+            instance_create_info = instance_create_info.flags(InstanceCreateFlags::ENUMERATE_PORTABILITY_KHR);
+        }
 
         if context_profile.layers.contains(&VulkanLayer::Validation) && !validation_features_enable.is_empty() {
             instance_create_info = instance_create_info.push_next(&mut validation_features);

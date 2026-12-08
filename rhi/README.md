@@ -153,4 +153,4 @@ ClearColor { red, green, blue, alpha }
 | `Pass` | `vkCmdBeginRendering` with load and store ops | `BeginRenderPass` with beginning and ending access | a render command encoder from a render pass descriptor | `beginRenderPass` with `loadOp` and `storeOp` |
 | Barriers | `vkCmdPipelineBarrier2` with layouts, access and stages, written by the backend before the command that needs them | `ResourceBarrier` with resource states, or enhanced barriers with layout, access and sync | nothing for tracked resources: Metal tracks hazards itself; stage barriers on the encoder for untracked resources and in Metal 4 | nothing: WebGPU tracks resource usage itself |
 
-MoltenVK runs the Vulkan backend on Metal only with the portability extensions, which the backend does not enable; a native Metal backend would be its own crate.
+MoltenVK runs the Vulkan backend on Metal through the portability extensions, which the backend enables when they are offered; a native Metal backend would be its own crate.

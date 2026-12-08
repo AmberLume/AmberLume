@@ -1,7 +1,7 @@
 use settings::EngineSettings;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use anyhow::Result;
+use anyhow::{bail, Result};
 use shipyard::{UniqueViewMut, World};
 use logger::{info, warn};
 use raw_window_handle::RawDisplayHandle;
@@ -121,6 +121,10 @@ impl AmberLume {
 
         let vulkan_context = Arc::new(VulkanContext::new(context_profile)?);
         let device_context = DeviceContext::new(&vulkan_context)?;
+
+        if engine_settings.render_kind == RenderKind::Legacy && !device_context.physical_device_info.draw_indirect_count {
+            bail!("Legacy render requires drawIndirectCount");
+        }
 
         let hardware_capabilities = HardwareCapabilities {
             ray_tracing: device_context.physical_device_info.supports_ray_tracing(),
