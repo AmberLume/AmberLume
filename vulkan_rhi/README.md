@@ -23,7 +23,7 @@ let renderer = Renderer::<vulkan_rhi::VulkanRhi>::create(settings)?;
 | Part | Type | Holds |
 |---|---|---|
 | `Rhi` | `VulkanRhi` | `Original<VulkanInstance>`: entry, instance, surface loader, enabled extensions, the debug messenger with validation, `frames_in_flight` |
-| `PhysicalDevice` | `VulkanPhysicalDevice` | a duplicate of the instance, the `VkPhysicalDevice`, its name, kind and queue families |
+| `PhysicalDevice` | `VulkanPhysicalDevice` | a duplicate of the instance, the `VkPhysicalDevice`, its name, kind, queue families and the extensions its device enables |
 | `Device` | `VulkanDevice` | a duplicate of its card, the `VkDevice`, the swapchain loader, `DebugUtils`, `VulkanQueues`, the memory allocator behind a lock, the `VulkanResourceStateTracker` |
 | `RenderSurface` | `VulkanWindowRenderSurface` | a duplicate of the instance, the window's `VkSurfaceKHR`, the size the swapchain is built for |
 | `Target` | `VulkanTarget` | a duplicate of the device, its render surface, the settings, the `VulkanSwapchain` in an `Original` once it is built, the `AcquireSemaphoreRing`, the out-of-date flag |
@@ -41,20 +41,21 @@ Files follow the parts: `instance/`, `device/`, `queue/`, `semaphore/`, `render_
 ### Instance
 
 - Vulkan 1.3. Zero frames in flight is `Unsupported`.
-- Surface extensions: whichever of `surface`, `wayland_surface`, `xlib_surface`, `xcb_surface`, `win32_surface`, `android_surface` and `metal_surface` the loader offers. Plus `swapchain_colorspace` and `debug_utils` when available.
+- Surface extensions: whichever of `surface`, `wayland_surface`, `xlib_surface`, `xcb_surface`, `win32_surface`, `android_surface` and `metal_surface` the loader offers. Plus `swapchain_colorspace` and `debug_utils` when available, and `portability_enumeration` with `ENUMERATE_PORTABILITY_KHR`: MoltenVK is a portability driver, and the loader lists it only for an instance that asks for it.
 - Validation: any `Validation` flag enables `VK_LAYER_KHRONOS_validation`. `synchronization`, `best_practices` and `gpu_assisted` become its validation features. A missing layer or feature is a warning, not an error. With validation on, a debug messenger sends errors and warnings to `logger`.
 - `VulkanRhi` keeps the instance in an `Original`. Cards and render surfaces keep a duplicate of it; `VulkanRhi::destroy` panics while any of them lives.
 
 ### Physical device
 
 - `physical_devices` lists only suitable cards: Vulkan 1.3, `VK_KHR_swapchain` and a graphics queue family. The log names every card and why it was skipped. The renderer picks the card.
+- A card keeps the extensions its device enables: `VK_KHR_swapchain`, plus `VK_KHR_portability_subset` when the card offers it, as MoltenVK does: Vulkan requires it then.
 - Queue families: the first graphics family, the first compute and the first transfer family without graphics.
 - `supports_surface` asks whether the graphics family can present to the render surface.
 
 ### Device
 
 - The queue families found on the card get one queue each at creation; a queue is taken when its first user appears, so `VulkanQueues` holds only the graphics queue; `VulkanDirectStorage` takes the transfer queue for itself.
-- Enabled: `VK_KHR_swapchain`; `timelineSemaphore` and `bufferDeviceAddress` in `PhysicalDeviceVulkan12Features`; `dynamicRendering` and `synchronization2` in `PhysicalDeviceVulkan13Features`. Vulkan checks them itself: device creation fails when one is not supported.
+- Enabled: the card's extensions; `timelineSemaphore` and `bufferDeviceAddress` in `PhysicalDeviceVulkan12Features`; `dynamicRendering` and `synchronization2` in `PhysicalDeviceVulkan13Features`. Vulkan checks them itself: device creation fails when one is not supported.
 - `VulkanQueue` keeps the `VkQueue` behind a shared lock, its own `TimelineSemaphore` and the last value submitted. Every submit signals the next value, `wait` blocks until the queue reaches a value. `share` gives a second `VulkanQueue` on the same `VkQueue` and lock with its own timeline, as legacy clones the graphics queue for transfers.
 - Semaphores live in `semaphore/`. `TimelineSemaphore` is a timeline semaphore that starts at 0, named `<label> timeline`: `wait` blocks the calling thread until it reaches a value, `signal` sets a value from the CPU. Its owner destroys it.
 - The device owns the memory allocator (`gpu-allocator`), as legacy `DeviceContext` does: one for images and buffers, made after the queues, with device addresses on for buffers. Images and buffers take their memory from it.

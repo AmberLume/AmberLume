@@ -2,9 +2,9 @@ use crate::surface::render_surface::RenderSurface;
 use crate::device::vulkan_context::VulkanContext;
 use anyhow::{Context, Result, bail};
 use ash::Instance;
-use ash::khr::{acceleration_structure, deferred_host_operations, ray_query, swapchain};
+use ash::khr::{acceleration_structure, deferred_host_operations, portability_subset, ray_query, swapchain};
 use ash::vk;
-use ash::vk::{ExtensionProperties, PhysicalDevice, PhysicalDeviceFeatures};
+use ash::vk::{ExtensionProperties, PhysicalDevice, PhysicalDeviceFeatures, PhysicalDeviceFeatures2, PhysicalDeviceVulkan12Features};
 use std::ffi::CStr;
 use logger::debug;
 use vk::ImageUsageFlags;
@@ -14,6 +14,7 @@ pub struct PhysicalDeviceInfo {
     pub handle: PhysicalDevice,
 
     pub features: PhysicalDeviceFeatures,
+    pub draw_indirect_count: bool,
     pub extension_properties: Vec<ExtensionProperties>,
     pub timestamp_period: f32,
 }
@@ -21,6 +22,9 @@ pub struct PhysicalDeviceInfo {
 impl PhysicalDeviceInfo {
     pub fn create(physical_device: PhysicalDevice, instance: &Instance) -> Result<Self> {
         let features = unsafe { instance.get_physical_device_features(physical_device) };
+        let mut features_1_2 = PhysicalDeviceVulkan12Features::default();
+        let mut features_2 = PhysicalDeviceFeatures2::default().push_next(&mut features_1_2);
+        unsafe { instance.get_physical_device_features2(physical_device, &mut features_2) };
         let extension_properties = unsafe { instance.enumerate_device_extension_properties(physical_device)? };
 
         let device_properties = unsafe { instance.get_physical_device_properties(physical_device) };
@@ -29,6 +33,7 @@ impl PhysicalDeviceInfo {
             handle: physical_device,
 
             features,
+            draw_indirect_count: features_1_2.draw_indirect_count == vk::TRUE,
             extension_properties,
             timestamp_period: device_properties.limits.timestamp_period,
         })
@@ -163,6 +168,12 @@ impl PhysicalDeviceInfo {
                 CStr::from_ptr(extension_properties.extension_name.as_ptr()) == name
             })
         })
+    }
+
+    pub fn supports_portability_subset(&self) -> bool {
+        self.extension_properties
+            .iter()
+            .any(|extension_properties| extension_properties.extension_name_as_c_str() == Ok(portability_subset::NAME))
     }
 
     fn supports_color_attachment(

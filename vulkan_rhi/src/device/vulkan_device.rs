@@ -50,7 +50,7 @@ impl Device<VulkanRhi> for VulkanDevice {
             })
             .collect::<Vec<DeviceQueueCreateInfo>>();
 
-        let extensions = c_string_pointers(VulkanPhysicalDevice::EXTENSIONS);
+        let extensions = c_string_pointers(physical_device.extensions.iter().copied());
 
         let mut features_1_2 = PhysicalDeviceVulkan12Features::default()
             .timeline_semaphore(true)

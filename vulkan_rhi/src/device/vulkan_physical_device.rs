@@ -4,8 +4,10 @@ use crate::instance::rhi_error::rhi_error;
 use crate::instance::vulkan_instance::VulkanInstance;
 use crate::render_surface::vulkan_window_render_surface::VulkanWindowRenderSurface;
 use crate::vulkan_rhi::VulkanRhi;
-use ash::khr::swapchain;
-use ash::vk::{self, API_VERSION_1_3, PhysicalDeviceProperties, PhysicalDeviceType};
+use ash::khr::{portability_subset, swapchain};
+use ash::vk::{
+    self, API_VERSION_1_3, ExtensionProperties, PhysicalDeviceProperties, PhysicalDeviceType,
+};
 use logger::info;
 use rhi::{PhysicalDevice, PhysicalDeviceError, PhysicalDeviceKind, RhiError};
 use std::ffi::CStr;
@@ -19,6 +21,7 @@ pub struct VulkanPhysicalDevice {
     kind: PhysicalDeviceKind,
 
     pub(crate) queue_families: QueueFamilies,
+    pub(crate) extensions: Vec<&'static CStr>,
 }
 
 impl VulkanPhysicalDevice {
@@ -35,8 +38,10 @@ impl VulkanPhysicalDevice {
                 .device_name_as_c_str()
                 .map(|name| name.to_string_lossy().into_owned())
                 .unwrap_or_default();
+            let available = unsafe { instance.instance.enumerate_device_extension_properties(handle) }
+                .map_err(rhi_error)?;
 
-            let Some(queue_families) = Self::check(instance, handle, &properties, &name)? else {
+            let Some(queue_families) = Self::check(instance, handle, &properties, &available, &name) else {
                 continue;
             };
 
@@ -48,6 +53,12 @@ impl VulkanPhysicalDevice {
                 _ => PhysicalDeviceKind::Other,
             };
 
+            let mut extensions = Vec::from(Self::EXTENSIONS);
+
+            if available.iter().any(|extension| extension.extension_name_as_c_str() == Ok(portability_subset::NAME)) {
+                extensions.push(portability_subset::NAME);
+            }
+
             info!("Physical device {} is suitable: {:?}, {:?}", name, kind, queue_families);
 
             physical_devices.push(Self {
@@ -58,6 +69,7 @@ impl VulkanPhysicalDevice {
                 kind,
 
                 queue_families,
+                extensions,
             });
         }
 
@@ -68,22 +80,20 @@ impl VulkanPhysicalDevice {
         instance: &VulkanInstance,
         handle: vk::PhysicalDevice,
         properties: &PhysicalDeviceProperties,
+        extensions: &[ExtensionProperties],
         name: &str,
-    ) -> Result<Option<QueueFamilies>, RhiError> {
+    ) -> Option<QueueFamilies> {
         if properties.api_version < API_VERSION_1_3 {
             info!("Physical device {} is not suitable: Vulkan 1.3 is not supported", name);
 
-            return Ok(None);
+            return None;
         }
-
-        let extensions = unsafe { instance.instance.enumerate_device_extension_properties(handle) }
-            .map_err(rhi_error)?;
 
         for extension in Self::EXTENSIONS {
             if !extensions.iter().any(|available| available.extension_name_as_c_str() == Ok(extension)) {
                 info!("Physical device {} is not suitable: {:?} is not supported", name, extension);
 
-                return Ok(None);
+                return None;
             }
         }
 
@@ -93,7 +103,7 @@ impl VulkanPhysicalDevice {
             info!("Physical device {} is not suitable: no graphics queue family", name);
         }
 
-        Ok(queue_families)
+        queue_families
     }
 }
 
