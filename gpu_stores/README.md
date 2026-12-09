@@ -72,7 +72,7 @@ The GPU store goes first: it holds a duplicate of the store, and the store's ori
 ## How
 
 ```rust
-let meshes = Original::create(Store::create(0, limits.meshes));
+let meshes = Original::create(Store::create(Mesh::DEFAULT_INDEX + 1, limits.meshes - 1));
 
 let gpu_meshes = GpuStore::create(frames_in_flight, 2, reader.clone(), meshes.duplicate("renderer"), mesh_backend);
 ```

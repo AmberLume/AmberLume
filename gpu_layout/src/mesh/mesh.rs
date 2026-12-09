@@ -8,6 +8,8 @@ pub struct Mesh {
 }
 
 impl Mesh {
+    pub const DEFAULT_INDEX: u32 = 0;
+
     pub const EMPTY: Self = Self {
         submesh_offset: 0,
         submesh_count: 0,

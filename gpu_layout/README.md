@@ -41,4 +41,5 @@ let positions: &[VertexPosition] = bytemuck::cast_slice(stream);
 ```
 
 - A slot nothing has written yet holds `Mesh::EMPTY`, `Skeleton::EMPTY`, `Animation::EMPTY` or `Material::DEFAULT`.
+- Mesh slot `Mesh::DEFAULT_INDEX` is never handed out: the mesh store starts after it. An entity without a mesh of the new store points there and draws nothing.
 - The shaders declare the same structs: changing a type here changes them too.

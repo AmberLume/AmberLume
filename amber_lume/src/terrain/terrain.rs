@@ -5,6 +5,7 @@ use render_snapshot::TerrainStitchRequest;
 use crate::terrain::terrain_chunk::TerrainChunk;
 use anyhow::Result;
 use math::{Mat4, Vec2, Vec3, Vec4};
+use gpu_layout::Mesh;
 use gpu_layout::SubmeshBounds;
 use gpu_layout::VertexNormalTangent;
 use gpu_layout::VertexPosition;
@@ -240,7 +241,8 @@ impl Terrain {
 
                 transform_matrix: Mat4::from_translation(center),
 
-                mesh_id: chunk.mesh.id.inner,
+                legacy_mesh_id: chunk.mesh.id.inner,
+                mesh_id: Mesh::DEFAULT_INDEX,
                 animation: None,
                 outline: Vec4::ZERO,
             });

@@ -193,7 +193,7 @@ impl Pass for BLASBuildPass {
         for entity in render_snapshot.entities.iter() {
             let mesh_id = match entity.animation.as_ref() {
                 Some(animation) => ResourceId::from(animation.skin_id),
-                None => ResourceId::from(entity.mesh_id),
+                None => ResourceId::from(entity.legacy_mesh_id),
             };
 
             if !blas_cache.contains(mesh_id) {

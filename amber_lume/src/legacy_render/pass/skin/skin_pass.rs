@@ -176,7 +176,7 @@ impl Pass for SkinPass {
             };
 
             let (source_vertex_offset, source_skin_offset) = self.mesh_backend
-                .with_mesh(ResourceId::from(entity.mesh_id), |source| {
+                .with_mesh(ResourceId::from(entity.legacy_mesh_id), |source| {
                     source.skeletal
                         .as_ref()
                         .map(|skeletal| (source.vertices_allocation.offset, skeletal.vertex_skins_allocation.offset))

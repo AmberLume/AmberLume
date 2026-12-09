@@ -85,7 +85,7 @@ impl Pass for FrameStagingPass {
         for (index, entity) in render_snapshot.entities.iter().enumerate() {
             let mesh_index = match entity.animation.as_ref() {
                 Some(animation) => animation.skin_id,
-                None => entity.mesh_id,
+                None => entity.legacy_mesh_id,
             };
 
             entities_gpu.push(EntityGPU::create(

@@ -56,6 +56,7 @@ use render::{FrameSnapshot, PresentMode, Render, RenderSettings};
 use resource_buffers::ResourceBufferLimits;
 use settings::RenderKind;
 use stores::Store;
+use gpu_layout::Mesh;
 use surface::Surface;
 use utils::Original;
 use vulkan_rhi::VulkanRhi;
@@ -236,7 +237,7 @@ impl AmberLume {
 
         let (render, meshes): (Option<Box<dyn Render>>, Option<Original<Store>>) = match engine_settings.render_kind {
             RenderKind::Vulkan => {
-                let meshes = Original::create(Store::create(0, render_settings.limits.meshes));
+                let meshes = Original::create(Store::create(Mesh::DEFAULT_INDEX + 1, render_settings.limits.meshes - 1));
 
                 let renderer = match Renderer::<VulkanRhi>::create(render_settings, resource_reader, meshes.duplicate("renderer")) {
                     Ok(renderer) => renderer,
