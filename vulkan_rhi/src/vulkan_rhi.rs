@@ -1,5 +1,7 @@
 use crate::buffer::vulkan_buffer::VulkanBuffer;
 use crate::command::vulkan_command_buffer::VulkanCommandBuffer;
+use crate::compute_pass::vulkan_compute_pass::VulkanComputePass;
+use crate::compute_pipeline::vulkan_compute_pipeline::VulkanComputePipeline;
 use crate::device::vulkan_device::VulkanDevice;
 use crate::device::vulkan_physical_device::VulkanPhysicalDevice;
 use crate::direct_storage::vulkan_direct_storage::VulkanDirectStorage;
@@ -34,6 +36,8 @@ impl Rhi for VulkanRhi {
     type CommandBuffer = VulkanCommandBuffer;
     type Pass = VulkanPass;
     type Pipeline = VulkanPipeline;
+    type ComputePass = VulkanComputePass;
+    type ComputePipeline = VulkanComputePipeline;
 
     fn create(settings: RhiSettings) -> Result<Self, RhiError> {
         let instance = VulkanInstance::create(settings)?;

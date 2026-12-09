@@ -1,5 +1,7 @@
 use crate::buffer::buffer::Buffer;
 use crate::command::command_buffer::CommandBuffer;
+use crate::compute_pass::compute_pass::ComputePass;
+use crate::compute_pipeline::compute_pipeline::ComputePipeline;
 use crate::device::device::Device;
 use crate::device::physical_device::PhysicalDevice;
 use crate::direct_storage::direct_storage::DirectStorage;
@@ -30,6 +32,8 @@ pub trait Rhi: Sized + 'static {
     type CommandBuffer: CommandBuffer<Self>;
     type Pass: Pass<Self>;
     type Pipeline: Pipeline<Self>;
+    type ComputePass: ComputePass<Self>;
+    type ComputePipeline: ComputePipeline<Self>;
 
     fn create(settings: RhiSettings) -> Result<Self, RhiError>;
 

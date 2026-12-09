@@ -9,14 +9,14 @@ The RHI: the traits every graphics API backend implements for the renderer. Targ
 ## Why
 
 - **The renderer does not know Vulkan.** It works only through these traits. A new capability is added here first, then implemented in each backend, then used by `renderer`.
-- **One trait per part, one object per trait.** The API itself, a card, the device on it, the render surface, the target, the target's image for a frame, an image, a buffer, direct storage for writes into GPU-only memory, the frame ring, a frame, a command buffer, a pass, a pipeline. Each part holds its own state and does its own work. Its whole lifecycle is in its trait (`create`, `reset`, `begin` and `end`, `destroy`); a card and a target image are handed out by the part they belong to; an image is either made by `Image::create` or handed out by a target.
+- **One trait per part, one object per trait.** The API itself, a card, the device on it, the render surface, the target, the target's image for a frame, an image, a buffer, direct storage for writes into GPU-only memory, the frame ring, a frame, a command buffer, a pass, a pipeline, a compute pass, a compute pipeline. Each part holds its own state and does its own work. Its whole lifecycle is in its trait (`create`, `reset`, `begin` and `end`, `destroy`); a card and a target image are handed out by the part they belong to; an image is either made by `Image::create` or handed out by a target.
 - **Parts are tied by associated types.** `Rhi` names every part of its backend. A part accepts only the parts of the same backend, so a Metal frame cannot reach a Vulkan target. The renderer is `Renderer<R: Rhi>`; every call is static: no `dyn`, no casts.
 - **Buffers and direct storage cross threads.** `Buffer` and `DirectStorage` are `Send + Sync`, and `Rhi` is `'static`: resource backends keep duplicates of them and write from the threads of a GPU store.
 - **The renderer sees only the traits.** Inside a backend the parts know each other's concrete types: they read each other's fields and call each other's methods, as in wgpu-hal.
 - **Errors say what can happen in that part.** A part that can fail has its own error type with only the cases it can produce; the frame ring and its frames share `FrameError`.
 - **Build flags decide what is compiled, startup flags pick from it.** A build can carry several backends; each compiled backend is its own copy of the renderer.
 - **One contract for every API.** What every API has and the renderer hands around is a part with its own trait: the device, the target, images, passes; buffers, pipelines and acceleration structures join the same way. What APIs do differently or not at all stays inside the backend: barriers, how data is uploaded, queues. A shader reaches a buffer by the address `Buffer::address` gives, carried in push constants; WebGPU has no buffer addresses, how its shaders reach buffers is decided with that backend. Where the API does it itself, as WebGPU tracks barriers, the backend leaves it to the API.
-- **Barriers are the backend's work.** A command knows which resources it touches and how; the backend keeps their states and writes the barriers before the command. The contract has no barrier calls: barriers are a property of the API, not of the renderer.
+- **Barriers are the backend's work.** A command knows which resources it touches and how; the backend keeps their states and writes the barriers before the command. The contract has no barrier calls: barriers are a property of the API, not of the renderer. Shaders reach buffers by address, so no command can see which buffers a dispatch or a draw uses: the caller says it with `Buffer::access`, a separate command that states how the next commands use a range of the buffer, and the backend decides the barriers from it.
 - **The crate knows only itself, [`surface`](../surface/README.md), `math` and `bytemuck`.** It has its own format and settings types; where to draw comes as `&Surface`, the same for every backend; push constants come as any `Pod` value.
 
 ---
@@ -46,6 +46,21 @@ pass.push_constants(frame.command_buffer(), &pipeline, &constants);
 pass.bind_index_buffer(frame.command_buffer(), &indices, 0);
 pass.draw_indexed(frame.command_buffer(), index_count, 1, 0, 0, 0);
 pass.end(frame.command_buffer());
+
+commands.fill(frame.command_buffer(), 0, commands.size(), 0);
+count.fill(frame.command_buffer(), 0, 4, 0);
+commands.access(frame.command_buffer(), 0, commands.size(), BufferAccess::ComputeWrite);
+count.access(frame.command_buffer(), 0, 4, BufferAccess::ComputeWrite);
+let compute = R::ComputePass::begin(frame.command_buffer());
+compute.bind_pipeline(frame.command_buffer(), &compute_pipeline);
+compute.push_constants(frame.command_buffer(), &compute_pipeline, &addresses);
+compute.dispatch(frame.command_buffer(), groups, 1, 1);
+compute.end(frame.command_buffer());
+commands.access(frame.command_buffer(), 0, commands.size(), BufferAccess::IndirectRead);
+count.access(frame.command_buffer(), 0, 4, BufferAccess::IndirectRead);
+let pass = R::Pass::begin(frame.command_buffer(), &[attachment], None);
+pass.draw_indexed_indirect_count(frame.command_buffer(), &commands, 0, &count, 0, max_draw_count);
+pass.end(frame.command_buffer());
 frame.submit(&image)?;
 target.present(image)?;
 
@@ -69,13 +84,15 @@ rhi.destroy();
 | `Target` | Where frames are drawn and shown: a window through its render surface now, headless images later | `Target::create(&device, render_surface, settings)` |
 | `TargetImage` | The target's image for one frame; it gives the image as `&Original<Image>`, and whoever keeps the image takes a `Duplicate` | `target.acquire_next_image()` |
 | `Image` | An image that describes itself: its size and format. `Image::create` makes one with its own memory from an `ImageDescription`, `destroy` releases both | `Image::create(&device, description, label)`, `target_image.image()` |
-| `Buffer` | A buffer that describes itself: its size and the address shaders reach it by (`address`). `Buffer::create` makes one with its own memory from a `BufferDescription`, `write` copies data into its memory the CPU sees at an offset, `copy` records into a command buffer a copy of its range into another buffer, `copy_to_image` a copy from an offset into one mip of an image, `destroy` releases both | `Buffer::create(&device, description, label)` |
+| `Buffer` | A buffer that describes itself: its size and the address shaders reach it by (`address`). `Buffer::create` makes one with its own memory from a `BufferDescription`, `write` copies data into its memory the CPU sees at an offset, `copy` records into a command buffer a copy of its range into another buffer, `copy_to_image` a copy from an offset into one mip of an image, `fill` records a 32-bit value into a range, `access` states how the next commands use a range of it, `destroy` releases both | `Buffer::create(&device, description, label)` |
 | `DirectStorage` | Writes into `GpuOnly` buffers and into images: `write_buffer` takes the data and a buffer with an offset, `write_image` the data and one mip of an image; both return a `WriteToken` at once, the copy is made later; `wait(token)` blocks until it is done | `DirectStorage::create(&device, settings)` |
 | `FrameRing` | Frames in flight: a slot per frame with its command buffer | `FrameRing::create(&device)` |
 | `Frame` | One frame: its command buffer and its submission | `Frame::create(&device)` in the frame ring; the renderer takes it from `frame_ring.acquire(frame_number)` |
 | `CommandBuffer` | The list of a frame's commands: `reset`, `begin` and `end` of its recording, other parts write into it in between; `acquire` resets it, the renderer begins it, `Frame::submit` ends it | `CommandBuffer::create(&device)` in the frame; the renderer takes it from `frame.command_buffer()` |
-| `Pass` | One render pass into color images and an optional depth image; `begin` moves them into the states for drawing; between `begin` and `end` it records `set_viewport`, `set_scissor`, `bind_pipeline`, `push_constants`, `bind_index_buffer` and `draw_indexed` | `Pass::begin(command_buffer, colors, depth)` |
+| `Pass` | One render pass into color images and an optional depth image; `begin` moves them into the states for drawing; between `begin` and `end` it records `set_viewport`, `set_scissor`, `bind_pipeline`, `push_constants`, `bind_index_buffer`, `draw_indexed` and `draw_indexed_indirect_count` | `Pass::begin(command_buffer, colors, depth)` |
 | `Pipeline` | A graphics pipeline built whole from a `PipelineDescription`: shader code per stage, attachment formats, rasterization, depth, multisampling, blending and the size of its push constants; `destroy` releases it | `Pipeline::create(&device, description)` |
+| `ComputePass` | Compute work; between `begin` and `end` it records `bind_pipeline`, `push_constants` and `dispatch` | `ComputePass::begin(command_buffer)` |
+| `ComputePipeline` | A compute pipeline built from a `ComputePipelineDescription`: the shader code, its entry point and the size of its push constants; `destroy` releases it | `ComputePipeline::create(&device, description)` |
 
 - **The renderer picks the card once.** It takes one from `physical_devices` by its kind when it is created, without any surface. On attach it checks with `supports_surface` that the card can show frames on the render surface.
 - **Frames and images are two queues.** `FrameRing::acquire(frame_number)` hands out the slot `frame_number mod frames_in_flight` once the GPU is done with it, its command buffer reset; the renderer begins it. `Target::acquire_next_image` takes the next image the target can show. They meet in `Frame::submit`, which waits until the image is free and marks it drawn; `Target::present` shows it.
@@ -98,6 +115,10 @@ rhi.destroy();
 - **A pipeline is built before it is drawn with, and `create` blocks.** The caller reads the compiled shader code itself and hands it over in `PipelineStage`; there is no pipeline cache yet.
 - **A pass draws into the images it was begun with.** The render area is the size of the first color image, or of the depth image when there are no colors; a pass with no images panics. `begin` sets no viewport and no scissor: `set_viewport` (an area and a depth range) and `set_scissor` (an area) are called before drawing, and each draw can have its own, as the interface needs.
 - **Draw commands are methods of the pass,** so they exist only between `begin` and `end`. `push_constants` writes a `Pod` value from offset 0 into the range the pipeline was made with (`push_constants_size`); `bind_index_buffer` takes 32-bit indices from an offset in the buffer, as legacy does.
+- **Compute is its own pass.** `ComputePass::begin` and `end` wrap `bind_pipeline`, `push_constants` and `dispatch`, as Metal's compute encoder and WebGPU's compute pass do; where the API has no compute scope, as Vulkan, they record nothing. A compute pipeline is its own type, built from its own description.
+- **Buffers state how commands use them.** `access(command_buffer, offset, size, BufferAccess)` says how the next commands use a range of the buffer: read or written by compute, read by graphics shaders, read as indirect commands or as indices. It is a command of its own, called before the command that uses the range: before `dispatch`, and before `Pass::begin` for what the pass's draws read, since nothing can wait inside a pass. The backend keeps the state of every range it was told about, as legacy does, and writes the barriers before the next command, only over the parts of the range that have to wait. `fill` states its own write over its range.
+- **`fill` writes a 32-bit value into a range of a buffer** outside passes; the range is a multiple of 4 bytes and the buffer needs `copy_destination`.
+- **`draw_indexed_indirect_count` draws up to `max_draw_count` commands.** The commands are tightly packed `{ index_count, instance_count, first_index, vertex_offset, first_instance }` from an offset in `commands`; the count is a `u32` at an offset in `count`. Commands from the count up to `max_draw_count` must be empty (zero indices or instances): whoever writes them clears the range with `fill` first. An API with an indirect count stops at the count; one without it, such as MoltenVK on Metal, draws all `max_draw_count` commands and the empty ones draw nothing, one call each, so `max_draw_count` should be a tight bound. The buffers need `indirect` in their usage and are stated with `IndirectRead` before the pass.
 
 ### Errors
 
@@ -112,7 +133,7 @@ rhi.destroy();
 | `CommandBufferError` | `OutOfMemory`, `Unexpected` |
 | `ImageError` | `OutOfMemory`, `Unexpected` |
 | `BufferError` | `OutOfMemory`, `Unexpected` |
-| `PipelineError` | `OutOfMemory`, `Unexpected` |
+| `PipelineError` | `OutOfMemory`, `Unexpected`; the graphics and the compute pipeline share it |
 | `DirectStorageError` | `ExceedsStaging`, `DeviceLost`, `OutOfMemory`, `Unexpected` |
 
 `Unexpected` carries what the API returned when it fits no other case.
@@ -131,7 +152,8 @@ Format { Bgra8UnormSrgb, Rgba8UnormSrgb, D32Float }
 ColorSpace { SrgbNonlinear }
 ImageUsage { color_attachment, depth_attachment, copy_destination }
 ImageDescription { format: Format, extent, usage: ImageUsage, mip_levels, array_layers }
-BufferUsage { storage, index, copy_source, copy_destination }
+BufferUsage { storage, index, indirect, copy_source, copy_destination }
+BufferAccess { ComputeRead, ComputeWrite, GraphicsRead, IndirectRead, IndexRead }
 MemoryLocation { CpuToGpu, GpuOnly, GpuToCpu }
 BufferDescription { size, usage: BufferUsage, location: MemoryLocation }
 WriteToken { sequence }
@@ -142,6 +164,7 @@ StoreOp { Store, DontCare }
 ClearColor { red, green, blue, alpha }
 PipelineDescription { label, stages: Vec<PipelineStage>, color_formats: Vec<Format>, depth_format: Option<Format>, view_mask, cull_mode: CullMode, polygon_mode: PolygonMode, front_face: FrontFace, primitive_topology: PrimitiveTopology, depth_bias_enable, depth_bias_constant_factor, depth_bias_slope_factor, depth_test, depth_write, depth_compare_op: CompareOp, msaa_samples: SampleCount, blend_enabled, color_blend: Option<BlendConfig>, alpha_blend: Option<BlendConfig>, color_write_mask: ColorWriteMask, push_constants_size }
 PipelineStage { code: &'static [u8], fn_name, stage: ShaderStage }
+ComputePipelineDescription { label, code: &'static [u8], fn_name, push_constants_size }
 ShaderStage { Vertex, Fragment }
 CullMode { None, Front, Back }
 PolygonMode { Fill, Line, Point }
@@ -187,6 +210,10 @@ ColorWriteMask { red, green, blue, alpha }
 | `Pass` | `vkCmdBeginRendering` with load and store ops | `BeginRenderPass` with beginning and ending access | a render command encoder from a render pass descriptor | `beginRenderPass` with `loadOp` and `storeOp` |
 | Pass commands | `vkCmdSetViewport`, `vkCmdSetScissor`, `vkCmdBindPipeline`, `vkCmdPushConstants`, `vkCmdBindIndexBuffer`, `vkCmdDrawIndexed` | `RSSetViewports`, `RSSetScissorRects`, `SetPipelineState`, `SetGraphicsRoot32BitConstants`, `IASetIndexBuffer`, `DrawIndexedInstanced` | `setViewport`, `setScissorRect`, `setRenderPipelineState`, `setVertexBytes` and `setFragmentBytes`, `drawIndexedPrimitives` with the index buffer | `setViewport`, `setScissorRect`, `setPipeline`, push constants only natively in wgpu, `setIndexBuffer`, `drawIndexed` |
 | `Pipeline` | `vkCreateGraphicsPipelines` with dynamic rendering formats and a layout of push constants only | `CreateGraphicsPipelineState` with a root signature of root constants | `MTLRenderPipelineState` and `MTLDepthStencilState` | `createRenderPipeline` |
-| Barriers | `vkCmdPipelineBarrier2` with layouts, access and stages, written by the backend before the command that needs them | `ResourceBarrier` with resource states, or enhanced barriers with layout, access and sync | nothing for tracked resources: Metal tracks hazards itself; stage barriers on the encoder for untracked resources and in Metal 4 | nothing: WebGPU tracks resource usage itself |
+| `draw_indexed_indirect_count` | `vkCmdDrawIndexedIndirectCount` when the device has `drawIndirectCount`, otherwise `vkCmdDrawIndexedIndirect` on `max_draw_count` | `ExecuteIndirect` with a count buffer | no count: an indexed indirect draw per command, or an indirect command buffer with a range the GPU writes | no count and, in the browser, no multi-draw: a `drawIndexedIndirect` per command; natively wgpu has `multi_draw_indexed_indirect_count` with `MULTI_DRAW_INDIRECT_COUNT` (Vulkan, DX12) |
+| `ComputePipeline` | `vkCreateComputePipelines` with a layout of push constants only | `CreateComputePipelineState` | `MTLComputePipelineState` | `createComputePipeline` |
+| `ComputePass` | nothing to begin or end; `vkCmdBindPipeline`, `vkCmdPushConstants`, `vkCmdDispatch` | `SetPipelineState`, `SetComputeRoot32BitConstants`, `Dispatch` | a compute command encoder: `setComputePipelineState`, `setBytes`, `dispatchThreadgroups` | `beginComputePass`, `setPipeline`, `dispatchWorkgroups` |
+| `Buffer::fill` | `vkCmdFillBuffer` | no fill: `ClearUnorderedAccessViewUint` or a copy | `fillBuffer` of a blit encoder | `clearBuffer`, zeroes only |
+| Barriers | `vkCmdPipelineBarrier2` with layouts, access and stages, written by the backend before the command that needs them; for buffers over the ranges `access` stated and `fill` wrote | `ResourceBarrier` with resource states, or enhanced barriers with layout, access and sync | nothing for tracked resources: Metal tracks hazards itself; stage barriers on the encoder for untracked resources and in Metal 4 | nothing: WebGPU tracks resource usage itself |
 
 MoltenVK runs the Vulkan backend on Metal through the portability extensions, which the backend enables when they are offered; a native Metal backend would be its own crate.

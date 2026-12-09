@@ -152,7 +152,7 @@ impl Image<VulkanRhi> for VulkanImage {
 
         image.allocation = Some(allocation);
 
-        device.resource_state_tracker.register(
+        device.resource_state_tracker.register_image(
             &image,
             VulkanImageState {
                 layout: ImageLayout::UNDEFINED,
@@ -173,7 +173,7 @@ impl Image<VulkanRhi> for VulkanImage {
     }
 
     fn destroy(self) {
-        self.device.resource_state_tracker.forget(&self);
+        self.device.resource_state_tracker.forget_image(&self);
 
         unsafe { self.device.handle.destroy_image_view(self.view, None) };
 

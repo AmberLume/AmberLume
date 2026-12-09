@@ -4,8 +4,8 @@ use crate::queue::vulkan_queue::VulkanQueue;
 use crate::vulkan_rhi::VulkanRhi;
 use ash::vk::{
     self, CommandBufferAllocateInfo, CommandBufferBeginInfo, CommandBufferLevel,
-    CommandBufferUsageFlags, CommandPool, CommandPoolCreateFlags, CommandPoolCreateInfo,
-    CommandPoolResetFlags, ImageMemoryBarrier2,
+    BufferMemoryBarrier2, CommandBufferUsageFlags, CommandPool, CommandPoolCreateFlags,
+    CommandPoolCreateInfo, CommandPoolResetFlags, ImageMemoryBarrier2,
 };
 use parking_lot::Mutex;
 use rhi::{CommandBuffer, CommandBufferError};
@@ -17,7 +17,8 @@ pub struct VulkanCommandBuffer {
     pool: CommandPool,
     pub(crate) handle: vk::CommandBuffer,
 
-    pub(crate) pending: Mutex<Vec<ImageMemoryBarrier2<'static>>>,
+    pub(crate) pending_images: Mutex<Vec<ImageMemoryBarrier2<'static>>>,
+    pub(crate) pending_buffers: Mutex<Vec<BufferMemoryBarrier2<'static>>>,
 }
 
 impl VulkanCommandBuffer {
@@ -55,7 +56,8 @@ impl VulkanCommandBuffer {
             pool,
             handle,
 
-            pending: Mutex::new(Vec::new()),
+            pending_images: Mutex::new(Vec::new()),
+            pending_buffers: Mutex::new(Vec::new()),
         })
     }
 }

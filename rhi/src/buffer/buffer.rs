@@ -1,3 +1,4 @@
+use crate::buffer::buffer_access::BufferAccess;
 use crate::buffer::buffer_description::BufferDescription;
 use crate::buffer::buffer_error::BufferError;
 use crate::rhi::Rhi;
@@ -28,6 +29,10 @@ pub trait Buffer<R: Rhi>: Sized + Send + Sync {
         destination: &R::Image,
         mip_level: u32,
     );
+
+    fn fill(&self, command_buffer: &mut R::CommandBuffer, offset: u64, size: u64, value: u32);
+
+    fn access(&self, command_buffer: &mut R::CommandBuffer, offset: u64, size: u64, access: BufferAccess);
 
     fn size(&self) -> u64;
 

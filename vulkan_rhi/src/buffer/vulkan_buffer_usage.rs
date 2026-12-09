@@ -12,6 +12,10 @@ pub(crate) fn vulkan_buffer_usage(usage: BufferUsage) -> BufferUsageFlags {
         flags |= BufferUsageFlags::INDEX_BUFFER;
     }
 
+    if usage.indirect {
+        flags |= BufferUsageFlags::INDIRECT_BUFFER;
+    }
+
     if usage.copy_source {
         flags |= BufferUsageFlags::TRANSFER_SRC;
     }

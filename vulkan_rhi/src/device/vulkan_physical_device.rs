@@ -6,7 +6,8 @@ use crate::render_surface::vulkan_window_render_surface::VulkanWindowRenderSurfa
 use crate::vulkan_rhi::VulkanRhi;
 use ash::khr::{portability_subset, swapchain};
 use ash::vk::{
-    self, API_VERSION_1_3, ExtensionProperties, PhysicalDeviceProperties, PhysicalDeviceType,
+    self, API_VERSION_1_3, ExtensionProperties, PhysicalDeviceFeatures2, PhysicalDeviceProperties,
+    PhysicalDeviceType, PhysicalDeviceVulkan12Features,
 };
 use logger::info;
 use rhi::{PhysicalDevice, PhysicalDeviceError, PhysicalDeviceKind, RhiError};
@@ -22,6 +23,7 @@ pub struct VulkanPhysicalDevice {
 
     pub(crate) queue_families: QueueFamilies,
     pub(crate) extensions: Vec<&'static CStr>,
+    pub(crate) draw_indirect_count: bool,
 }
 
 impl VulkanPhysicalDevice {
@@ -59,6 +61,10 @@ impl VulkanPhysicalDevice {
                 extensions.push(portability_subset::NAME);
             }
 
+            let mut features_1_2 = PhysicalDeviceVulkan12Features::default();
+            let mut features = PhysicalDeviceFeatures2::default().push_next(&mut features_1_2);
+            unsafe { instance.instance.get_physical_device_features2(handle, &mut features) };
+
             info!("Physical device {} is suitable: {:?}, {:?}", name, kind, queue_families);
 
             physical_devices.push(Self {
@@ -70,6 +76,7 @@ impl VulkanPhysicalDevice {
 
                 queue_families,
                 extensions,
+                draw_indirect_count: features_1_2.draw_indirect_count == vk::TRUE,
             });
         }
 

@@ -7,8 +7,8 @@ use crate::vulkan_rhi::VulkanRhi;
 use ash::ext::debug_utils;
 use ash::khr::swapchain;
 use ash::vk::{
-    DeviceCreateInfo, DeviceQueueCreateInfo, Handle, PhysicalDeviceVulkan12Features,
-    PhysicalDeviceVulkan13Features,
+    DeviceCreateInfo, DeviceQueueCreateInfo, Handle, PhysicalDeviceFeatures,
+    PhysicalDeviceVulkan12Features, PhysicalDeviceVulkan13Features,
 };
 use gpu_allocator::vulkan::{Allocator, AllocatorCreateDesc};
 use logger::info;
@@ -52,9 +52,13 @@ impl Device<VulkanRhi> for VulkanDevice {
 
         let extensions = c_string_pointers(physical_device.extensions.iter().copied());
 
+        let features = PhysicalDeviceFeatures::default()
+            .multi_draw_indirect(true)
+            .draw_indirect_first_instance(true);
         let mut features_1_2 = PhysicalDeviceVulkan12Features::default()
             .timeline_semaphore(true)
-            .buffer_device_address(true);
+            .buffer_device_address(true)
+            .draw_indirect_count(physical_device.draw_indirect_count);
         let mut features_1_3 = PhysicalDeviceVulkan13Features::default()
             .dynamic_rendering(true)
             .synchronization2(true);
@@ -62,6 +66,7 @@ impl Device<VulkanRhi> for VulkanDevice {
         let create_info = DeviceCreateInfo::default()
             .queue_create_infos(&queue_create_infos)
             .enabled_extension_names(&extensions)
+            .enabled_features(&features)
             .push_next(&mut features_1_2)
             .push_next(&mut features_1_3);
 

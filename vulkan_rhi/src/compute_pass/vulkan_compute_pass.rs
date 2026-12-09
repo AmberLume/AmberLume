@@ -1,0 +1,49 @@
+use crate::command::vulkan_command_buffer::VulkanCommandBuffer;
+use crate::compute_pipeline::vulkan_compute_pipeline::VulkanComputePipeline;
+use crate::vulkan_rhi::VulkanRhi;
+use ash::vk::{PipelineBindPoint, ShaderStageFlags};
+use bytemuck::{Pod, bytes_of};
+use rhi::ComputePass;
+
+pub struct VulkanComputePass;
+
+impl ComputePass<VulkanRhi> for VulkanComputePass {
+    fn begin(_command_buffer: &mut VulkanCommandBuffer) -> Self {
+        Self
+    }
+
+    fn bind_pipeline(&self, command_buffer: &mut VulkanCommandBuffer, pipeline: &VulkanComputePipeline) {
+        unsafe {
+            command_buffer.device.handle.cmd_bind_pipeline(
+                command_buffer.handle,
+                PipelineBindPoint::COMPUTE,
+                pipeline.handle,
+            )
+        };
+    }
+
+    fn push_constants<T: Pod>(&self, command_buffer: &mut VulkanCommandBuffer, pipeline: &VulkanComputePipeline, data: &T) {
+        unsafe {
+            command_buffer.device.handle.cmd_push_constants(
+                command_buffer.handle,
+                pipeline.layout,
+                ShaderStageFlags::COMPUTE,
+                0,
+                bytes_of(data),
+            )
+        };
+    }
+
+    fn dispatch(&self, command_buffer: &mut VulkanCommandBuffer, x: u32, y: u32, z: u32) {
+        command_buffer.device.resource_state_tracker.flush(command_buffer);
+
+        unsafe {
+            command_buffer
+                .device
+                .handle
+                .cmd_dispatch(command_buffer.handle, x, y, z)
+        };
+    }
+
+    fn end(self, _command_buffer: &mut VulkanCommandBuffer) {}
+}

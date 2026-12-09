@@ -99,6 +99,7 @@ impl DirectStorage<VulkanRhi> for VulkanDirectStorage {
             usage: BufferUsage {
                 storage: false,
                 index: false,
+                indirect: false,
                 copy_source: true,
                 copy_destination: false,
             },

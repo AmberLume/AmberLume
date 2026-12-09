@@ -23,6 +23,7 @@ impl<R: Rhi> ResourceBuffers<R> {
         let usage = BufferUsage {
             storage: true,
             index: false,
+            indirect: false,
             copy_source: false,
             copy_destination: true,
         };

@@ -39,7 +39,7 @@ impl SwapchainImage {
             &name,
         ).map_err(target_error)?;
 
-        device.resource_state_tracker.register(&image, VulkanImageState::UNDEFINED);
+        device.resource_state_tracker.register_image(&image, VulkanImageState::UNDEFINED);
 
         let present_semaphore = match unsafe {
             device.handle.create_semaphore(&SemaphoreCreateInfo::default(), None)

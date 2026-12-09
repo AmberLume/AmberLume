@@ -5,10 +5,11 @@ use crate::pass::vulkan_store_op::vulkan_store_op;
 use crate::pipeline::vulkan_pipeline::VulkanPipeline;
 use crate::state::vulkan_image_state::VulkanImageState;
 use crate::vulkan_rhi::VulkanRhi;
-use ash::vk::{self, ClearColorValue, ClearDepthStencilValue, ClearValue, IndexType, PipelineBindPoint, Rect2D, RenderingAttachmentInfo, RenderingInfo, ShaderStageFlags, Viewport};
+use ash::vk::{self, ClearColorValue, ClearDepthStencilValue, ClearValue, DrawIndexedIndirectCommand, IndexType, PipelineBindPoint, Rect2D, RenderingAttachmentInfo, RenderingInfo, ShaderStageFlags, Viewport};
 use bytemuck::{Pod, bytes_of};
 use math::{Extent2D, Offset2D};
 use rhi::{ColorAttachment, DepthAttachment, Image, LoadOp, Pass};
+use std::mem::size_of;
 
 pub struct VulkanPass;
 
@@ -21,11 +22,11 @@ impl Pass<VulkanRhi> for VulkanPass {
         let tracker = &command_buffer.device.resource_state_tracker;
 
         for color in colors {
-            tracker.transition(command_buffer, color.image, VulkanImageState::COLOR_ATTACHMENT);
+            tracker.transition_image(command_buffer, color.image, VulkanImageState::COLOR_ATTACHMENT);
         }
 
         if let Some(depth) = &depth {
-            tracker.transition(command_buffer, depth.image, VulkanImageState::DEPTH_ATTACHMENT);
+            tracker.transition_image(command_buffer, depth.image, VulkanImageState::DEPTH_ATTACHMENT);
         }
 
         tracker.flush(command_buffer);
@@ -199,6 +200,42 @@ impl Pass<VulkanRhi> for VulkanPass {
                 first_instance,
             )
         };
+    }
+
+    fn draw_indexed_indirect_count(
+        &self,
+        command_buffer: &mut VulkanCommandBuffer,
+        commands: &VulkanBuffer,
+        commands_offset: u64,
+        count: &VulkanBuffer,
+        count_offset: u64,
+        max_draw_count: u32,
+    ) {
+        let device = &command_buffer.device;
+        let stride = size_of::<DrawIndexedIndirectCommand>() as u32;
+
+        match device.physical_device.draw_indirect_count {
+            true => unsafe {
+                device.handle.cmd_draw_indexed_indirect_count(
+                    command_buffer.handle,
+                    commands.handle,
+                    commands_offset,
+                    count.handle,
+                    count_offset,
+                    max_draw_count,
+                    stride,
+                )
+            },
+            false => unsafe {
+                device.handle.cmd_draw_indexed_indirect(
+                    command_buffer.handle,
+                    commands.handle,
+                    commands_offset,
+                    max_draw_count,
+                    stride,
+                )
+            },
+        }
     }
 
     fn end(self, command_buffer: &mut VulkanCommandBuffer) {

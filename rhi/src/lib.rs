@@ -1,5 +1,7 @@
 mod buffer;
 mod command;
+mod compute_pass;
+mod compute_pipeline;
 mod device;
 mod direct_storage;
 mod format;
@@ -14,12 +16,16 @@ mod settings;
 mod target;
 
 pub use buffer::buffer::Buffer;
+pub use buffer::buffer_access::BufferAccess;
 pub use buffer::buffer_description::BufferDescription;
 pub use buffer::buffer_error::BufferError;
 pub use buffer::buffer_usage::BufferUsage;
 pub use buffer::memory_location::MemoryLocation;
 pub use command::command_buffer::CommandBuffer;
 pub use command::command_buffer_error::CommandBufferError;
+pub use compute_pass::compute_pass::ComputePass;
+pub use compute_pipeline::compute_pipeline::ComputePipeline;
+pub use compute_pipeline::compute_pipeline_description::ComputePipelineDescription;
 pub use device::device::Device;
 pub use device::device_error::DeviceError;
 pub use device::physical_device::PhysicalDevice;

@@ -38,5 +38,15 @@ pub trait Pass<R: Rhi>: Sized {
         first_instance: u32,
     );
 
+    fn draw_indexed_indirect_count(
+        &self,
+        command_buffer: &mut R::CommandBuffer,
+        commands: &R::Buffer,
+        commands_offset: u64,
+        count: &R::Buffer,
+        count_offset: u64,
+        max_draw_count: u32,
+    );
+
     fn end(self, command_buffer: &mut R::CommandBuffer);
 }

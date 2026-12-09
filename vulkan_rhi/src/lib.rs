@@ -1,5 +1,7 @@
 mod buffer;
 mod command;
+mod compute_pass;
+mod compute_pipeline;
 mod device;
 mod direct_storage;
 mod format;

@@ -23,6 +23,7 @@ impl<R: Rhi> FrameHeap<R> {
             usage: BufferUsage {
                 storage: true,
                 index: false,
+                indirect: false,
                 copy_source: false,
                 copy_destination: false,
             },
