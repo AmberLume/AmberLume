@@ -53,4 +53,9 @@ impl VulkanBufferState {
         access: AccessFlags2::TRANSFER_WRITE,
         stage: PipelineStageFlags2::CLEAR,
     };
+
+    pub const UPDATE: Self = Self {
+        access: AccessFlags2::TRANSFER_WRITE,
+        stage: PipelineStageFlags2::CLEAR,
+    };
 }

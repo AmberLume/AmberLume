@@ -1,3 +1,4 @@
+use crate::atomic_writes::atomic_writes::AtomicWrites;
 use crate::buffer::buffer::Buffer;
 use crate::command::command_buffer::CommandBuffer;
 use crate::compute_pass::compute_pass::ComputePass;
@@ -27,6 +28,7 @@ pub trait Rhi: Sized + 'static {
     type Image: Image<Self>;
     type Buffer: Buffer<Self>;
     type DirectStorage: DirectStorage<Self>;
+    type AtomicWrites: AtomicWrites<Self>;
     type FrameRing: FrameRing<Self>;
     type Frame: Frame<Self>;
     type CommandBuffer: CommandBuffer<Self>;

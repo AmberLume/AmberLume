@@ -1,3 +1,4 @@
+use crate::atomic_writes::vulkan_atomic_writes::VulkanAtomicWrites;
 use crate::buffer::vulkan_buffer::VulkanBuffer;
 use crate::command::vulkan_command_buffer::VulkanCommandBuffer;
 use crate::compute_pass::vulkan_compute_pass::VulkanComputePass;
@@ -31,6 +32,7 @@ impl Rhi for VulkanRhi {
     type Image = VulkanImage;
     type Buffer = VulkanBuffer;
     type DirectStorage = VulkanDirectStorage;
+    type AtomicWrites = VulkanAtomicWrites;
     type FrameRing = VulkanFrameRing;
     type Frame = VulkanFrame;
     type CommandBuffer = VulkanCommandBuffer;

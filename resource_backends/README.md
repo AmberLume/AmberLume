@@ -9,7 +9,7 @@ The backends of resources and the parts they share. Right now: `MeshBackend`, wh
 ## Why
 
 - **A backend reads its bytes in place.** `write` gets a mesh as it lies in the pack: the `MeshLayout` header, the table of submeshes, the streams in GPU layout. Every stream goes to `DirectStorage` as a slice of the pack, without a copy. Only what depends on where the data landed is built on the CPU: a `Submesh` for every entry of the table and the `Mesh` record.
-- **The record goes last.** The streams and submeshes are sent together, so `DirectStorage` copies them in one batch, and only then waited for. The `Mesh` record at `id.index` is sent after the wait: within a batch the copies have no order, and a frame reads the table without waiting for `DirectStorage`, so a record sent with the data could land before it. `create` fills the whole table with `Mesh::EMPTY` before it returns; `erase` writes `Mesh::EMPTY` back, waits for it, and only then frees the ranges.
+- **The record goes last, through the frame.** The streams and submeshes are sent together, so `DirectStorage` copies them in one batch, and only then waited for. The `Mesh` record at `id.index` goes to `AtomicWrites` after the wait: within a batch the copies have no order, so a record sent with the data could land before it, and `DirectStorage` knows no frames, so a frame could see the table change in the middle. The frame flushes the atomic writes before anything of it reads the table, so the record changes between two frames. `create` queues `Mesh::EMPTY` for the whole table the same way, before any record. `erase` queues `Mesh::EMPTY` and frees the ranges at once: the GPU store erases an id `F` frames after it fell out of use, so no frame in flight reads it, and the id goes back to the store only after `erase`, so a new record for it is queued after the `EMPTY`.
 - **Buffers come in, allocators live inside.** The original buffers are in [`ResourceBuffers`](../resource_buffers/README.md), because terrain shares vertices and indices with models; the backend takes the holder whole and keeps duplicates of the buffers it needs. Its allocators are made from `ResourceBufferLimits`, the same numbers that size the buffers, and nobody else sees them. The table of meshes needs no allocator: a record sits at `id.index`.
 - **For now a mesh is its geometry.** Every submesh takes material 0, the default; skins and bindings are not uploaded, and `Mesh` has no `binding_offset` until they are.
 - **The allocator only counts.** It knows which ranges of its piece are taken, and nothing else: no buffer, no data, no ids. A backend keeps its buffers and writes into the ranges it got, so one allocator serves vertices, indices, bones or anything else.
@@ -22,10 +22,15 @@ The backends of resources and the parts they share. Right now: `MeshBackend`, wh
 ## How
 
 ```rust
-let meshes = MeshBackend::create(direct_storage.duplicate("mesh backend"), &limits, &resource_buffers)?;
+let meshes = MeshBackend::create(
+    direct_storage.duplicate("mesh backend"),
+    atomic_writes.duplicate("mesh backend"),
+    &limits,
+    &resource_buffers,
+)?;
 ```
 
-- `create(direct_storage, limits, resource_buffers)` fills the table and returns a backend for a [`GpuStore`](../gpu_stores/README.md#a-backend), which calls `write`, `erase` and `destroy`.
+- `create(direct_storage, atomic_writes, limits, resource_buffers)` queues the empty table and returns a backend for a [`GpuStore`](../gpu_stores/README.md#a-backend), which calls `write`, `erase` and `destroy`.
 
 ```rust
 let bones = RangeAllocator::create(1000, 100);

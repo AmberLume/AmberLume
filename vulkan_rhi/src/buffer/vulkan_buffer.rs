@@ -24,7 +24,7 @@ pub struct VulkanBuffer {
     description: BufferDescription,
 
     pub(crate) handle: vk::Buffer,
-    allocation: Allocation,
+    pub(crate) allocation: Allocation,
     address: u64,
 }
 

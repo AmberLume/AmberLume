@@ -1,3 +1,4 @@
+mod atomic_writes;
 mod buffer;
 mod command;
 mod compute_pass;
@@ -15,6 +16,7 @@ mod rhi_error;
 mod settings;
 mod target;
 
+pub use atomic_writes::atomic_writes::AtomicWrites;
 pub use buffer::buffer::Buffer;
 pub use buffer::buffer_access::BufferAccess;
 pub use buffer::buffer_description::BufferDescription;

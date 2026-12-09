@@ -1,3 +1,4 @@
+mod atomic_writes;
 mod buffer;
 mod command;
 mod compute_pass;

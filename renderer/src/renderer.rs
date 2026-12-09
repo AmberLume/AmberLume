@@ -9,7 +9,7 @@ use resource_backends::MeshBackend;
 use resource_buffers::ResourceBuffers;
 use resources::ResourceReader;
 use rhi::{
-    CommandBuffer, Device, DirectStorage, Format, Frame, FrameRing, Image, ImageUsage,
+    AtomicWrites, CommandBuffer, Device, DirectStorage, Format, Frame, FrameRing, Image, ImageUsage,
     PhysicalDevice, PhysicalDeviceKind, PresentSettings, RenderSurface, Rhi, Target,
     TargetImage,
 };
@@ -24,6 +24,7 @@ pub struct Renderer<R: Rhi> {
     device: Original<R::Device>,
 
     direct_storage: Original<R::DirectStorage>,
+    atomic_writes: Original<R::AtomicWrites>,
     frame_ring: R::FrameRing,
     target: Option<R::Target>,
 
@@ -186,13 +187,49 @@ impl<R: Rhi> Renderer<R> {
             }
         };
 
+        let atomic_writes = match R::AtomicWrites::create(&device) {
+            Ok(atomic_writes) => Original::create(atomic_writes),
+            Err(error) => {
+                resource_buffers.destroy();
+                graph.destroy();
+
+                if let Err(destroy_error) = frame_ring.destroy() {
+                    warn!(
+                        "Failed to destroy the frame ring after a failed create: {}",
+                        destroy_error
+                    );
+                }
+
+                if let Err(destroy_error) = direct_storage.unwrap().destroy() {
+                    warn!(
+                        "Failed to destroy the direct storage after a failed create: {}",
+                        destroy_error
+                    );
+                }
+
+                if let Err(destroy_error) = device.unwrap().destroy() {
+                    warn!(
+                        "Failed to destroy the device after a failed create: {}",
+                        destroy_error
+                    );
+                }
+
+                drop(physical_device.unwrap());
+                rhi.destroy();
+
+                return Err(error.into());
+            }
+        };
+
         let mesh_backend = match MeshBackend::create(
             direct_storage.duplicate("mesh backend"),
+            atomic_writes.duplicate("mesh backend"),
             &settings.limits,
             &resource_buffers,
         ) {
             Ok(mesh_backend) => mesh_backend,
             Err(error) => {
+                atomic_writes.unwrap().destroy();
                 resource_buffers.destroy();
                 graph.destroy();
 
@@ -238,6 +275,7 @@ impl<R: Rhi> Renderer<R> {
             device,
 
             direct_storage,
+            atomic_writes,
             frame_ring,
             target: None,
 
@@ -345,6 +383,8 @@ impl<R: Rhi> Render for Renderer<R> {
 
         command_buffer.begin()?;
 
+        self.atomic_writes.flush(command_buffer);
+
         self.graph.image_scope().set_target_size(&self.device, image.image().size())?;
         self.graph.image_scope().bind(self.target_image, image.image().duplicate("image scope"));
 
@@ -365,6 +405,7 @@ impl<R: Rhi> Render for Renderer<R> {
             physical_device,
             device,
             direct_storage,
+            atomic_writes,
             frame_ring,
             graph,
             resource_buffers,
@@ -374,6 +415,7 @@ impl<R: Rhi> Render for Renderer<R> {
 
         graph.destroy();
         meshes.destroy();
+        atomic_writes.unwrap().destroy();
         resource_buffers.destroy();
 
         let frame_ring = frame_ring.destroy().map_err(Error::from);

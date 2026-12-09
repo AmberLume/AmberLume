@@ -16,6 +16,7 @@ use resource_buffers::ResourceBuffers;
 use resource_data::chunk::chunk;
 use resource_data::mesh_layout::MeshLayout;
 use resource_data::submesh_layout::SubmeshLayout;
+use rhi::AtomicWrites;
 use rhi::DirectStorage;
 use rhi::Rhi;
 use stores::ResourceId;
@@ -23,6 +24,7 @@ use utils::Duplicate;
 
 pub struct MeshBackend<R: Rhi> {
     direct_storage: Duplicate<R::DirectStorage>,
+    atomic_writes: Duplicate<R::AtomicWrites>,
 
     meshes: Duplicate<R::Buffer>,
     submeshes: Duplicate<R::Buffer>,
@@ -44,12 +46,13 @@ pub struct MeshBackend<R: Rhi> {
 impl<R: Rhi> MeshBackend<R> {
     pub fn create(
         direct_storage: Duplicate<R::DirectStorage>,
+        atomic_writes: Duplicate<R::AtomicWrites>,
         limits: &ResourceBufferLimits,
         resource_buffers: &ResourceBuffers<R>,
     ) -> Result<Self> {
         let meshes = resource_buffers.meshes.duplicate("mesh backend");
 
-        direct_storage.wait(direct_storage.write_buffer(vec![Mesh::EMPTY; limits.meshes as usize], &meshes, 0)?)?;
+        atomic_writes.write_buffer(vec![Mesh::EMPTY; limits.meshes as usize], &meshes, 0)?;
 
         let submesh_allocator = RangeAllocator::create(0, limits.submeshes);
         let submesh_bounds_allocator = RangeAllocator::create(0, limits.submesh_bounds);
@@ -59,6 +62,7 @@ impl<R: Rhi> MeshBackend<R> {
 
         Ok(Self {
             direct_storage,
+            atomic_writes,
 
             meshes,
             submeshes: resource_buffers.submeshes.duplicate("mesh backend"),
@@ -180,20 +184,19 @@ impl<R: Rhi> ResourceBackend for MeshBackend<R> {
 
         let record = Mesh::create(submeshes.offset, submeshes.size);
 
-        self.direct_storage.wait(self.direct_storage.write_buffer(
+        self.atomic_writes.write_buffer(
             [record],
             &self.meshes,
             id.index as u64 * size_of::<Mesh>() as u64,
-        )?)?;
+        )?;
         info!("Uploaded mesh: index: {}, data: {:?}", id.index, record);
 
         Ok(())
     }
 
     fn erase(&self, id: ResourceId) {
-        self.direct_storage
+        self.atomic_writes
             .write_buffer([Mesh::EMPTY], &self.meshes, id.index as u64 * size_of::<Mesh>() as u64)
-            .and_then(|token| self.direct_storage.wait(token))
             .unwrap_or_else(|error| panic!("Failed to erase mesh {}: {}", id.index, error));
 
         if let Some((_, placement)) = self.placements.remove(&id) {

@@ -9,11 +9,11 @@ The RHI: the traits every graphics API backend implements for the renderer. Targ
 ## Why
 
 - **The renderer does not know Vulkan.** It works only through these traits. A new capability is added here first, then implemented in each backend, then used by `renderer`.
-- **One trait per part, one object per trait.** The API itself, a card, the device on it, the render surface, the target, the target's image for a frame, an image, a buffer, direct storage for writes into GPU-only memory, the frame ring, a frame, a command buffer, a pass, a pipeline, a compute pass, a compute pipeline. Each part holds its own state and does its own work. Its whole lifecycle is in its trait (`create`, `reset`, `begin` and `end`, `destroy`); a card and a target image are handed out by the part they belong to; an image is either made by `Image::create` or handed out by a target.
+- **One trait per part, one object per trait.** The API itself, a card, the device on it, the render surface, the target, the target's image for a frame, an image, a buffer, direct storage for writes into GPU-only memory, atomic writes for the few bytes a frame must see whole, the frame ring, a frame, a command buffer, a pass, a pipeline, a compute pass, a compute pipeline. Each part holds its own state and does its own work. Its whole lifecycle is in its trait (`create`, `reset`, `begin` and `end`, `destroy`); a card and a target image are handed out by the part they belong to; an image is either made by `Image::create` or handed out by a target.
 - **Parts are tied by associated types.** `Rhi` names every part of its backend. A part accepts only the parts of the same backend, so a Metal frame cannot reach a Vulkan target. The renderer is `Renderer<R: Rhi>`; every call is static: no `dyn`, no casts.
-- **Buffers and direct storage cross threads.** `Buffer` and `DirectStorage` are `Send + Sync`, and `Rhi` is `'static`: resource backends keep duplicates of them and write from the threads of a GPU store.
+- **Buffers, direct storage and atomic writes cross threads.** `Buffer`, `DirectStorage` and `AtomicWrites` are `Send + Sync`, and `Rhi` is `'static`: resource backends keep duplicates of them and write from the threads of a GPU store.
 - **The renderer sees only the traits.** Inside a backend the parts know each other's concrete types: they read each other's fields and call each other's methods, as in wgpu-hal.
-- **Errors say what can happen in that part.** A part that can fail has its own error type with only the cases it can produce; the frame ring and its frames share `FrameError`.
+- **Errors say what can happen in that part.** A part that can fail has its own error type with only the cases it can produce; the frame ring and its frames share `FrameError`, atomic writes use `DirectStorageError`.
 - **Build flags decide what is compiled, startup flags pick from it.** A build can carry several backends; each compiled backend is its own copy of the renderer.
 - **One contract for every API.** What every API has and the renderer hands around is a part with its own trait: the device, the target, images, passes; buffers, pipelines and acceleration structures join the same way. What APIs do differently or not at all stays inside the backend: barriers, how data is uploaded, queues. A shader reaches a buffer by the address `Buffer::address` gives, carried in push constants; WebGPU has no buffer addresses, how its shaders reach buffers is decided with that backend. Where the API does it itself, as WebGPU tracks barriers, the backend leaves it to the API.
 - **Barriers are the backend's work.** A command knows which resources it touches and how; the backend keeps their states and writes the barriers before the command. The contract has no barrier calls: barriers are a property of the API, not of the renderer. Shaders reach buffers by address, so no command can see which buffers a dispatch or a draw uses: the caller says it with `Buffer::access`, a separate command that states how the next commands use a range of the buffer, and the backend decides the barriers from it.
@@ -29,6 +29,7 @@ let rhi = R::create(settings)?;
 let physical_device = Original::create(rhi.physical_devices()?.remove(0));
 let device = Original::create(R::Device::create(&physical_device)?);
 let direct_storage = R::DirectStorage::create(&device, settings)?;
+let atomic_writes = R::AtomicWrites::create(&device)?;
 let mut frame_ring = R::FrameRing::create(&device)?;
 let render_surface = rhi.render_surface(&surface)?;
 let mut target = R::Target::create(&device, render_surface, PresentSettings::default())?;
@@ -37,6 +38,7 @@ let pipeline = R::Pipeline::create(&device, description)?;
 let frame = frame_ring.acquire(frame_number)?;
 let Some(image) = target.acquire_next_image()? else { return Ok(()) };
 frame.command_buffer().begin()?;
+atomic_writes.flush(frame.command_buffer());
 let attachment = ColorAttachment { image: image.image(), load: LoadOp::Clear(color), store: StoreOp::Store };
 let pass = R::Pass::begin(frame.command_buffer(), &[attachment], None);
 pass.set_viewport(frame.command_buffer(), Offset2D { x: 0, y: 0 }, image.image().size(), 0.0, 1.0);
@@ -67,6 +69,7 @@ target.present(image)?;
 frame_ring.destroy()?;
 target.destroy()?;
 pipeline.destroy();
+atomic_writes.destroy();
 direct_storage.destroy()?;
 device.unwrap().destroy()?;
 drop(physical_device.unwrap());
@@ -86,6 +89,7 @@ rhi.destroy();
 | `Image` | An image that describes itself: its size and format. `Image::create` makes one with its own memory from an `ImageDescription`, `destroy` releases both | `Image::create(&device, description, label)`, `target_image.image()` |
 | `Buffer` | A buffer that describes itself: its size and the address shaders reach it by (`address`). `Buffer::create` makes one with its own memory from a `BufferDescription`, `write` copies data into its memory the CPU sees at an offset, `copy` records into a command buffer a copy of its range into another buffer, `copy_to_image` a copy from an offset into one mip of an image, `fill` records a 32-bit value into a range, `access` states how the next commands use a range of it, `destroy` releases both | `Buffer::create(&device, description, label)` |
 | `DirectStorage` | Writes into `GpuOnly` buffers and into images: `write_buffer` takes the data and a buffer with an offset, `write_image` the data and one mip of an image; both return a `WriteToken` at once, the copy is made later; `wait(token)` blocks until it is done | `DirectStorage::create(&device, settings)` |
+| `AtomicWrites` | Puts small writes into buffers into a frame: `write_buffer` takes the data and a buffer with an offset from any thread and queues it; `flush` records everything queued into the frame's command buffer | `AtomicWrites::create(&device)` |
 | `FrameRing` | Frames in flight: a slot per frame with its command buffer | `FrameRing::create(&device)` |
 | `Frame` | One frame: its command buffer and its submission | `Frame::create(&device)` in the frame ring; the renderer takes it from `frame_ring.acquire(frame_number)` |
 | `CommandBuffer` | The list of a frame's commands: `reset`, `begin` and `end` of its recording, other parts write into it in between; `acquire` resets it, the renderer begins it, `Frame::submit` ends it | `CommandBuffer::create(&device)` in the frame; the renderer takes it from `frame.command_buffer()` |
@@ -104,13 +108,14 @@ rhi.destroy();
 - **Commands move their resources, the backend writes the barriers.** A command knows what it touches and how: `Pass::begin` draws into its images, `Frame::submit` hands the target image over to be shown. The backend keeps the state of every resource and writes the barrier into the command buffer before the command. An API that tracks states itself writes nothing.
 - **States belong to the device.** Resources are created from the device, so their states live there too: two renderers on two devices never share states. A resource gets its state when it is made; a new image is undefined.
 - **`LoadOp` and `StoreOp` come with every attachment of a pass.** `Clear(value)` (a `ClearColor` for a color image, the depth as `f32` for a depth image), `Load` or `DontCare` for the old contents, `Store` or `DontCare` for the new ones. `Load` reads what an earlier pass of the same frame drew: a freshly acquired image is undefined.
-- **A part made from another keeps a `Duplicate` of it.** `create` returns the part itself; whoever keeps it wraps it in an `Original` from `utils` and passes `&Original` to the parts made from it: the card to `Device::create`, the device to `Target`, `Image`, `Buffer`, `DirectStorage`, `FrameRing`, `Frame` and `CommandBuffer`. Cards and render surfaces keep a duplicate of the RHI's instance.
+- **A part made from another keeps a `Duplicate` of it.** `create` returns the part itself; whoever keeps it wraps it in an `Original` from `utils` and passes `&Original` to the parts made from it: the card to `Device::create`, the device to `Target`, `Image`, `Buffer`, `DirectStorage`, `AtomicWrites`, `FrameRing`, `Frame` and `CommandBuffer`. Cards and render surfaces keep a duplicate of the RHI's instance.
 - **Parts are destroyed before the part they come from.** `unwrap` gives a part back for its `destroy` and panics while a duplicate of it is alive, naming each holder by its label and line; the RHI's `destroy` panics the same way while a card or a render surface lives. A card has no `destroy`: it is unwrapped and dropped after its device, and the cards not picked are dropped before the RHI.
 - **The target owns its render surface.** `Target::destroy` destroys it, and so does a failed `Target::create`.
 - **Present settings are preference lists.** The backend takes the first entry the target supports, none supported is `TargetError::Unsupported`. `PresentSettings::default()` holds the defaults; the backend has no defaults and no fallbacks of its own.
 - **An image is passed as itself, `&Rhi::Image`, not by an id;** the backend keeps its state by that image.
 - **`DirectStorage` writes into `GpuOnly` memory.** `write_buffer` and `write_image` take the data by value: a `Vec`, an array, an `Arc<[T]>`, a mapped file, whatever owns it. The backend copies it later through its staging buffer, so the caller makes no copy of its own. The buffer comes as `&Duplicate`, so whoever got a piece of a shared buffer writes into it; the image comes as `&Original`. Until the copy is done the backend keeps a duplicate of either, so it cannot be destroyed under the copy. A write never blocks and returns a `WriteToken` at once; `wait(token)` blocks until the copy is done and the duplicate is dropped. Data larger than the staging buffer is `DirectStorageError::ExceedsStaging`.
 - **`write_image` writes one mip level whole,** every layer of it. The data is that level already in the image's format, tightly packed, layer after layer: its size is not checked against the level. The image needs `copy_destination` in its usage. It is left in the state for copying, and the frame moves it into the state it needs on first use.
+- **`AtomicWrites` changes what a frame reads between two frames.** Some data must change all at once, never in the middle of a frame: the record that points a mesh at its uploaded data, an index switched to a new resource. Direct storage copies on its own queue and knows no frames, so such a write goes through atomic writes. `write_buffer` takes the data by value, as direct storage does, and a buffer with an offset, from any thread, and only queues it: there is no token and nothing to wait for. Data larger than its staging buffer is `DirectStorageError::ExceedsStaging`. `flush(command_buffer)` records everything queued, in order, into the frame's command buffer before the frame's own commands; a write queued after it goes into the next frame. It is for a few bytes, a record or a table, not for images or bulk data. The destination needs `copy_destination`; the offset and the size are multiples of 4. The write states itself to the barriers; readers state their reads with `access`.
 - **Where a buffer's memory lives is said by its description.** `MemoryLocation` is `CpuToGpu` (data written by the CPU and read by the GPU), `GpuOnly` or `GpuToCpu` (read back). `Buffer::write` copies straight into memory the CPU sees; `GpuOnly` memory is written only through `DirectStorage`, and `Buffer::write` into it panics. `write` takes the buffer by `&`, as WebGPU's `writeBuffer` does: several parts of one buffer are written while others are held, each into its own range. A shader reaches the buffer by its address: `address` gives it, push constants carry it.
 - **A pipeline is built before it is drawn with, and `create` blocks.** The caller reads the compiled shader code itself and hands it over in `PipelineStage`; there is no pipeline cache yet.
 - **A pass draws into the images it was begun with.** The render area is the size of the first color image, or of the depth image when there are no colors; a pass with no images panics. `begin` sets no viewport and no scissor: `set_viewport` (an area and a depth range) and `set_scissor` (an area) are called before drawing, and each draw can have its own, as the interface needs.
@@ -134,7 +139,7 @@ rhi.destroy();
 | `ImageError` | `OutOfMemory`, `Unexpected` |
 | `BufferError` | `OutOfMemory`, `Unexpected` |
 | `PipelineError` | `OutOfMemory`, `Unexpected`; the graphics and the compute pipeline share it |
-| `DirectStorageError` | `ExceedsStaging`, `DeviceLost`, `OutOfMemory`, `Unexpected` |
+| `DirectStorageError` | `ExceedsStaging`, `DeviceLost`, `OutOfMemory`, `Unexpected`; atomic writes share it and never return `DeviceLost` |
 
 `Unexpected` carries what the API returned when it fits no other case.
 
@@ -205,6 +210,7 @@ ColorWriteMask { red, green, blue, alpha }
 | `Buffer::copy_to_image` | `vkCmdCopyBufferToImage` | `CopyTextureRegion` from a placed footprint | `copyFromBuffer` to a texture, of a blit encoder | `copyBufferToTexture` of the command encoder |
 | `Buffer::address` | `vkGetBufferDeviceAddress`, read once at creation | `GetGPUVirtualAddress` | `gpuAddress` (Metal 3) | none: WebGPU has no buffer addresses |
 | `DirectStorage` | a staging buffer, `vkCmdCopyBuffer` and `vkCmdCopyBufferToImage` on the transfer queue from its own thread; the queue's timeline for the GPU, a second timeline for finished writes | DirectStorage's `IDStorageQueue` with `EnqueueSignal` on a fence, or a copy queue with an upload heap | a shared buffer and a blit encoder | `GPUQueue.writeBuffer` and `writeTexture`, `onSubmittedWorkDone` |
+| `AtomicWrites` | each write through a staging buffer, then `vkCmdUpdateBuffer` from it into the frame's command buffer, at most 64 KB a command | `WriteBufferImmediate`, or an upload buffer and `CopyBufferRegion` in the frame's command list | a shared buffer and a blit copy at the start of the frame's command buffer | `GPUQueue.writeBuffer` before the frame's submit |
 | `FrameRing` | a command pool per slot, a wait on the timeline | a command allocator per slot, a wait on the fence | a command buffer per frame from the queue, a wait on the shared event | a command encoder per frame; nothing to wait on: the browser paces frames, `onSubmittedWorkDone` reports finished work |
 | `Frame::submit` | `vkQueueSubmit2`: waits on the image, signals it drawn and the timeline | `ExecuteCommandLists`, `Signal` | `commit`, `encodeSignalEvent` | `GPUQueue.submit` |
 | `Pass` | `vkCmdBeginRendering` with load and store ops | `BeginRenderPass` with beginning and ending access | a render command encoder from a render pass descriptor | `beginRenderPass` with `loadOp` and `storeOp` |
@@ -214,6 +220,6 @@ ColorWriteMask { red, green, blue, alpha }
 | `ComputePipeline` | `vkCreateComputePipelines` with a layout of push constants only | `CreateComputePipelineState` | `MTLComputePipelineState` | `createComputePipeline` |
 | `ComputePass` | nothing to begin or end; `vkCmdBindPipeline`, `vkCmdPushConstants`, `vkCmdDispatch` | `SetPipelineState`, `SetComputeRoot32BitConstants`, `Dispatch` | a compute command encoder: `setComputePipelineState`, `setBytes`, `dispatchThreadgroups` | `beginComputePass`, `setPipeline`, `dispatchWorkgroups` |
 | `Buffer::fill` | `vkCmdFillBuffer` | no fill: `ClearUnorderedAccessViewUint` or a copy | `fillBuffer` of a blit encoder | `clearBuffer`, zeroes only |
-| Barriers | `vkCmdPipelineBarrier2` with layouts, access and stages, written by the backend before the command that needs them; for buffers over the ranges `access` stated and `fill` wrote | `ResourceBarrier` with resource states, or enhanced barriers with layout, access and sync | nothing for tracked resources: Metal tracks hazards itself; stage barriers on the encoder for untracked resources and in Metal 4 | nothing: WebGPU tracks resource usage itself |
+| Barriers | `vkCmdPipelineBarrier2` with layouts, access and stages, written by the backend before the command that needs them; for buffers over the ranges `access` stated and `fill` and atomic writes wrote | `ResourceBarrier` with resource states, or enhanced barriers with layout, access and sync | nothing for tracked resources: Metal tracks hazards itself; stage barriers on the encoder for untracked resources and in Metal 4 | nothing: WebGPU tracks resource usage itself |
 
 MoltenVK runs the Vulkan backend on Metal through the portability extensions, which the backend enables when they are offered; a native Metal backend would be its own crate.
