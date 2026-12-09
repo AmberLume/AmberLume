@@ -19,7 +19,7 @@ ai_tools/vk-run.sh
 
 | Tool | Script | What it does | Guide |
 |------|--------|--------------|-------|
-| **build-assets** | `build-assets.sh` | Run the asset/shader builder (`cargo run -p builder`); regenerate `target/generated/resources.rs`; optionally grep it for a generated symbol. | [docs/build-assets.md](docs/build-assets.md) |
+| **build-assets** | `build-assets.sh` | Run the asset/shader builder (`cargo run -p builder`); regenerate each crate's manifest in `target/generated/<crate>/`; optionally grep them for a generated symbol. | [docs/build-assets.md](docs/build-assets.md) |
 | **smoke-run** | `smoke-run.sh` | Build the `desktop` app and run it for a few seconds (auto-closed via `timeout`); capture logs; report whether it started and rendered. | [docs/smoke-run.md](docs/smoke-run.md) |
 | **vk-run** | `vk-run.sh` | Same launch with **all Vulkan validation** enabled, then scan the log for validation findings. | [docs/vk-run.md](docs/vk-run.md) |
 
@@ -28,11 +28,12 @@ ai_tools/vk-run.sh
 ## Project quick facts (the gotchas these tools encode)
 
 - **Builder is manual.** `cargo run -p builder` is **not** wired into `cargo
-  build` (the only `build.rs` just touches an empty manifest). Re-run it after
-  adding/renaming any shader or asset, or the engine references **stale**
+  build`, and a fresh checkout does not compile until it has run once. Re-run it
+  after adding/renaming any shader or asset, or the engine references **stale**
   constants. See [docs/build-assets.md](docs/build-assets.md).
-- **Generated symbols live in** `target/generated/resources.rs` — read it to find
-  a constant name (e.g. `shaders::MAIN_FRAG`). Names are the file stem,
+- **Generated symbols live in** `target/generated/<crate>/resources.rs`, one per
+  crate with resources in its `assets/` — read them to find a constant name (e.g.
+  `shaders::MAIN` of `amber_lume`, `meshes::FOX` of `core`). Names are the file stem,
   uppercased, non-alphanumerics → `_`, duplicates suffixed `_0/_1`.
 - **Build output dir is `target/build`** (overridden in `.cargo/config.toml`), so
   the desktop binary is `target/build/debug/desktop`, **not** `target/debug`.

@@ -12,7 +12,7 @@ use resources::AnimationResource;
 use resources::ResourceKey;
 use amber_lume::data::scene_data::{BodyTypeData, EntityPlaceholderData};
 use physics::BodyType;
-use amber_lume::resource_manifest::{animations, meshes, scenes};
+use crate::resource_manifest::{animations, meshes, scenes};
 use resources::SceneLoader;
 use amber_lume::world::components::scale_component::ScaleComponent;
 use amber_lume::world::components::camera_component::CameraComponent;

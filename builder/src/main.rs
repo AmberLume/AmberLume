@@ -10,6 +10,7 @@ mod manifest;
 mod cache;
 mod schema;
 mod resource_key;
+mod cargo_metadata;
 use std::collections::HashMap;
 use std::fs::{create_dir_all, read, remove_file};
 use std::path::{Path, PathBuf};
@@ -22,6 +23,7 @@ use alpaca::packer::alpaca_writer::AlpacaWriter;
 use build_paths::BuildPaths;
 use crate::build_target::targets_from;
 use crate::build_task::{BuildTask, RouteTarget};
+use crate::cargo_metadata::{packages, Package};
 use crate::cache::Cache;
 use crate::dispatcher::Dispatcher;
 use crate::manifest::{generate_manifest, Category};
@@ -33,7 +35,8 @@ use crate::tracing::Tracing;
 fn main() -> Result<()> {
     Tracing::initialize();
 
-    let paths = BuildPaths::new("lume/core")?;
+    let paths = BuildPaths::new()?;
+    let packages = packages(&paths.root)?;
 
     ParamSchema::amberlume().emit(&paths.schema_descriptor)?;
     info!("Wrote parameter schema descriptor to {}", paths.schema_descriptor.display());
@@ -43,8 +46,13 @@ fn main() -> Result<()> {
 
     let mut build_targets = Vec::new();
 
-    build_targets.extend(targets_from(&paths.resources, &["shaders"], &paths.alpaca, &["shader"]));
-    build_targets.extend(targets_from(&paths.prebuild, &["assets"], &paths.alpaca, &["gltf"]));
+    for package in &packages {
+        let assets = package.manifest_path.parent().unwrap().join("assets");
+        let prebuild = paths.prebuild.join(&package.name);
+
+        build_targets.extend(targets_from(&package.name, &assets, &["shaders"], &paths.alpaca, &["shader"]));
+        build_targets.extend(targets_from(&package.name, &prebuild, &["models"], &paths.alpaca, &["gltf"]));
+    }
 
     build_targets.into_par_iter().for_each(|build_target| {
         info!("Working on: {:?}...", build_target.relative_full());
@@ -77,7 +85,7 @@ fn main() -> Result<()> {
         }
     }
 
-    pack_all(&paths)?;
+    pack_all(&paths, &packages)?;
 
     let (untouched, touched, new) = cache.summary();
     info!(
@@ -108,7 +116,7 @@ const CATEGORY_SPECS: &[CategorySpec] = &[
     CategorySpec { module: "textures", handle: "TextureResource", extension: "ktx2", align: 64 },
 ];
 
-fn pack_all(paths: &BuildPaths) -> Result<()> {
+fn pack_all(paths: &BuildPaths, packages: &[Package]) -> Result<()> {
     let source_path = &paths.alpaca;
 
     let mut buckets: HashMap<&'static str, Vec<PathBuf>> = HashMap::new();
@@ -133,7 +141,7 @@ fn pack_all(paths: &BuildPaths) -> Result<()> {
 
     create_dir_all(&target_path)?;
 
-    let mut categories = Vec::new();
+    let mut package_categories: HashMap<&str, Vec<Category>> = HashMap::new();
     let mut keys = HashMap::new();
 
     for spec in CATEGORY_SPECS {
@@ -143,15 +151,27 @@ fn pack_all(paths: &BuildPaths) -> Result<()> {
         let mut alpaca = AlpacaWriter::create(spec.module, &target_path, spec.align)?;
         pack_files(&mut alpaca, &source_path, &files, &mut keys)?;
 
-        categories.push(Category {
-            module: spec.module,
-            handle: spec.handle,
-            files,
-        });
+        for package in packages {
+            let package_files: Vec<PathBuf> = files.iter()
+                .filter(|file| file.starts_with(&package.name))
+                .cloned()
+                .collect();
+
+            if !package_files.is_empty() {
+                package_categories.entry(&package.name).or_default().push(Category {
+                    module: spec.module,
+                    handle: spec.handle,
+                    files: package_files,
+                });
+            }
+        }
     }
 
     let generated_dir = paths.alpaca.parent().unwrap();
-    generate_manifest(generated_dir, &categories)?;
+
+    for (package, categories) in &package_categories {
+        generate_manifest(generated_dir, package, categories)?;
+    }
 
     Ok(())
 }

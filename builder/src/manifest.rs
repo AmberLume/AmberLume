@@ -1,11 +1,11 @@
 use std::collections::HashMap;
-use std::fs::write;
+use std::fs::{create_dir_all, write};
 use std::path::{Path, PathBuf};
 use anyhow::Result;
 use crate::resource_key::resource_key;
 
 const INDENT: &str = "    ";
-const GROUP_DEPTH: usize = 2;
+const GROUP_DEPTH: usize = 3;
 
 pub struct Category {
     pub module: &'static str,
@@ -13,16 +13,10 @@ pub struct Category {
     pub files: Vec<PathBuf>,
 }
 
-pub fn generate_manifest(generated_dir: &Path, categories: &[Category]) -> Result<()> {
-    let mut source = String::new();
+pub fn generate_manifest(generated_dir: &Path, package: &str, categories: &[Category]) -> Result<()> {
+    let manifest_dir = generated_dir.join(package);
 
-    source.push_str("use resources::{");
-    let mut handles: Vec<&str> = categories.iter().map(|c| c.handle).collect();
-    handles.push("ResourceKey");
-    handles.sort_unstable();
-    handles.dedup();
-    source.push_str(&handles.join(", "));
-    source.push_str("};\n\n");
+    let mut source = String::new();
 
     for category in categories {
         let mut entries: Vec<(Vec<String>, String, u64)> = category.files
@@ -37,7 +31,8 @@ pub fn generate_manifest(generated_dir: &Path, categories: &[Category]) -> Resul
         source.push('\n');
     }
 
-    write(generated_dir.join("resources.rs"), source)?;
+    create_dir_all(&manifest_dir)?;
+    write(manifest_dir.join("resources.rs"), source)?;
 
     Ok(())
 }
@@ -46,12 +41,12 @@ fn write_module(source: &mut String, name: &str, handle: &str, depth: usize, ent
     let indent = INDENT.repeat(depth);
 
     source.push_str(&format!("{}pub mod {} {{\n", indent, name));
-    source.push_str(&format!("{}{}use super::{{{}, ResourceKey}};\n", indent, INDENT, handle));
 
     let split = entries.partition_point(|(modules, _, _)| modules.len() == depth);
     let (constants, nested) = entries.split_at(split);
 
     if !constants.is_empty() {
+        source.push_str(&format!("{}{}use resources::{{{}, ResourceKey}};\n", indent, INDENT, handle));
         source.push('\n');
     }
 
@@ -122,5 +117,32 @@ fn disambiguate(entries: &mut [(Vec<String>, String, u64)]) {
             *index += 1;
             *name = suffixed;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{generate_manifest, Category};
+    use crate::resource_key::resource_key;
+    use std::env::temp_dir;
+    use std::fs::{read_to_string, remove_dir_all};
+    use std::path::PathBuf;
+
+    #[test]
+    fn a_package_shader_is_named_without_its_package_and_program_directories() {
+        let generated_dir = temp_dir().join("builder_manifest_package_shader");
+        let path = PathBuf::from("amber_lume/shaders/main/main.spv");
+        let categories = [Category { module: "shaders", handle: "ShaderResource", files: vec![path.clone()] }];
+
+        generate_manifest(&generated_dir, "amber_lume", &categories).unwrap();
+
+        let source = read_to_string(generated_dir.join("amber_lume").join("resources.rs")).unwrap();
+        remove_dir_all(&generated_dir).unwrap();
+
+        assert!(source.contains(&format!(
+            "pub const MAIN: ShaderResource = ShaderResource {{ key: ResourceKey::new(0x{:016x}) }};",
+            resource_key(&path).value,
+        )));
+        assert!(!source.contains("pub mod main"));
     }
 }

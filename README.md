@@ -80,7 +80,7 @@ Transforms raw source assets — `.gltf` models, Slang shaders, PNG textures —
 
 **How it works**
 
-`main.rs` scans the `resources/` directory and dispatches a `BuildTarget` per file through a chain of processors:
+Resources belong to the crate that holds them, in its `assets/`: Slang programs in `assets/shaders/`, Blender content in `assets/models/`. `main.rs` takes the crate list from `cargo metadata`, then the `.shader` files of every crate and the glTF files the Blender export wrote for it into `target/generated/prebuild/<package>/models/`, and dispatches a `BuildTarget` per file through a chain of processors:
 
 ```
 RouteTargetProcessor
@@ -93,20 +93,20 @@ RouteTargetProcessor
 
 Processors run in parallel via `rayon`. Each processor may enqueue downstream tasks (e.g. extracting a glTF file enqueues one WriteFile task per extracted asset type). A `DashMap`-backed `Dispatcher` tracks completion with an `AtomicUsize` counter and a `Condvar` for `wait_all()`.
 
-Final step: `pack_all()` calls `AlpacaWriter` once per asset type to bundle the generated intermediates into `distribution/assets/*.alpaca`.
+Final step: `pack_all()` calls `AlpacaWriter` once per asset type to bundle the generated intermediates into `distribution/assets/*.alpaca`, then writes a typed key manifest per crate, `target/generated/<package>/resources.rs`, which the crate includes from `src/resource_manifest.rs`. A key is the package name plus the path inside `assets`: `amber_lume/shaders/main/main.spv`, `core/models/boxes/box_red.MESH`; keys the builder writes inside the data (a scene's meshes, a material's textures) carry the package too. Another crate uses these resources through the owner's manifest, e.g. `core::resource_manifest::meshes::FOX`.
 
 **Output layout**
 
 ```
-generated/alpaca/
-  meshes/*.MESH
-  scenes/*.SCENE
-  skeletons/*.SKELETON
-  animations/*.ANIMATION
-  materials/*.MATERIAL
-  physical_bodies/*.PHYSICAL_BODY
-  shaders/*.spv
-  textures/*.ktx2
+generated/alpaca/<package>/
+  models/**/*.MESH
+  models/**/*.SCENE
+  models/**/*.SKELETON
+  models/**/*.ANIMATION
+  models/**/*.MATERIAL
+  models/**/*.PHYSICAL_BODY
+  models/**/*.ktx2
+  shaders/**/*.spv
 
 distribution/assets/
   meshes.alpaca
@@ -213,8 +213,8 @@ Thin adapter between the Android NDK and `lume/core`. Built as a `cdylib`, loade
 ## Building
 
 ```bash
-# Split a downloaded original (assets/originals/) into skeleton, character and one-file-per-clip animations
-blender -b -P blender/ingest_asset.py -- --original lume/core/resources/assets/originals/fox.blend --name fox
+# Split a downloaded original (assets/models/originals/) into skeleton, character and one-file-per-clip animations
+blender -b -P blender/ingest_asset.py -- --original lume/core/assets/models/originals/fox.blend --name fox
 ```
 
 ```bash
