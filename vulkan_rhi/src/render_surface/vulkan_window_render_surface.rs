@@ -32,7 +32,7 @@ impl VulkanWindowRenderSurface {
         let handle = unsafe {
             create_surface(
                 &instance.entry,
-                &instance.instance,
+                &instance.instance.handle,
                 surface.display,
                 surface.window,
                 None,

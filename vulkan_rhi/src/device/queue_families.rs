@@ -11,7 +11,7 @@ pub(crate) struct QueueFamilies {
 impl QueueFamilies {
     pub fn find(instance: &VulkanInstance, physical_device: PhysicalDevice) -> Option<Self> {
         let properties = unsafe {
-            instance.instance.get_physical_device_queue_family_properties(physical_device)
+            instance.instance.handle.get_physical_device_queue_family_properties(physical_device)
         };
 
         let mut graphics = None;

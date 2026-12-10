@@ -6,6 +6,7 @@ edition = "2024"
 [dependencies]
 math = { path = "../math" }
 rhi = { path = "../rhi" }
+rollback = { path = "../rollback" }
 utils = { path = "../utils" }
 anyhow = { workspace = true }
 

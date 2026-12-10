@@ -17,6 +17,7 @@ use rhi::{
     Buffer, BufferDescription, BufferUsage, CommandBuffer, DirectStorage, DirectStorageError,
     MemoryLocation, RhiSettings, WriteToken,
 };
+use rollback::rollback;
 use std::mem::size_of_val;
 use std::sync::mpsc::{Sender, channel};
 use std::thread::{Builder, JoinHandle};
@@ -75,24 +76,28 @@ impl VulkanDirectStorage {
 }
 
 impl DirectStorage<VulkanRhi> for VulkanDirectStorage {
+    #[rollback]
     fn create(
         device: &Original<VulkanDevice>,
         settings: RhiSettings,
     ) -> Result<Self, DirectStorageError> {
-        let queue = match device.physical_device.queue_families.transfer {
-            Some(family) => VulkanQueue::create(
-                &device.handle,
-                device.debug_utils.as_ref(),
-                family,
-                "transfer",
-            ),
-            None => device.queues.graphics.share(
-                &device.handle,
-                device.debug_utils.as_ref(),
-                "transfer",
-            ),
-        }
-        .map_err(device_direct_storage_error)?;
+        let queue = rollback!(
+            match device.physical_device.queue_families.transfer {
+                Some(family) => VulkanQueue::create(
+                    &device.handle,
+                    device.debug_utils.as_ref(),
+                    family,
+                    "transfer",
+                ),
+                None => device.queues.graphics.share(
+                    &device.handle,
+                    device.debug_utils.as_ref(),
+                    "transfer",
+                ),
+            }
+            .map_err(device_direct_storage_error)?,
+            queue.destroy(&device.handle)
+        );
 
         let description = BufferDescription {
             size: settings.staging_size,
@@ -106,43 +111,27 @@ impl DirectStorage<VulkanRhi> for VulkanDirectStorage {
             location: MemoryLocation::CpuToGpu,
         };
 
-        let staging = match VulkanBuffer::create(device, description, "staging") {
-            Ok(staging) => staging,
-            Err(error) => {
-                queue.destroy(&device.handle);
+        let staging = rollback!(
+            Original::create(
+                VulkanBuffer::create(device, description, "staging").map_err(buffer_direct_storage_error)?
+            ),
+            staging.unwrap().destroy()
+        );
 
-                return Err(buffer_direct_storage_error(error));
-            }
-        };
+        let command_buffer = rollback!(
+            VulkanCommandBuffer::create(device, &queue).map_err(command_buffer_direct_storage_error)?,
+            command_buffer.destroy()
+        );
 
-        let command_buffer = match VulkanCommandBuffer::create(device, &queue) {
-            Ok(command_buffer) => command_buffer,
-            Err(error) => {
-                staging.destroy();
-                queue.destroy(&device.handle);
-
-                return Err(command_buffer_direct_storage_error(error));
-            }
-        };
-
-        let semaphore = match TimelineSemaphore::create(
-            &device.handle,
-            device.debug_utils.as_ref(),
-            "direct storage",
-        ) {
-            Ok(semaphore) => Original::create(semaphore),
-            Err(error) => {
-                command_buffer.destroy();
-                staging.destroy();
-                queue.destroy(&device.handle);
-
-                return Err(device_direct_storage_error(error));
-            }
-        };
+        let semaphore = rollback!(
+            Original::create(
+                TimelineSemaphore::create(&device.handle, device.debug_utils.as_ref(), "direct storage")
+                    .map_err(device_direct_storage_error)?
+            ),
+            semaphore.unwrap().destroy(&device.handle)
+        );
 
         let (requests, receiver) = channel();
-
-        let staging = Original::create(staging);
 
         let worker = DirectStorageWorker {
             device: device.duplicate("direct storage worker"),

@@ -5,6 +5,7 @@ use crate::resource_scope::buffer_slice_source::BufferSliceSource;
 use crate::resource_scope::frame_heap::FrameHeap;
 use crate::virtual_slice::virtual_slice::VirtualSlice;
 use rhi::{Buffer, BufferDescription, BufferError, BufferUsage, MemoryLocation, Rhi};
+use rollback::rollback;
 use std::collections::HashMap;
 use std::sync::OnceLock;
 use utils::{Duplicate, Original};
@@ -18,51 +19,51 @@ pub struct BufferSliceScope<R: Rhi> {
 }
 
 impl<R: Rhi> BufferSliceScope<R> {
+    #[rollback]
     pub fn create(
         device: &Original<R::Device>,
         frames_in_flight: u32,
         settings: GraphSettings,
     ) -> Result<Self, BufferError> {
-        let cpu_to_gpu_heap = FrameHeap::create(
-            device,
-            frames_in_flight,
-            BufferDescription {
-                size: settings.initial_cpu_to_gpu_heap_size,
-                usage: BufferUsage {
-                    storage: true,
-                    index: false,
-                    indirect: false,
-                    copy_source: false,
-                    copy_destination: false,
+        let cpu_to_gpu_heap = rollback!(
+            FrameHeap::create(
+                device,
+                frames_in_flight,
+                BufferDescription {
+                    size: settings.initial_cpu_to_gpu_heap_size,
+                    usage: BufferUsage {
+                        storage: true,
+                        index: false,
+                        indirect: false,
+                        copy_source: false,
+                        copy_destination: false,
+                    },
+                    location: MemoryLocation::CpuToGpu,
                 },
-                location: MemoryLocation::CpuToGpu,
-            },
-            "cpu to gpu heap",
-        )?;
+                "cpu to gpu heap",
+            )?,
+            cpu_to_gpu_heap.destroy()
+        );
 
-        let gpu_only_heap = match FrameHeap::create(
-            device,
-            frames_in_flight,
-            BufferDescription {
-                size: settings.initial_gpu_only_heap_size,
-                usage: BufferUsage {
-                    storage: true,
-                    index: false,
-                    indirect: true,
-                    copy_source: false,
-                    copy_destination: true,
+        let gpu_only_heap = rollback!(
+            FrameHeap::create(
+                device,
+                frames_in_flight,
+                BufferDescription {
+                    size: settings.initial_gpu_only_heap_size,
+                    usage: BufferUsage {
+                        storage: true,
+                        index: false,
+                        indirect: true,
+                        copy_source: false,
+                        copy_destination: true,
+                    },
+                    location: MemoryLocation::GpuOnly,
                 },
-                location: MemoryLocation::GpuOnly,
-            },
-            "gpu only heap",
-        ) {
-            Ok(gpu_only_heap) => gpu_only_heap,
-            Err(error) => {
-                cpu_to_gpu_heap.destroy();
-
-                return Err(error);
-            }
-        };
+                "gpu only heap",
+            )?,
+            gpu_only_heap.destroy()
+        );
 
         Ok(Self {
             slices: HashMap::new(),

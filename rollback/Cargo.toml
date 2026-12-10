@@ -1,0 +1,13 @@
+[package]
+name = "rollback"
+version = "0.0.1"
+edition = "2024"
+
+[dependencies]
+proc-macro2 = { workspace = true }
+quote = { workspace = true }
+syn = { workspace = true }
+
+[lib]
+path = "src/lib.rs"
+proc-macro = true

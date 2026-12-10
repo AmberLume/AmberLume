@@ -3,6 +3,7 @@ use crate::frame::vulkan_frame::VulkanFrame;
 use crate::vulkan_rhi::VulkanRhi;
 use logger::{info, warn};
 use rhi::{Frame, FrameError, FrameRing};
+use rollback::rollback;
 use utils::Original;
 
 pub struct VulkanFrameRing {
@@ -10,25 +11,20 @@ pub struct VulkanFrameRing {
 }
 
 impl FrameRing<VulkanRhi> for VulkanFrameRing {
+    #[rollback]
     fn create(device: &Original<VulkanDevice>) -> Result<Self, FrameError> {
         let count = device.physical_device.instance.frames_in_flight;
 
-        let mut frames = Vec::with_capacity(count as usize);
-
-        for _ in 0..count {
-            match VulkanFrame::create(device) {
-                Ok(frame) => frames.push(frame),
-                Err(error) => {
-                    for frame in frames {
-                        if let Err(destroy_error) = frame.destroy() {
-                            warn!("Failed to destroy a frame after a failed create: {}", destroy_error);
-                        }
+        let frames: Vec<VulkanFrame> = (0..count).map(|_| {
+            rollback!(
+                VulkanFrame::create(device)?,
+                |frame| {
+                    if let Err(destroy_error) = frame.destroy() {
+                        warn!("Failed to destroy a frame after a failed create: {}", destroy_error);
                     }
-
-                    return Err(error);
-                }
-            }
-        }
+                },
+            )
+        }).collect();
 
         info!("Frame ring created: {} frames", count);
 

@@ -5,6 +5,7 @@ edition = "2024"
 
 [dependencies]
 rhi = { path = "../rhi" }
+rollback = { path = "../rollback" }
 logger = { path = "../logger" }
 math = { path = "../math" }
 surface = { path = "../surface" }

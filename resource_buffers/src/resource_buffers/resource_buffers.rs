@@ -6,6 +6,7 @@ use gpu_layout::VertexNormalTangent;
 use gpu_layout::VertexPosition;
 use gpu_layout::VertexUv;
 use rhi::{Buffer, BufferDescription, BufferError, BufferUsage, MemoryLocation, Rhi};
+use rollback::rollback;
 use utils::Original;
 
 pub struct ResourceBuffers<R: Rhi> {
@@ -19,6 +20,7 @@ pub struct ResourceBuffers<R: Rhi> {
 }
 
 impl<R: Rhi> ResourceBuffers<R> {
+    #[rollback]
     pub fn create(device: &Original<R::Device>, limits: &ResourceBufferLimits) -> Result<Self, BufferError> {
         let usage = BufferUsage {
             storage: true,
@@ -33,106 +35,49 @@ impl<R: Rhi> ResourceBuffers<R> {
             usage,
             location: MemoryLocation::GpuOnly,
         };
-        let meshes = R::Buffer::create(device, description, "meshes")?;
+        let meshes = rollback!(R::Buffer::create(device, description, "meshes")?, meshes.destroy());
 
         let description = BufferDescription {
             size: limits.submeshes as u64 * size_of::<Submesh>() as u64,
             usage,
             location: MemoryLocation::GpuOnly,
         };
-        let submeshes = match R::Buffer::create(device, description, "submeshes") {
-            Ok(submeshes) => submeshes,
-            Err(error) => {
-                meshes.destroy();
-
-                return Err(error);
-            }
-        };
+        let submeshes = rollback!(R::Buffer::create(device, description, "submeshes")?, submeshes.destroy());
 
         let description = BufferDescription {
             size: limits.submesh_bounds as u64 * size_of::<SubmeshBounds>() as u64,
             usage,
             location: MemoryLocation::GpuOnly,
         };
-        let submesh_bounds = match R::Buffer::create(device, description, "submesh bounds") {
-            Ok(submesh_bounds) => submesh_bounds,
-            Err(error) => {
-                submeshes.destroy();
-                meshes.destroy();
-
-                return Err(error);
-            }
-        };
+        let submesh_bounds = rollback!(R::Buffer::create(device, description, "submesh bounds")?, submesh_bounds.destroy());
 
         let description = BufferDescription {
             size: limits.indices as u64 * size_of::<u32>() as u64,
             usage: BufferUsage { index: true, ..usage },
             location: MemoryLocation::GpuOnly,
         };
-        let indices = match R::Buffer::create(device, description, "indices") {
-            Ok(indices) => indices,
-            Err(error) => {
-                submesh_bounds.destroy();
-                submeshes.destroy();
-                meshes.destroy();
-
-                return Err(error);
-            }
-        };
+        let indices = rollback!(R::Buffer::create(device, description, "indices")?, indices.destroy());
 
         let description = BufferDescription {
             size: limits.vertices as u64 * size_of::<VertexPosition>() as u64,
             usage,
             location: MemoryLocation::GpuOnly,
         };
-        let positions = match R::Buffer::create(device, description, "positions") {
-            Ok(positions) => positions,
-            Err(error) => {
-                indices.destroy();
-                submesh_bounds.destroy();
-                submeshes.destroy();
-                meshes.destroy();
-
-                return Err(error);
-            }
-        };
+        let positions = rollback!(R::Buffer::create(device, description, "positions")?, positions.destroy());
 
         let description = BufferDescription {
             size: limits.vertices as u64 * size_of::<VertexNormalTangent>() as u64,
             usage,
             location: MemoryLocation::GpuOnly,
         };
-        let normal_tangents = match R::Buffer::create(device, description, "normal tangents") {
-            Ok(normal_tangents) => normal_tangents,
-            Err(error) => {
-                positions.destroy();
-                indices.destroy();
-                submesh_bounds.destroy();
-                submeshes.destroy();
-                meshes.destroy();
-
-                return Err(error);
-            }
-        };
+        let normal_tangents = rollback!(R::Buffer::create(device, description, "normal tangents")?, normal_tangents.destroy());
 
         let description = BufferDescription {
             size: limits.uvs as u64 * size_of::<VertexUv>() as u64,
             usage,
             location: MemoryLocation::GpuOnly,
         };
-        let uvs = match R::Buffer::create(device, description, "uvs") {
-            Ok(uvs) => uvs,
-            Err(error) => {
-                normal_tangents.destroy();
-                positions.destroy();
-                indices.destroy();
-                submesh_bounds.destroy();
-                submeshes.destroy();
-                meshes.destroy();
-
-                return Err(error);
-            }
-        };
+        let uvs = rollback!(R::Buffer::create(device, description, "uvs")?, uvs.destroy());
 
         Ok(Self {
             meshes: Original::create(meshes),

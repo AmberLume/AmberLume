@@ -11,7 +11,7 @@ pub(crate) struct DebugUtils {
 
 impl DebugUtils {
     pub fn create(physical_device: &VulkanPhysicalDevice, device: &Device) -> Self {
-        let device = debug_utils::Device::new(&physical_device.instance.instance, device);
+        let device = debug_utils::Device::new(&physical_device.instance.instance.handle, device);
 
         Self { device }
     }

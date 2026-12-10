@@ -30,17 +30,17 @@ impl VulkanPhysicalDevice {
     pub(crate) const EXTENSIONS: [&'static CStr; 1] = [swapchain::NAME];
 
     pub(crate) fn enumerate(instance: &Original<VulkanInstance>) -> Result<Vec<Self>, RhiError> {
-        let handles = unsafe { instance.instance.enumerate_physical_devices() }.map_err(rhi_error)?;
+        let handles = unsafe { instance.instance.handle.enumerate_physical_devices() }.map_err(rhi_error)?;
 
         let mut physical_devices = Vec::with_capacity(handles.len());
 
         for handle in handles {
-            let properties = unsafe { instance.instance.get_physical_device_properties(handle) };
+            let properties = unsafe { instance.instance.handle.get_physical_device_properties(handle) };
             let name = properties
                 .device_name_as_c_str()
                 .map(|name| name.to_string_lossy().into_owned())
                 .unwrap_or_default();
-            let available = unsafe { instance.instance.enumerate_device_extension_properties(handle) }
+            let available = unsafe { instance.instance.handle.enumerate_device_extension_properties(handle) }
                 .map_err(rhi_error)?;
 
             let Some(queue_families) = Self::check(instance, handle, &properties, &available, &name) else {
@@ -63,7 +63,7 @@ impl VulkanPhysicalDevice {
 
             let mut features_1_2 = PhysicalDeviceVulkan12Features::default();
             let mut features = PhysicalDeviceFeatures2::default().push_next(&mut features_1_2);
-            unsafe { instance.instance.get_physical_device_features2(handle, &mut features) };
+            unsafe { instance.instance.handle.get_physical_device_features2(handle, &mut features) };
 
             info!("Physical device {} is suitable: {:?}, {:?}", name, kind, queue_families);
 

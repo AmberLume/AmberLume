@@ -10,6 +10,7 @@ render = { path = "../../render" }
 render_graph = { path = "../../render_graph" }
 resources = { path = "../../resources" }
 rhi = { path = "../../rhi" }
+rollback = { path = "../../rollback" }
 utils = { path = "../../utils" }
 anyhow = { workspace = true }
 bytemuck = { workspace = true }

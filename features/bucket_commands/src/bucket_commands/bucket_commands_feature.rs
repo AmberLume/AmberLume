@@ -7,6 +7,7 @@ use render::FrameSnapshot;
 use render_graph::{BufferSliceScope, Context, Feature, VirtualSlice};
 use resources::ResourceReader;
 use rhi::{Buffer, BufferAccess, ComputePass, ComputePipeline, ComputePipelineDescription, Rhi, SpecializationConstant};
+use rollback::rollback;
 use utils::Original;
 
 pub struct BucketCommandsFeature<R: Rhi> {
@@ -28,6 +29,7 @@ pub struct BucketCommandsFeature<R: Rhi> {
 }
 
 impl<R: Rhi> BucketCommandsFeature<R> {
+    #[rollback]
     pub fn create(
         device: &Original<R::Device>,
         buffer_slice_scope: &mut BufferSliceScope<R>,
@@ -45,56 +47,53 @@ impl<R: Rhi> BucketCommandsFeature<R> {
         let code = reader.get_resource(shaders::BUCKET_COMMANDS.key)?;
         let push_constants_size = size_of::<BucketCommandsPushConstants>() as u32;
 
-        let description = ComputePipelineDescription {
-            label: "bucket commands: count instances".to_string(),
-            code,
-            fn_name: "count_instances".to_string(),
-            specialization_constants: vec![SpecializationConstant {
-                id: 0,
-                value: compute_group_size,
-            }],
-            push_constants_size,
-        };
+        let count_instances = rollback!(
+            R::ComputePipeline::create(
+                device,
+                ComputePipelineDescription {
+                    label: "bucket commands: count instances".to_string(),
+                    code,
+                    fn_name: "count_instances".to_string(),
+                    specialization_constants: vec![SpecializationConstant {
+                        id: 0,
+                        value: compute_group_size,
+                    }],
+                    push_constants_size,
+                },
+            )?,
+            count_instances.destroy(),
+        );
 
-        let count_instances = R::ComputePipeline::create(device, description)?;
+        let build_commands = rollback!(
+            R::ComputePipeline::create(
+                device,
+                ComputePipelineDescription {
+                    label: "bucket commands: build commands".to_string(),
+                    code,
+                    fn_name: "build_commands".to_string(),
+                    specialization_constants: Vec::new(),
+                    push_constants_size,
+                },
+            )?,
+            build_commands.destroy(),
+        );
 
-        let description = ComputePipelineDescription {
-            label: "bucket commands: build commands".to_string(),
-            code,
-            fn_name: "build_commands".to_string(),
-            specialization_constants: Vec::new(),
-            push_constants_size,
-        };
-
-        let build_commands = match R::ComputePipeline::create(device, description) {
-            Ok(build_commands) => build_commands,
-            Err(error) => {
-                count_instances.destroy();
-
-                return Err(error.into());
-            }
-        };
-
-        let description = ComputePipelineDescription {
-            label: "bucket commands: write draw submeshes".to_string(),
-            code,
-            fn_name: "write_draw_submeshes".to_string(),
-            specialization_constants: vec![SpecializationConstant {
-                id: 0,
-                value: compute_group_size,
-            }],
-            push_constants_size,
-        };
-
-        let write_draw_submeshes = match R::ComputePipeline::create(device, description) {
-            Ok(write_draw_submeshes) => write_draw_submeshes,
-            Err(error) => {
-                build_commands.destroy();
-                count_instances.destroy();
-
-                return Err(error.into());
-            }
-        };
+        let write_draw_submeshes = rollback!(
+            R::ComputePipeline::create(
+                device,
+                ComputePipelineDescription {
+                    label: "bucket commands: write draw submeshes".to_string(),
+                    code,
+                    fn_name: "write_draw_submeshes".to_string(),
+                    specialization_constants: vec![SpecializationConstant {
+                        id: 0,
+                        value: compute_group_size,
+                    }],
+                    push_constants_size,
+                },
+            )?,
+            write_draw_submeshes.destroy(),
+        );
 
         let cursors = buffer_slice_scope.get_gpu_only_placeholder("cursors");
 

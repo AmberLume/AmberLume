@@ -14,6 +14,7 @@ use ash::vk::{
 };
 use gpu_allocator::vulkan::{Allocation, AllocationCreateDesc, AllocationScheme};
 use rhi::{Buffer, BufferAccess, BufferDescription, BufferError, Image, MemoryLocation};
+use rollback::rollback;
 use std::mem::size_of_val;
 use std::ptr::copy_nonoverlapping;
 use utils::{Duplicate, Original};
@@ -29,6 +30,7 @@ pub struct VulkanBuffer {
 }
 
 impl Buffer<VulkanRhi> for VulkanBuffer {
+    #[rollback]
     fn create(
         device: &Original<VulkanDevice>,
         description: BufferDescription,
@@ -39,8 +41,10 @@ impl Buffer<VulkanRhi> for VulkanBuffer {
             .usage(vulkan_buffer_usage(description.usage) | BufferUsageFlags::SHADER_DEVICE_ADDRESS)
             .sharing_mode(SharingMode::EXCLUSIVE);
 
-        let handle =
-            unsafe { device.handle.create_buffer(&create_info, None) }.map_err(buffer_error)?;
+        let handle = rollback!(
+            unsafe { device.handle.create_buffer(&create_info, None) }.map_err(buffer_error)?,
+            unsafe { device.handle.destroy_buffer(handle, None) }
+        );
 
         let requirements = unsafe { device.handle.get_buffer_memory_requirements(handle) };
 
@@ -52,30 +56,21 @@ impl Buffer<VulkanRhi> for VulkanBuffer {
             allocation_scheme: AllocationScheme::GpuAllocatorManaged,
         });
 
-        let allocation = match allocated {
-            Ok(allocation) => allocation,
-            Err(error) => {
-                unsafe { device.handle.destroy_buffer(handle, None) };
-
-                return Err(allocation_buffer_error(error));
-            }
-        };
-
-        if let Err(result) = unsafe {
-            device
-                .handle
-                .bind_buffer_memory(handle, allocation.memory(), allocation.offset())
-        } {
-            unsafe { device.handle.destroy_buffer(handle, None) };
-
+        let allocation = rollback!(
+            allocated.map_err(allocation_buffer_error)?,
             device
                 .allocator
                 .lock()
                 .free(allocation)
-                .expect("Failed to free buffer memory");
+                .expect("Failed to free buffer memory")
+        );
 
-            return Err(buffer_error(result));
+        unsafe {
+            device
+                .handle
+                .bind_buffer_memory(handle, allocation.memory(), allocation.offset())
         }
+        .map_err(buffer_error)?;
 
         let address_info = BufferDeviceAddressInfo::default().buffer(handle);
         let address = unsafe { device.handle.get_buffer_device_address(&address_info) };

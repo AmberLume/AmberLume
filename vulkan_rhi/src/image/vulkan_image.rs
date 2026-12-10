@@ -16,6 +16,7 @@ use gpu_allocator::MemoryLocation;
 use gpu_allocator::vulkan::{Allocation, AllocationCreateDesc, AllocationScheme};
 use math::Extent2D;
 use rhi::{Format, Image, ImageDescription, ImageError};
+use rollback::rollback;
 use utils::{Duplicate, Original};
 
 pub struct VulkanImage {
@@ -73,6 +74,7 @@ impl VulkanImage {
 }
 
 impl Image<VulkanRhi> for VulkanImage {
+    #[rollback]
     fn create(
         device: &Original<VulkanDevice>,
         description: ImageDescription,
@@ -94,7 +96,10 @@ impl Image<VulkanRhi> for VulkanImage {
             .sharing_mode(SharingMode::EXCLUSIVE)
             .initial_layout(ImageLayout::UNDEFINED);
 
-        let handle = unsafe { device.handle.create_image(&create_info, None) }.map_err(image_error)?;
+        let handle = rollback!(
+            unsafe { device.handle.create_image(&create_info, None) }.map_err(image_error)?,
+            unsafe { device.handle.destroy_image(handle, None) }
+        );
 
         let requirements = unsafe { device.handle.get_image_memory_requirements(handle) };
 
@@ -106,26 +111,17 @@ impl Image<VulkanRhi> for VulkanImage {
             allocation_scheme: AllocationScheme::GpuAllocatorManaged,
         });
 
-        let allocation = match allocated {
-            Ok(allocation) => allocation,
-            Err(error) => {
-                unsafe { device.handle.destroy_image(handle, None) };
+        let allocation = rollback!(
+            allocated.map_err(allocation_image_error)?,
+            device.allocator.lock().free(allocation).expect("Failed to free image memory")
+        );
 
-                return Err(allocation_image_error(error));
-            }
-        };
-
-        if let Err(result) = unsafe {
+        unsafe {
             device
                 .handle
                 .bind_image_memory(handle, allocation.memory(), allocation.offset())
-        } {
-            unsafe { device.handle.destroy_image(handle, None) };
-
-            device.allocator.lock().free(allocation).expect("Failed to free image memory");
-
-            return Err(image_error(result));
         }
+        .map_err(image_error)?;
 
         let view_type = match description.array_layers {
             1 => ImageViewType::TYPE_2D,
@@ -133,22 +129,14 @@ impl Image<VulkanRhi> for VulkanImage {
         };
         let view_description = ImageViewDescription { view_type };
 
-        let mut image = match Self::create_from_handle(
+        let mut image = Self::create_from_handle(
             device.duplicate("image"),
             handle,
             description,
             view_description,
             label,
-        ) {
-            Ok(image) => image,
-            Err(result) => {
-                unsafe { device.handle.destroy_image(handle, None) };
-
-                device.allocator.lock().free(allocation).expect("Failed to free image memory");
-
-                return Err(image_error(result));
-            }
-        };
+        )
+        .map_err(image_error)?;
 
         image.allocation = Some(allocation);
 

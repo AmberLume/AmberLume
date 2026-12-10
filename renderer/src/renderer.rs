@@ -16,6 +16,7 @@ use rhi::{
     ImageUsage, PhysicalDevice, PhysicalDeviceKind, PresentFormat, PresentSettings, RenderSurface,
     Rhi, Target, TargetImage,
 };
+use rollback::rollback;
 use std::sync::Arc;
 use stores::Store;
 use surface::Surface;
@@ -42,103 +43,49 @@ pub struct Renderer<R: Rhi> {
 impl<R: Rhi> Renderer<R> {
     pub const TARGET_FORMAT: Format = Format::Bgra8UnormSrgb;
 
+    #[rollback]
     pub fn create(
         settings: RenderSettings,
         reader: Arc<dyn ResourceReader>,
         meshes: Duplicate<Store>,
     ) -> Result<Self> {
-        let rhi = R::create(settings.rhi)?;
+        let rhi = rollback!(R::create(settings.rhi)?, rhi.destroy());
 
-        let physical_device = match Self::pick_physical_device(&rhi) {
-            Ok(physical_device) => Original::create(physical_device),
-            Err(error) => {
-                rhi.destroy();
+        let physical_device = rollback!(
+            Original::create(Self::pick_physical_device(&rhi)?),
+            drop(physical_device.unwrap())
+        );
 
-                return Err(error);
+        let device = rollback!(
+            Original::create(R::Device::create(&physical_device)?),
+            if let Err(destroy_error) = device.unwrap().destroy() {
+                warn!("Failed to destroy the device after a failed create: {}", destroy_error);
             }
-        };
+        );
 
-        let device = match R::Device::create(&physical_device) {
-            Ok(device) => Original::create(device),
-            Err(error) => {
-                drop(physical_device.unwrap());
-                rhi.destroy();
-
-                return Err(error.into());
+        let direct_storage = rollback!(
+            Original::create(R::DirectStorage::create(&device, settings.rhi)?),
+            if let Err(destroy_error) = direct_storage.unwrap().destroy() {
+                warn!("Failed to destroy the direct storage after a failed create: {}", destroy_error);
             }
-        };
+        );
 
-        let direct_storage = match R::DirectStorage::create(&device, settings.rhi) {
-            Ok(direct_storage) => Original::create(direct_storage),
-            Err(error) => {
-                if let Err(destroy_error) = device.unwrap().destroy() {
-                    warn!(
-                        "Failed to destroy the device after a failed create: {}",
-                        destroy_error
-                    );
-                }
-
-                drop(physical_device.unwrap());
-                rhi.destroy();
-
-                return Err(error.into());
+        let frame_ring = rollback!(
+            R::FrameRing::create(&device)?,
+            if let Err(destroy_error) = frame_ring.destroy() {
+                warn!("Failed to destroy the frame ring after a failed create: {}", destroy_error);
             }
-        };
+        );
 
-        let frame_ring = match R::FrameRing::create(&device) {
-            Ok(frame_ring) => frame_ring,
-            Err(error) => {
-                if let Err(destroy_error) = direct_storage.unwrap().destroy() {
-                    warn!(
-                        "Failed to destroy the direct storage after a failed create: {}",
-                        destroy_error
-                    );
-                }
+        let resource_buffers = rollback!(
+            ResourceBuffers::<R>::create(&device, &settings.limits)?,
+            resource_buffers.destroy()
+        );
 
-                if let Err(destroy_error) = device.unwrap().destroy() {
-                    warn!(
-                        "Failed to destroy the device after a failed create: {}",
-                        destroy_error
-                    );
-                }
-
-                drop(physical_device.unwrap());
-                rhi.destroy();
-
-                return Err(error.into());
-            }
-        };
-
-        let mut graph = match Graph::create(&device, settings.rhi.frames_in_flight, settings.graph) {
-            Ok(graph) => graph,
-            Err(error) => {
-                if let Err(destroy_error) = frame_ring.destroy() {
-                    warn!(
-                        "Failed to destroy the frame ring after a failed create: {}",
-                        destroy_error
-                    );
-                }
-
-                if let Err(destroy_error) = direct_storage.unwrap().destroy() {
-                    warn!(
-                        "Failed to destroy the direct storage after a failed create: {}",
-                        destroy_error
-                    );
-                }
-
-                if let Err(destroy_error) = device.unwrap().destroy() {
-                    warn!(
-                        "Failed to destroy the device after a failed create: {}",
-                        destroy_error
-                    );
-                }
-
-                drop(physical_device.unwrap());
-                rhi.destroy();
-
-                return Err(error.into());
-            }
-        };
+        let mut graph = rollback!(
+            Graph::create(&device, settings.rhi.frames_in_flight, settings.graph)?,
+            graph.destroy()
+        );
 
         let target_image = graph.image_scope().get_placeholder("target");
 
@@ -157,40 +104,7 @@ impl<R: Rhi> Renderer<R> {
             },
         );
 
-        let resource_buffers = match ResourceBuffers::<R>::create(&device, &settings.limits) {
-            Ok(resource_buffers) => resource_buffers,
-            Err(error) => {
-                graph.destroy();
-
-                if let Err(destroy_error) = frame_ring.destroy() {
-                    warn!(
-                        "Failed to destroy the frame ring after a failed create: {}",
-                        destroy_error
-                    );
-                }
-
-                if let Err(destroy_error) = direct_storage.unwrap().destroy() {
-                    warn!(
-                        "Failed to destroy the direct storage after a failed create: {}",
-                        destroy_error
-                    );
-                }
-
-                if let Err(destroy_error) = device.unwrap().destroy() {
-                    warn!(
-                        "Failed to destroy the device after a failed create: {}",
-                        destroy_error
-                    );
-                }
-
-                drop(physical_device.unwrap());
-                rhi.destroy();
-
-                return Err(error.into());
-            }
-        };
-
-        if let Err(error) = Self::add_features(
+        Self::add_features(
             &physical_device,
             &device,
             &settings,
@@ -198,110 +112,19 @@ impl<R: Rhi> Renderer<R> {
             &resource_buffers,
             target_image,
             &mut graph,
-        ) {
-            graph.destroy();
-            resource_buffers.destroy();
+        )?;
 
-            if let Err(destroy_error) = frame_ring.destroy() {
-                warn!(
-                    "Failed to destroy the frame ring after a failed create: {}",
-                    destroy_error
-                );
-            }
+        let atomic_writes = rollback!(
+            Original::create(R::AtomicWrites::create(&device)?),
+            atomic_writes.unwrap().destroy()
+        );
 
-            if let Err(destroy_error) = direct_storage.unwrap().destroy() {
-                warn!(
-                    "Failed to destroy the direct storage after a failed create: {}",
-                    destroy_error
-                );
-            }
-
-            if let Err(destroy_error) = device.unwrap().destroy() {
-                warn!(
-                    "Failed to destroy the device after a failed create: {}",
-                    destroy_error
-                );
-            }
-
-            drop(physical_device.unwrap());
-            rhi.destroy();
-
-            return Err(error);
-        }
-
-        let atomic_writes = match R::AtomicWrites::create(&device) {
-            Ok(atomic_writes) => Original::create(atomic_writes),
-            Err(error) => {
-                graph.destroy();
-                resource_buffers.destroy();
-
-                if let Err(destroy_error) = frame_ring.destroy() {
-                    warn!(
-                        "Failed to destroy the frame ring after a failed create: {}",
-                        destroy_error
-                    );
-                }
-
-                if let Err(destroy_error) = direct_storage.unwrap().destroy() {
-                    warn!(
-                        "Failed to destroy the direct storage after a failed create: {}",
-                        destroy_error
-                    );
-                }
-
-                if let Err(destroy_error) = device.unwrap().destroy() {
-                    warn!(
-                        "Failed to destroy the device after a failed create: {}",
-                        destroy_error
-                    );
-                }
-
-                drop(physical_device.unwrap());
-                rhi.destroy();
-
-                return Err(error.into());
-            }
-        };
-
-        let mesh_backend = match MeshBackend::create(
+        let mesh_backend = MeshBackend::create(
             direct_storage.duplicate("mesh backend"),
             atomic_writes.duplicate("mesh backend"),
             &settings.limits,
             &resource_buffers,
-        ) {
-            Ok(mesh_backend) => mesh_backend,
-            Err(error) => {
-                atomic_writes.unwrap().destroy();
-                graph.destroy();
-                resource_buffers.destroy();
-
-                if let Err(destroy_error) = frame_ring.destroy() {
-                    warn!(
-                        "Failed to destroy the frame ring after a failed create: {}",
-                        destroy_error
-                    );
-                }
-
-                if let Err(destroy_error) = direct_storage.unwrap().destroy() {
-                    warn!(
-                        "Failed to destroy the direct storage after a failed create: {}",
-                        destroy_error
-                    );
-                }
-
-                if let Err(destroy_error) = device.unwrap().destroy() {
-                    warn!(
-                        "Failed to destroy the device after a failed create: {}",
-                        destroy_error
-                    );
-                }
-
-                drop(physical_device.unwrap());
-                rhi.destroy();
-
-                return Err(error);
-            }
-        };
+        )?;
 
         let meshes = GpuStore::create(settings.rhi.frames_in_flight, 2, reader, meshes, mesh_backend);
 

@@ -6,6 +6,7 @@ use crate::swapchain::swapchain_config::SwapchainConfig;
 use crate::target::target_error::target_error;
 use ash::vk::{self, ImageViewType, Semaphore, SemaphoreCreateInfo};
 use rhi::{Image, ImageDescription, TargetError};
+use rollback::rollback;
 use utils::{Duplicate, Original};
 
 pub(crate) struct SwapchainImage {
@@ -14,6 +15,7 @@ pub(crate) struct SwapchainImage {
 }
 
 impl SwapchainImage {
+    #[rollback]
     pub fn create(
         device: &Duplicate<VulkanDevice>,
         handle: vk::Image,
@@ -31,26 +33,25 @@ impl SwapchainImage {
         let view_description = ImageViewDescription {
             view_type: ImageViewType::TYPE_2D,
         };
-        let image = VulkanImage::create_from_handle(
-            device.duplicate("swapchain image"),
-            handle, 
-            description, 
-            view_description,
-            &name,
-        ).map_err(target_error)?;
+        let image = rollback!(
+            VulkanImage::create_from_handle(
+                device.duplicate("swapchain image"),
+                handle,
+                description,
+                view_description,
+                &name,
+            )
+            .map_err(target_error)?,
+            image.destroy()
+        );
 
         device.resource_state_tracker.register_image(&image, VulkanImageState::UNDEFINED);
 
-        let present_semaphore = match unsafe {
-            device.handle.create_semaphore(&SemaphoreCreateInfo::default(), None)
-        } {
-            Ok(present_semaphore) => present_semaphore,
-            Err(result) => {
-                image.destroy();
-
-                return Err(target_error(result));
-            }
-        };
+        let present_semaphore = rollback!(
+            unsafe { device.handle.create_semaphore(&SemaphoreCreateInfo::default(), None) }
+                .map_err(target_error)?,
+            unsafe { device.handle.destroy_semaphore(present_semaphore, None) }
+        );
 
         device.name(present_semaphore, &format!("present semaphore {}", index));
 

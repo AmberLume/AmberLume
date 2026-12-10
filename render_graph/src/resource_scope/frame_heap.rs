@@ -1,4 +1,5 @@
 use rhi::{Buffer, BufferDescription, BufferError, Rhi};
+use rollback::rollback;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use utils::Original;
 
@@ -12,26 +13,17 @@ pub(crate) struct FrameHeap<R: Rhi> {
 impl<R: Rhi> FrameHeap<R> {
     pub(crate) const ALIGNMENT: u64 = 16;
 
+    #[rollback]
     pub(crate) fn create(
         device: &Original<R::Device>,
         frames_in_flight: u32,
         description: BufferDescription,
         label: &str,
     ) -> Result<Self, BufferError> {
-        let mut buffers = Vec::with_capacity(frames_in_flight as usize);
-
-        for _ in 0..frames_in_flight {
-            match R::Buffer::create(device, description, label) {
-                Ok(buffer) => buffers.push(buffer),
-                Err(error) => {
-                    for buffer in buffers {
-                        buffer.destroy();
-                    }
-
-                    return Err(error);
-                }
-            }
-        }
+        let buffers: Vec<R::Buffer> = (0..frames_in_flight).map(|_| rollback!(
+            R::Buffer::create(device, description, label)?,
+            |buffer| buffer.destroy(),
+        )).collect();
 
         Ok(Self {
             buffers,

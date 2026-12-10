@@ -14,6 +14,7 @@ use gpu_allocator::vulkan::{Allocator, AllocatorCreateDesc};
 use logger::info;
 use parking_lot::Mutex;
 use rhi::{Device, DeviceError, PhysicalDevice};
+use rollback::rollback;
 use utils::{Duplicate, Original, c_string_pointers};
 
 pub struct VulkanDevice {
@@ -37,6 +38,7 @@ impl VulkanDevice {
 }
 
 impl Device<VulkanRhi> for VulkanDevice {
+    #[rollback]
     fn create(physical_device: &Original<VulkanPhysicalDevice>) -> Result<Self, DeviceError> {
         let priorities = [1.0f32];
         let queue_create_infos = physical_device
@@ -71,47 +73,39 @@ impl Device<VulkanRhi> for VulkanDevice {
             .push_next(&mut features_1_2)
             .push_next(&mut features_1_3);
 
-        let handle = unsafe {
-            physical_device
-                .instance
-                .instance
-                .create_device(physical_device.handle, &create_info, None)
-        }
-        .map_err(device_error)?;
+        let handle = rollback!(
+            unsafe {
+                physical_device
+                    .instance
+                    .instance
+                    .handle
+                    .create_device(physical_device.handle, &create_info, None)
+            }
+            .map_err(device_error)?,
+            unsafe { handle.destroy_device(None) }
+        );
 
-        let swapchain_loader = swapchain::Device::new(&physical_device.instance.instance, &handle);
+        let swapchain_loader = swapchain::Device::new(&physical_device.instance.instance.handle, &handle);
         let debug_utils = physical_device
             .instance
             .extensions
             .contains(&debug_utils::NAME)
             .then(|| DebugUtils::create(physical_device, &handle));
 
-        let queues = match VulkanQueues::create(&handle, debug_utils.as_ref(), physical_device) {
-            Ok(queues) => queues,
-            Err(error) => {
-                unsafe { handle.destroy_device(None) };
+        let queues = rollback!(
+            VulkanQueues::create(&handle, debug_utils.as_ref(), physical_device)?,
+            queues.destroy(&handle)
+        );
 
-                return Err(error);
-            }
-        };
-
-        let allocator = match Allocator::new(&AllocatorCreateDesc {
-            instance: physical_device.instance.instance.clone(),
+        let allocator = Allocator::new(&AllocatorCreateDesc {
+            instance: physical_device.instance.instance.handle.clone(),
             device: handle.clone(),
             physical_device: physical_device.handle,
             debug_settings: Default::default(),
             buffer_device_address: true,
             allocation_sizes: Default::default(),
-        }) {
-            Ok(allocator) => allocator,
-            Err(error) => {
-                queues.destroy(&handle);
-
-                unsafe { handle.destroy_device(None) };
-
-                return Err(DeviceError::Unexpected(format!("{:?}", error)));
-            }
-        };
+        })
+        .map_err(|error| DeviceError::Unexpected(format!("{:?}", error)))?;
 
         let resource_state_tracker = VulkanResourceStateTracker::create();
 

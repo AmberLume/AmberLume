@@ -6,6 +6,7 @@ edition = "2024"
 [dependencies]
 gpu_layout = { path = "../gpu_layout" }
 rhi = { path = "../rhi" }
+rollback = { path = "../rollback" }
 utils = { path = "../utils" }
 
 [lib]

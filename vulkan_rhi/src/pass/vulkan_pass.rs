@@ -153,7 +153,7 @@ impl Pass<VulkanRhi> for VulkanPass {
             command_buffer.device.handle.cmd_bind_pipeline(
                 command_buffer.handle,
                 PipelineBindPoint::GRAPHICS,
-                pipeline.handle,
+                pipeline.handle.handle,
             )
         };
     }
@@ -162,7 +162,7 @@ impl Pass<VulkanRhi> for VulkanPass {
         unsafe {
             command_buffer.device.handle.cmd_push_constants(
                 command_buffer.handle,
-                pipeline.layout,
+                pipeline.layout.handle,
                 ShaderStageFlags::ALL_GRAPHICS,
                 0,
                 bytes_of(data),

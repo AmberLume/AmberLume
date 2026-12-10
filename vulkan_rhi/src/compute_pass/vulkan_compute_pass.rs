@@ -17,7 +17,7 @@ impl ComputePass<VulkanRhi> for VulkanComputePass {
             command_buffer.device.handle.cmd_bind_pipeline(
                 command_buffer.handle,
                 PipelineBindPoint::COMPUTE,
-                pipeline.handle,
+                pipeline.handle.handle,
             )
         };
     }
@@ -26,7 +26,7 @@ impl ComputePass<VulkanRhi> for VulkanComputePass {
         unsafe {
             command_buffer.device.handle.cmd_push_constants(
                 command_buffer.handle,
-                pipeline.layout,
+                pipeline.layout.handle,
                 ShaderStageFlags::COMPUTE,
                 0,
                 bytes_of(data),
