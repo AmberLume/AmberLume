@@ -1,5 +1,4 @@
-use crate::graph::graph_settings::GraphSettings;
-use rhi::{Buffer, BufferDescription, BufferError, BufferUsage, MemoryLocation, Rhi};
+use rhi::{Buffer, BufferDescription, BufferError, Rhi};
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use utils::Original;
 
@@ -16,24 +15,13 @@ impl<R: Rhi> FrameHeap<R> {
     pub(crate) fn create(
         device: &Original<R::Device>,
         frames_in_flight: u32,
-        settings: GraphSettings,
+        description: BufferDescription,
+        label: &str,
     ) -> Result<Self, BufferError> {
-        let description = BufferDescription {
-            size: settings.initial_frame_heap_size,
-            usage: BufferUsage {
-                storage: true,
-                index: false,
-                indirect: false,
-                copy_source: false,
-                copy_destination: false,
-            },
-            location: MemoryLocation::CpuToGpu,
-        };
-
         let mut buffers = Vec::with_capacity(frames_in_flight as usize);
 
         for _ in 0..frames_in_flight {
-            match R::Buffer::create(device, description, "frame heap") {
+            match R::Buffer::create(device, description, label) {
                 Ok(buffer) => buffers.push(buffer),
                 Err(error) => {
                     for buffer in buffers {

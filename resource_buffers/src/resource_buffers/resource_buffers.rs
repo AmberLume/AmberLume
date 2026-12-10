@@ -66,7 +66,7 @@ impl<R: Rhi> ResourceBuffers<R> {
 
         let description = BufferDescription {
             size: limits.indices as u64 * size_of::<u32>() as u64,
-            usage,
+            usage: BufferUsage { index: true, ..usage },
             location: MemoryLocation::GpuOnly,
         };
         let indices = match R::Buffer::create(device, description, "indices") {

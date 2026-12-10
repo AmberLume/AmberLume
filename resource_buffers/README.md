@@ -20,11 +20,16 @@
 ```rust
 let resource_buffers = ResourceBuffers::<R>::create(&device, &limits)?;
 
-let meshes = MeshBackend::create(direct_storage.duplicate("mesh backend"), &limits, &resource_buffers)?;
+let meshes = MeshBackend::create(
+    direct_storage.duplicate("mesh backend"),
+    atomic_writes.duplicate("mesh backend"),
+    &limits,
+    &resource_buffers,
+)?;
 
 meshes.destroy();
 resource_buffers.destroy();
 ```
 
-- `create(device, limits)` makes every buffer in GPU-only memory, for storage reads and copies in. If one fails, the ones already made are destroyed.
+- `create(device, limits)` makes every buffer in GPU-only memory, for storage reads and copies in; `indices` also as an index buffer. If one fails, the ones already made are destroyed.
 - Right now it holds the buffers of meshes: `meshes`, `submeshes`, `submesh_bounds`, `indices`, `positions`, `normal_tangents`, `uvs`.

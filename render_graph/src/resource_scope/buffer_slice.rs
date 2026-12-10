@@ -38,6 +38,22 @@ impl<R: Rhi> BufferSlice<R> {
         heap.buffer().write(offset, data);
     }
 
+    pub fn reserve(&self, size: u64) {
+        let BufferSliceSource::Transient { heap } = &self.source else {
+            panic!("Slice '{}' is imported, it cannot be reserved", self.label);
+        };
+
+        let offset = heap.allocate(size);
+
+        if self
+            .allocation
+            .set(BufferSliceAllocation { offset, size })
+            .is_err()
+        {
+            panic!("Slice '{}' is reserved twice in one frame", self.label);
+        }
+    }
+
     pub fn offset(&self) -> u64 {
         self.allocation().offset
     }

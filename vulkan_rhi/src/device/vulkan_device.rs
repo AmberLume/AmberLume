@@ -61,7 +61,8 @@ impl Device<VulkanRhi> for VulkanDevice {
             .draw_indirect_count(physical_device.draw_indirect_count);
         let mut features_1_3 = PhysicalDeviceVulkan13Features::default()
             .dynamic_rendering(true)
-            .synchronization2(true);
+            .synchronization2(true)
+            .maintenance4(true);
 
         let create_info = DeviceCreateInfo::default()
             .queue_create_infos(&queue_create_infos)

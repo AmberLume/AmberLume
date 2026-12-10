@@ -119,7 +119,8 @@ impl AmberLume {
             limits.render.resource_limits.max_staging_size as u64,
         );
         let graph_settings = GraphSettings {
-            initial_frame_heap_size: 4 * 1024 * 1024,
+            initial_cpu_to_gpu_heap_size: 4 * 1024 * 1024,
+            initial_gpu_only_heap_size: 4 * 1024 * 1024,
         };
         let resource_buffer_limits = ResourceBufferLimits {
             meshes: limits.render.resource_limits.max_meshes,
@@ -133,6 +134,8 @@ impl AmberLume {
             present_mode: PresentMode::Fifo,
             hdr: false,
             render_scale: 1.0,
+            draws: limits.render.resource_limits.max_draw_calls,
+            compute_group_size: limits.render.compute_group_size,
 
             rhi: rhi_settings,
             graph: graph_settings,

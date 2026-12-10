@@ -49,11 +49,11 @@ Three kinds of change, each with its own method and its own amount of work:
 ### Types
 
 ```rust
-RenderSettings { present_mode, hdr, render_scale, rhi, graph, limits }
+RenderSettings { present_mode, hdr, render_scale, draws, compute_group_size, rhi, graph, limits }
 ```
 
 - `attach` takes `&Surface` from [`surface`](../surface/README.md), `resize` takes an `Extent2D` from `math`. The renderer hands the surface to its backend as is.
-- `RenderSettings` is all the settings of the renderer, one object: what every backend understands (`present_mode`, `hdr`, `render_scale`) and the settings of the crates the renderer is made of, each type from the crate that uses it: `rhi: RhiSettings` from `rhi`, `graph: GraphSettings` from `render_graph`, `limits: ResourceBufferLimits` from `resource_buffers`. Feature settings join when the features do.
+- `RenderSettings` is all the settings of the renderer, one object: what every backend understands (`present_mode`, `hdr`, `render_scale`) and the settings of the crates the renderer is made of, each type from the crate that uses it: `rhi: RhiSettings` from `rhi`, `graph: GraphSettings` from `render_graph`, `limits: ResourceBufferLimits` from `resource_buffers`. Feature settings join when the features do: `draws` is how many draws, an entity with one of its submeshes each, a frame holds; the features that build the indirect commands size their buffers by it. `compute_group_size` is how many threads a compute group of those features takes; it reaches their shaders as a specialization constant.
 - `PresentMode`: `Fifo` (vsync), `Mailbox`, `Immediate`.
 
 ### Frame

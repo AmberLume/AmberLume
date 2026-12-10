@@ -1,0 +1,18 @@
+[package]
+name = "entity_commands_feature"
+version = "0.0.1"
+edition = "2024"
+
+[dependencies]
+gpu_layout = { path = "../../gpu_layout" }
+logger = { path = "../../logger" }
+render = { path = "../../render" }
+render_graph = { path = "../../render_graph" }
+resources = { path = "../../resources" }
+rhi = { path = "../../rhi" }
+utils = { path = "../../utils" }
+anyhow = { workspace = true }
+bytemuck = { workspace = true }
+
+[lib]
+path = "src/lib.rs"

@@ -10,6 +10,9 @@ surface = { path = "../surface" }
 rhi = { path = "../rhi" }
 render_graph = { path = "../render_graph" }
 environment_feature = { path = "../features/environment" }
+entity_commands_feature = { path = "../features/entity_commands" }
+bucket_commands_feature = { path = "../features/bucket_commands" }
+main_feature = { path = "../features/main" }
 gpu_stores = { path = "../gpu_stores" }
 resource_backends = { path = "../resource_backends" }
 resource_buffers = { path = "../resource_buffers" }

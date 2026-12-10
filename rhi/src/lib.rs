@@ -28,6 +28,7 @@ pub use command::command_buffer_error::CommandBufferError;
 pub use compute_pass::compute_pass::ComputePass;
 pub use compute_pipeline::compute_pipeline::ComputePipeline;
 pub use compute_pipeline::compute_pipeline_description::ComputePipelineDescription;
+pub use compute_pipeline::specialization_constant::SpecializationConstant;
 pub use device::device::Device;
 pub use device::device_error::DeviceError;
 pub use device::physical_device::PhysicalDevice;

@@ -59,7 +59,7 @@ Files follow the parts: `instance/`, `device/`, `queue/`, `semaphore/`, `render_
 ### Device
 
 - The queue families found on the card get one queue each at creation; a queue is taken when its first user appears, so `VulkanQueues` holds only the graphics queue; `VulkanDirectStorage` takes the transfer queue for itself.
-- Enabled: the card's extensions; `multiDrawIndirect` and `drawIndirectFirstInstance` in `PhysicalDeviceFeatures`; `timelineSemaphore` and `bufferDeviceAddress` in `PhysicalDeviceVulkan12Features`, and `drawIndirectCount` there when the card has it (MoltenVK does not); `dynamicRendering` and `synchronization2` in `PhysicalDeviceVulkan13Features`. Vulkan checks them itself: device creation fails when one is not supported.
+- Enabled: the card's extensions; `multiDrawIndirect` and `drawIndirectFirstInstance` in `PhysicalDeviceFeatures`; `timelineSemaphore` and `bufferDeviceAddress` in `PhysicalDeviceVulkan12Features`, and `drawIndirectCount` there when the card has it (MoltenVK does not); `dynamicRendering`, `synchronization2` and `maintenance4` in `PhysicalDeviceVulkan13Features`; `maintenance4` lets a compute shader take its group size from a specialization constant, which Slang writes as `LocalSizeId`, as legacy enables it. Vulkan checks them itself: device creation fails when one is not supported.
 - `VulkanQueue` keeps the `VkQueue` behind a shared lock, its own `TimelineSemaphore` and the last value submitted. Every submit signals the next value, `wait` blocks until the queue reaches a value. `share` gives a second `VulkanQueue` on the same `VkQueue` and lock with its own timeline, as legacy clones the graphics queue for transfers.
 - Semaphores live in `semaphore/`. `TimelineSemaphore` is a timeline semaphore that starts at 0, named `<label> timeline`: `wait` blocks the calling thread until it reaches a value, `signal` sets a value from the CPU. Its owner destroys it.
 - The device owns the memory allocator (`gpu-allocator`), as legacy `DeviceContext` does: one for images and buffers, made after the queues, with device addresses on for buffers. Images and buffers take their memory from it.
@@ -151,7 +151,7 @@ Files follow the parts: `instance/`, `device/`, `queue/`, `semaphore/`, `render_
 
 ### Compute pipeline
 
-- `ComputePipeline::create`: a pipeline layout with one push constant range from offset 0 of `push_constants_size` bytes for `COMPUTE` (none when the size is 0), a shader module from the SPIR-V read as `u32` words, `vkCreateComputePipelines` with `PipelineCache::null()` and the entry point from `fn_name`. The module is destroyed right after; a failure undoes what was made. The layout is named `<label> layout`, the pipeline `<label>`. `destroy` destroys the pipeline and its layout.
+- `ComputePipeline::create`: a pipeline layout with one push constant range from offset 0 of `push_constants_size` bytes for `COMPUTE` (none when the size is 0), a shader module from the SPIR-V read as `u32` words, `vkCreateComputePipelines` with `PipelineCache::null()` and the entry point from `fn_name`. The specialization constants go into a `VkSpecializationInfo`, four bytes each in their order, and the stage gets it only when there are any, as legacy `pipeline_store` does. The module is destroyed right after; a failure undoes what was made. The layout is named `<label> layout`, the pipeline `<label>`. `destroy` destroys the pipeline and its layout.
 
 ### Compute pass
 

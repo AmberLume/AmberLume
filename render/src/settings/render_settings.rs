@@ -8,6 +8,8 @@ pub struct RenderSettings {
     pub present_mode: PresentMode,
     pub hdr: bool,
     pub render_scale: f32,
+    pub draws: u32,
+    pub compute_group_size: u32,
 
     pub rhi: RhiSettings,
     pub graph: GraphSettings,

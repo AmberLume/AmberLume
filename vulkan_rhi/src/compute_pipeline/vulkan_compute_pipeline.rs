@@ -4,8 +4,9 @@ use crate::vulkan_rhi::VulkanRhi;
 use ash::vk::{
     self, ComputePipelineCreateInfo, PipelineCache, PipelineLayout, PipelineLayoutCreateInfo,
     PipelineShaderStageCreateInfo, PushConstantRange, ShaderModuleCreateInfo, ShaderStageFlags,
+    SpecializationInfo, SpecializationMapEntry,
 };
-use bytemuck::try_cast_slice;
+use bytemuck::{cast_slice, try_cast_slice};
 use rhi::{ComputePipeline, ComputePipelineDescription, PipelineError};
 use std::ffi::CString;
 use utils::{Duplicate, Original};
@@ -58,10 +59,34 @@ impl ComputePipeline<VulkanRhi> for VulkanComputePipeline {
             }
         };
 
-        let stage = PipelineShaderStageCreateInfo::default()
+        let specialization_values = description
+            .specialization_constants
+            .iter()
+            .map(|constant| constant.value)
+            .collect::<Vec<u32>>();
+        let specialization_entries = description
+            .specialization_constants
+            .iter()
+            .enumerate()
+            .map(|(index, constant)| {
+                SpecializationMapEntry::default()
+                    .constant_id(constant.id)
+                    .offset((index * size_of::<u32>()) as u32)
+                    .size(size_of::<u32>())
+            })
+            .collect::<Vec<SpecializationMapEntry>>();
+        let specialization_info = SpecializationInfo::default()
+            .map_entries(&specialization_entries)
+            .data(cast_slice(&specialization_values));
+
+        let mut stage = PipelineShaderStageCreateInfo::default()
             .stage(ShaderStageFlags::COMPUTE)
             .module(shader_module)
             .name(&entry_point);
+
+        if !description.specialization_constants.is_empty() {
+            stage = stage.specialization_info(&specialization_info);
+        }
 
         let pipeline_info = ComputePipelineCreateInfo::default()
             .stage(stage)

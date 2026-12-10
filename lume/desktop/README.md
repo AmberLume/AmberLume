@@ -62,6 +62,7 @@ cd target/distribution && cargo run -p desktop --features x11
 | Parameter | Current value | Notes |
 |---|---|---|
 | `frames_in_flight` | 2 | Memory multiplier for all per-frame data — entity buffers, projection buffers, draw calls, etc. Each additional frame-in-flight duplicates that data. 2–3 is optimal: below 2 loses pipelining, above 3 wastes memory for no gain |
+| `compute_group_size` | 256 | Threads in a compute group of the new renderer's passes over entities, such as building the draw commands. It reaches the shaders as a specialization constant, so changing it needs no shader rebuild. 256 as in legacy |
 | `max_render_views` | 2 | A render view is a projection of the scene — main camera, each shadow cascade, IBL bakes, etc. Not the same as a render pass. Each view needs its own culled entity list, so this multiplies the entity buffer. Too few crashes; too many wastes memory. Must equal the number of active projections |
 | `max_staging_size` | 64 MB | Size of the per-frame CPU→GPU staging buffer. Limits how much data can be uploaded in one frame |
 | `cascade_count` | 4 (SDSM) | Number of cascade splits. Cascade extents are derived per-frame by SDSM from the actual scene depth, so close-up scenes get tight, sharp cascades while deep vistas spread the same cascades out — coverage adapts to whatever is on screen instead of using fixed-distance splits. Rendered as a single multiview draw into a layered shadow map; cost no longer scales linearly with cascade count |

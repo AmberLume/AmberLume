@@ -133,4 +133,8 @@ impl PhysicalDevice<VulkanRhi> for VulkanPhysicalDevice {
         }
         .map_err(physical_device_error)
     }
+
+    fn supports_draw_indirect_count(&self) -> bool {
+        self.draw_indirect_count
+    }
 }

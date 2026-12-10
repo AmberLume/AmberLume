@@ -1,7 +1,10 @@
 use anyhow::{Error, Result, anyhow};
+use bucket_commands_feature::BucketCommandsFeature;
+use entity_commands_feature::EntityCommandsFeature;
 use environment_feature::EnvironmentFeature;
 use gpu_stores::GpuStore;
 use logger::{info, warn};
+use main_feature::MainFeature;
 use math::Extent2D;
 use render::{FrameSnapshot, Render, RenderSettings};
 use render_graph::{Graph, ImageBlueprint, ImageSize, VirtualImage};
@@ -9,9 +12,9 @@ use resource_backends::MeshBackend;
 use resource_buffers::ResourceBuffers;
 use resources::ResourceReader;
 use rhi::{
-    AtomicWrites, CommandBuffer, Device, DirectStorage, Format, Frame, FrameRing, Image, ImageUsage,
-    PhysicalDevice, PhysicalDeviceKind, PresentSettings, RenderSurface, Rhi, Target,
-    TargetImage,
+    AtomicWrites, ColorSpace, CommandBuffer, Device, DirectStorage, Format, Frame, FrameRing, Image,
+    ImageUsage, PhysicalDevice, PhysicalDeviceKind, PresentFormat, PresentSettings, RenderSurface,
+    Rhi, Target, TargetImage,
 };
 use std::sync::Arc;
 use stores::Store;
@@ -37,6 +40,8 @@ pub struct Renderer<R: Rhi> {
 }
 
 impl<R: Rhi> Renderer<R> {
+    pub const TARGET_FORMAT: Format = Format::Bgra8UnormSrgb;
+
     pub fn create(
         settings: RenderSettings,
         reader: Arc<dyn ResourceReader>,
@@ -152,8 +157,6 @@ impl<R: Rhi> Renderer<R> {
             },
         );
 
-        graph.add(EnvironmentFeature::create(target_image));
-
         let resource_buffers = match ResourceBuffers::<R>::create(&device, &settings.limits) {
             Ok(resource_buffers) => resource_buffers,
             Err(error) => {
@@ -187,11 +190,50 @@ impl<R: Rhi> Renderer<R> {
             }
         };
 
+        if let Err(error) = Self::add_features(
+            &physical_device,
+            &device,
+            &settings,
+            reader.as_ref(),
+            &resource_buffers,
+            target_image,
+            &mut graph,
+        ) {
+            graph.destroy();
+            resource_buffers.destroy();
+
+            if let Err(destroy_error) = frame_ring.destroy() {
+                warn!(
+                    "Failed to destroy the frame ring after a failed create: {}",
+                    destroy_error
+                );
+            }
+
+            if let Err(destroy_error) = direct_storage.unwrap().destroy() {
+                warn!(
+                    "Failed to destroy the direct storage after a failed create: {}",
+                    destroy_error
+                );
+            }
+
+            if let Err(destroy_error) = device.unwrap().destroy() {
+                warn!(
+                    "Failed to destroy the device after a failed create: {}",
+                    destroy_error
+                );
+            }
+
+            drop(physical_device.unwrap());
+            rhi.destroy();
+
+            return Err(error);
+        }
+
         let atomic_writes = match R::AtomicWrites::create(&device) {
             Ok(atomic_writes) => Original::create(atomic_writes),
             Err(error) => {
-                resource_buffers.destroy();
                 graph.destroy();
+                resource_buffers.destroy();
 
                 if let Err(destroy_error) = frame_ring.destroy() {
                     warn!(
@@ -230,8 +272,8 @@ impl<R: Rhi> Renderer<R> {
             Ok(mesh_backend) => mesh_backend,
             Err(error) => {
                 atomic_writes.unwrap().destroy();
-                resource_buffers.destroy();
                 graph.destroy();
+                resource_buffers.destroy();
 
                 if let Err(destroy_error) = frame_ring.destroy() {
                     warn!(
@@ -302,6 +344,93 @@ impl<R: Rhi> Renderer<R> {
 
         Ok(physical_devices.swap_remove(index))
     }
+
+    fn add_features(
+        physical_device: &Original<R::PhysicalDevice>,
+        device: &Original<R::Device>,
+        settings: &RenderSettings,
+        reader: &dyn ResourceReader,
+        resource_buffers: &ResourceBuffers<R>,
+        target_image: VirtualImage,
+        graph: &mut Graph<R, FrameSnapshot>,
+    ) -> Result<()> {
+        let depth = graph.image_scope().create_from_description(
+            "depth",
+            ImageBlueprint {
+                size: ImageSize::Target { pow: 0 },
+                format: Format::D32Float,
+                usage: ImageUsage {
+                    color_attachment: false,
+                    depth_attachment: true,
+                    copy_destination: false,
+                },
+                mip_levels: 1,
+                array_layers: 1,
+            },
+        );
+
+        let mesh_table = graph.buffer_slice_scope().import("meshes", resource_buffers.meshes.duplicate("graph"));
+        let submeshes = graph.buffer_slice_scope().import("submeshes", resource_buffers.submeshes.duplicate("graph"));
+        let indices = graph.buffer_slice_scope().import("indices", resource_buffers.indices.duplicate("graph"));
+        let positions = graph.buffer_slice_scope().import("positions", resource_buffers.positions.duplicate("graph"));
+        let normal_tangents = graph.buffer_slice_scope().import("normal tangents", resource_buffers.normal_tangents.duplicate("graph"));
+
+        let entities = graph.buffer_slice_scope().get_cpu_to_gpu_placeholder("entities");
+        let commands = graph.buffer_slice_scope().get_gpu_only_placeholder("commands");
+        let draw_count = graph.buffer_slice_scope().get_gpu_only_placeholder("draw count");
+        let draw_submeshes = graph.buffer_slice_scope().get_gpu_only_placeholder("draw submeshes");
+
+        graph.add(EnvironmentFeature::create(target_image));
+
+        if physical_device.supports_draw_indirect_count() {
+            graph.add(EntityCommandsFeature::<R>::create(
+                device,
+                settings.compute_group_size,
+                settings.draws,
+                reader,
+                entities,
+                mesh_table,
+                submeshes,
+                commands,
+                draw_count,
+                draw_submeshes,
+            )?);
+        } else {
+            let bucket_commands = BucketCommandsFeature::<R>::create(
+                device,
+                graph.buffer_slice_scope(),
+                settings.compute_group_size,
+                settings.limits.submeshes,
+                settings.draws,
+                reader,
+                entities,
+                mesh_table,
+                submeshes,
+                commands,
+                draw_count,
+                draw_submeshes,
+            )?;
+
+            graph.add(bucket_commands);
+        }
+
+        graph.add(MainFeature::<R>::create(
+            device,
+            Self::TARGET_FORMAT,
+            reader,
+            target_image,
+            depth,
+            entities,
+            draw_submeshes,
+            positions,
+            normal_tangents,
+            indices,
+            commands,
+            draw_count,
+        )?);
+
+        Ok(())
+    }
 }
 
 impl<R: Rhi> Render for Renderer<R> {
@@ -327,7 +456,13 @@ impl<R: Rhi> Render for Renderer<R> {
             }
         }
 
-        let settings = PresentSettings::default();
+        let settings = PresentSettings {
+            formats: vec![PresentFormat {
+                format: Self::TARGET_FORMAT,
+                color_space: ColorSpace::SrgbNonlinear,
+            }],
+            ..PresentSettings::default()
+        };
 
         self.target = Some(R::Target::create(&self.device, render_surface, settings)?);
 
