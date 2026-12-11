@@ -12,7 +12,7 @@ pub struct AlpacaReader {
 impl AlpacaReader {
     pub fn parse(bytes: &'static [u8]) -> Result<Self> {
         let header_slice = &bytes[0..AlpacaHeader::SIZE as usize];
-        let header = AlpacaHeader::read(&header_slice)?;
+        let header = AlpacaHeader::read(header_slice)?;
 
         Ok(Self { header, bytes })
     }

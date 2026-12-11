@@ -9,7 +9,7 @@ Draws the models of a frame into the target: depth and a color by normal, no lig
 ## Why
 
 - **One draw call for the scene.** The GPU builds the commands, and `draw_indexed_indirect_count` draws them; the CPU does not know the submeshes of an entity.
-- **Indifferent to how the commands were built.** [`entity_commands_feature`](../entity_commands/README.md) and [`bucket_commands_feature`](../bucket_commands/README.md) write the same commands, draw count and draw submeshes, so the feature reads only them. The bound of the draw is the size of the commands slice, so it follows whichever feature reserved it.
+- **Indifferent to how the commands were built.** [`entity_commands_feature`](../entity_commands/README.md) and [`bucket_commands_feature`](../bucket_commands/README.md) fill the same `DrawList`, so the feature reads only it. The bound of the draw is the size of the commands slice, so it follows whichever feature reserved it.
 - **An instance finds its entity.** `SV_VulkanInstanceID` is `first_instance` plus the instance, the place of its `DrawSubmesh` record: the record gives the entity, the entity its transform.
 - **The camera rides in push constants.** For now the shaders need only its view-projection; a buffer comes with more data.
 
@@ -18,7 +18,7 @@ Draws the models of a frame into the target: depth and a color by normal, no lig
 ## How
 
 ```rust
-graph.add(MainFeature::<R>::create(&device, target_format, reader, target, depth, entities, draw_submeshes, positions, normal_tangents, indices, commands, draw_count)?);
+graph.add(MainFeature::<R>::create(&device, target_format, reader, target, depth, entities, positions, normal_tangents, indices, draw_list)?);
 ```
 
 - `create` reads `shaders/main/main.shader` and builds the pipeline: vertex and fragment entry points `main`, one color target of `target_format`, `D32Float` depth with test and write, `GreaterOrEqual` for reverse-z, back faces culled, counter-clockwise front, no blending, the push constants of `MainPushConstants`.

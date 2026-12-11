@@ -8,7 +8,7 @@ Builds the indirect commands of a frame by buckets: a command per slot of the su
 
 ## Why
 
-- **For cards without an indirect count.** The renderer adds this feature when `PhysicalDevice::supports_draw_indirect_count` does not hold, as on MoltenVK, otherwise [`entity_commands_feature`](../entity_commands/README.md). Both write the same commands, draw count and draw submeshes.
+- **For cards without an indirect count.** The renderer adds this feature when `PhysicalDevice::supports_draw_indirect_count` does not hold, as on MoltenVK, otherwise [`entity_commands_feature`](../entity_commands/README.md). Both fill the same `DrawList`: the commands, the draw count and the draw submeshes.
 - **The bound does not grow with the scene.** There are as many commands as slots in the submesh table, `ResourceBufferLimits::submeshes`. 300 entities of one mesh are one command with 300 instances. Without an indirect count, as on MoltenVK, the commands drawn are the slots, not the entities.
 - **A counting sort.** The draw submeshes of a command's instances must lie in a row from its `first_instance`. One pass counts the instances of every slot, the next turns the counts into the start of each slot's range, the last puts every entity into the ranges of its submeshes.
 - **Opaque only.** Transparent submeshes need a back-to-front order between meshes, which buckets do not keep; they will go through a list of their own, as in legacy.
@@ -18,7 +18,7 @@ Builds the indirect commands of a frame by buckets: a command per slot of the su
 ## How
 
 ```rust
-let bucket_commands = BucketCommandsFeature::<R>::create(&device, graph.buffer_slice_scope(), settings.compute_group_size, limits.submeshes, settings.draws, reader, entities, meshes, submeshes, commands, draw_count, draw_submeshes)?;
+let bucket_commands = BucketCommandsFeature::<R>::create(&device, graph.buffer_slice_scope(), settings.compute_group_size, limits.submeshes, settings.draws, reader, entities, meshes, submeshes, draw_list)?;
 graph.add(bucket_commands);
 ```
 

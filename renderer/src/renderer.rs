@@ -7,7 +7,7 @@ use logger::{info, warn};
 use main_feature::MainFeature;
 use math::Extent2D;
 use render::{FrameSnapshot, Render, RenderSettings};
-use render_graph::{Graph, ImageBlueprint, ImageSize, VirtualImage};
+use render_graph::{DrawList, Graph, ImageBlueprint, ImageSize, VirtualImage};
 use resource_backends::MeshBackend;
 use resource_buffers::ResourceBuffers;
 use resources::ResourceReader;
@@ -88,21 +88,6 @@ impl<R: Rhi> Renderer<R> {
         );
 
         let target_image = graph.image_scope().get_placeholder("target");
-
-        let main = graph.image_scope().create_from_description(
-            "main",
-            ImageBlueprint {
-                size: ImageSize::Target { pow: 0 },
-                format: Format::Rgba8UnormSrgb,
-                usage: ImageUsage {
-                    color_attachment: true,
-                    depth_attachment: false,
-                    copy_destination: false,
-                },
-                mip_levels: 1,
-                array_layers: 1,
-            },
-        );
 
         Self::add_features(
             &physical_device,
@@ -202,6 +187,11 @@ impl<R: Rhi> Renderer<R> {
         let commands = graph.buffer_slice_scope().get_gpu_only_placeholder("commands");
         let draw_count = graph.buffer_slice_scope().get_gpu_only_placeholder("draw count");
         let draw_submeshes = graph.buffer_slice_scope().get_gpu_only_placeholder("draw submeshes");
+        let draw_list = DrawList {
+            commands,
+            draw_count,
+            draw_submeshes,
+        };
 
         graph.add(EnvironmentFeature::create(target_image));
 
@@ -214,9 +204,7 @@ impl<R: Rhi> Renderer<R> {
                 entities,
                 mesh_table,
                 submeshes,
-                commands,
-                draw_count,
-                draw_submeshes,
+                draw_list,
             )?);
         } else {
             let bucket_commands = BucketCommandsFeature::<R>::create(
@@ -229,9 +217,7 @@ impl<R: Rhi> Renderer<R> {
                 entities,
                 mesh_table,
                 submeshes,
-                commands,
-                draw_count,
-                draw_submeshes,
+                draw_list,
             )?;
 
             graph.add(bucket_commands);
@@ -244,12 +230,10 @@ impl<R: Rhi> Renderer<R> {
             target_image,
             depth,
             entities,
-            draw_submeshes,
             positions,
             normal_tangents,
             indices,
-            commands,
-            draw_count,
+            draw_list,
         )?);
 
         Ok(())

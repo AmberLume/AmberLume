@@ -57,6 +57,7 @@ parameters.write(&[values]);
 | `BufferSliceScope<R>` | The slices by handle, the CPU-to-GPU heap and the GPU-only heap: `import`, `get_cpu_to_gpu_placeholder`, `get_gpu_only_placeholder`, `begin_frame`, `get_physical` |
 | `BufferSlice<R>` | A slice of a buffer: `buffer`, `write`, `offset`, `size` |
 | `VirtualSlice` | The handle of a slice |
+| `DrawList` | The handles of one indirect draw: `commands`, `draw_count`, `draw_submeshes` |
 
 ### Images
 
@@ -87,6 +88,7 @@ parameters.write(&[values]);
 - `BufferSlice::reserve(size)` takes a piece of the slice's heap and sets its allocation without copying anything: the GPU writes it within the frame. It panics on an imported slice and on a second reserve in a frame.
 - The two heaps are one type, `FrameHeap`, made with two descriptions, as legacy's upload and device heaps are one `DynamicHeap`, and named by their memory: the CPU-to-GPU heap is `CpuToGpu` storage of `initial_cpu_to_gpu_heap_size`, the GPU-only heap `GpuOnly` with `storage`, `indirect` and `copy_destination` of `initial_gpu_only_heap_size`. Each has a buffer per frame in flight; `begin_frame` resets both and takes the frame's buffer in each.
 - A full heap panics. Growth comes later.
+- `DrawList` keeps the three handles of an indirect draw together: the commands, the draw count and the per-draw records. The features that build commands take it whole and the one that draws takes it whole, so a draw cannot get the commands of one list and the count of another. The graph only carries it, as the legacy graph carried `DrawBucket`.
 
 ### Frame
 

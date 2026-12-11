@@ -6,7 +6,7 @@ use gpu_layout::DrawIndexedIndirectCommand;
 use logger::info;
 use math::Offset2D;
 use render::FrameSnapshot;
-use render_graph::{Context, Feature, VirtualImage, VirtualSlice};
+use render_graph::{Context, DrawList, Feature, VirtualImage, VirtualSlice};
 use resources::ResourceReader;
 use rhi::{
     Buffer, BufferAccess, ColorAttachment, ColorWriteMask, CompareOp, CullMode, DepthAttachment, Format, FrontFace,
@@ -22,12 +22,10 @@ pub struct MainFeature<R: Rhi> {
     depth: VirtualImage,
 
     entities: VirtualSlice,
-    draw_submeshes: VirtualSlice,
     positions: VirtualSlice,
     normal_tangents: VirtualSlice,
     indices: VirtualSlice,
-    commands: VirtualSlice,
-    draw_count: VirtualSlice,
+    draw_list: DrawList,
 }
 
 impl<R: Rhi> MainFeature<R> {
@@ -38,12 +36,10 @@ impl<R: Rhi> MainFeature<R> {
         target: VirtualImage,
         depth: VirtualImage,
         entities: VirtualSlice,
-        draw_submeshes: VirtualSlice,
         positions: VirtualSlice,
         normal_tangents: VirtualSlice,
         indices: VirtualSlice,
-        commands: VirtualSlice,
-        draw_count: VirtualSlice,
+        draw_list: DrawList,
     ) -> Result<Self> {
         let code = reader.get_resource(shaders::MAIN.key)?;
 
@@ -106,12 +102,10 @@ impl<R: Rhi> MainFeature<R> {
             depth,
 
             entities,
-            draw_submeshes,
             positions,
             normal_tangents,
             indices,
-            commands,
-            draw_count,
+            draw_list,
         })
     }
 }
@@ -123,12 +117,12 @@ impl<R: Rhi> Feature<R, FrameSnapshot> for MainFeature<R> {
         let size = target.size();
 
         let entities = context.buffer_slice_scope.get_physical(self.entities);
-        let draw_submeshes = context.buffer_slice_scope.get_physical(self.draw_submeshes);
+        let draw_submeshes = context.buffer_slice_scope.get_physical(self.draw_list.draw_submeshes);
         let positions = context.buffer_slice_scope.get_physical(self.positions);
         let normal_tangents = context.buffer_slice_scope.get_physical(self.normal_tangents);
         let indices = context.buffer_slice_scope.get_physical(self.indices);
-        let commands = context.buffer_slice_scope.get_physical(self.commands);
-        let draw_count = context.buffer_slice_scope.get_physical(self.draw_count);
+        let commands = context.buffer_slice_scope.get_physical(self.draw_list.commands);
+        let draw_count = context.buffer_slice_scope.get_physical(self.draw_list.draw_count);
 
         let max_draw_count = (commands.size() / size_of::<DrawIndexedIndirectCommand>() as u64) as u32;
 

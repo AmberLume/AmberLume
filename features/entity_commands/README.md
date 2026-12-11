@@ -8,7 +8,7 @@ Builds the indirect commands of a frame as legacy culling does: a command per en
 
 ## Why
 
-- **Only where the GPU stops at a count.** The renderer adds this feature when `PhysicalDevice::supports_draw_indirect_count` holds, otherwise [`bucket_commands_feature`](../bucket_commands/README.md). Both write the same commands, draw count and draw submeshes.
+- **Only where the GPU stops at a count.** The renderer adds this feature when `PhysicalDevice::supports_draw_indirect_count` holds, otherwise [`bucket_commands_feature`](../bucket_commands/README.md). Both fill the same `DrawList`: the commands, the draw count and the draw submeshes.
 - **A command per entity and submesh.** Every submesh of every entity takes the next slot from an atomic counter and gets its own command with one instance. The counter is the draw count `draw_indexed_indirect_count` reads.
 - **The bound is free here.** Commands, the draw count and draw submeshes are sized for `RenderSettings::draws`. The GPU draws up to the draw count it wrote, so the rest of the bound costs nothing; without the count every command up to the bound would be drawn, which is why the feature is not used there.
 - **No culling yet.** Every entity is drawn; culling comes as its own step into the same pass.
@@ -18,7 +18,7 @@ Builds the indirect commands of a frame as legacy culling does: a command per en
 ## How
 
 ```rust
-graph.add(EntityCommandsFeature::<R>::create(&device, settings.compute_group_size, settings.draws, reader, entities, meshes, submeshes, commands, draw_count, draw_submeshes)?);
+graph.add(EntityCommandsFeature::<R>::create(&device, settings.compute_group_size, settings.draws, reader, entities, meshes, submeshes, draw_list)?);
 ```
 
 - `create` reads `shaders/entity_commands/entity_commands.shader` from the reader and builds its compute pipeline, entry point `main`, with `compute_group_size` as specialization constant 0, the shader's `GROUP_SIZE`.

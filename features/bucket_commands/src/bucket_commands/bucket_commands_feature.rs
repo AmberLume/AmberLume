@@ -4,7 +4,7 @@ use anyhow::Result;
 use gpu_layout::{DrawIndexedIndirectCommand, DrawSubmesh, Entity};
 use logger::info;
 use render::FrameSnapshot;
-use render_graph::{BufferSliceScope, Context, Feature, VirtualSlice};
+use render_graph::{BufferSliceScope, Context, DrawList, Feature, VirtualSlice};
 use resources::ResourceReader;
 use rhi::{Buffer, BufferAccess, ComputePass, ComputePipeline, ComputePipelineDescription, Rhi, SpecializationConstant};
 use rollback::rollback;
@@ -22,10 +22,8 @@ pub struct BucketCommandsFeature<R: Rhi> {
     entities: VirtualSlice,
     meshes: VirtualSlice,
     submeshes: VirtualSlice,
-    commands: VirtualSlice,
+    draw_list: DrawList,
     cursors: VirtualSlice,
-    draw_count: VirtualSlice,
-    draw_submeshes: VirtualSlice,
 }
 
 impl<R: Rhi> BucketCommandsFeature<R> {
@@ -40,9 +38,7 @@ impl<R: Rhi> BucketCommandsFeature<R> {
         entities: VirtualSlice,
         meshes: VirtualSlice,
         submeshes: VirtualSlice,
-        commands: VirtualSlice,
-        draw_count: VirtualSlice,
-        draw_submeshes: VirtualSlice,
+        draw_list: DrawList,
     ) -> Result<Self> {
         let code = reader.get_resource(shaders::BUCKET_COMMANDS.key)?;
         let push_constants_size = size_of::<BucketCommandsPushConstants>() as u32;
@@ -111,10 +107,8 @@ impl<R: Rhi> BucketCommandsFeature<R> {
             entities,
             meshes,
             submeshes,
-            commands,
+            draw_list,
             cursors,
-            draw_count,
-            draw_submeshes,
         })
     }
 }
@@ -133,10 +127,10 @@ impl<R: Rhi> Feature<R, FrameSnapshot> for BucketCommandsFeature<R> {
         let entities = context.buffer_slice_scope.get_physical(self.entities);
         let meshes = context.buffer_slice_scope.get_physical(self.meshes);
         let submeshes = context.buffer_slice_scope.get_physical(self.submeshes);
-        let commands = context.buffer_slice_scope.get_physical(self.commands);
+        let commands = context.buffer_slice_scope.get_physical(self.draw_list.commands);
         let cursors = context.buffer_slice_scope.get_physical(self.cursors);
-        let draw_count = context.buffer_slice_scope.get_physical(self.draw_count);
-        let draw_submeshes = context.buffer_slice_scope.get_physical(self.draw_submeshes);
+        let draw_count = context.buffer_slice_scope.get_physical(self.draw_list.draw_count);
+        let draw_submeshes = context.buffer_slice_scope.get_physical(self.draw_list.draw_submeshes);
 
         entities.write(&records);
         commands.reserve(self.command_count as u64 * size_of::<DrawIndexedIndirectCommand>() as u64);
