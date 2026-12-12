@@ -9,4 +9,3 @@ resource_data = { path = "../resource_data" }
 rkyv = { workspace = true }
 anyhow = { workspace = true }
 logger = { path = "../logger" }
-blake3 = { workspace = true }

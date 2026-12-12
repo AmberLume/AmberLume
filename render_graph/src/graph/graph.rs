@@ -4,18 +4,17 @@ use crate::graph::graph_settings::GraphSettings;
 use crate::resource_scope::buffer_slice_scope::BufferSliceScope;
 use crate::resource_scope::image_scope::ImageScope;
 use anyhow::Result;
-use render::FrameSnapshot;
 use rhi::{BufferError, Rhi};
 use utils::Original;
 
-pub struct Graph<R: Rhi> {
-    features: Vec<Box<dyn Feature<R>>>,
+pub struct Graph<R: Rhi, S> {
+    features: Vec<Box<dyn Feature<R, S>>>,
     
     image_scope: ImageScope<R>,
     buffer_slice_scope: BufferSliceScope<R>,
 }
 
-impl<R: Rhi> Graph<R> {
+impl<R: Rhi, S> Graph<R, S> {
     pub fn create(
         device: &Original<R::Device>,
         frames_in_flight: u32,
@@ -29,7 +28,7 @@ impl<R: Rhi> Graph<R> {
         })
     }
 
-    pub fn add(&mut self, feature: impl Feature<R> + 'static) {
+    pub fn add(&mut self, feature: impl Feature<R, S> + 'static) {
         self.features.push(Box::new(feature));
     }
 
@@ -44,7 +43,7 @@ impl<R: Rhi> Graph<R> {
     pub fn execute(
         &mut self,
         command_buffer: &mut R::CommandBuffer,
-        snapshot: &FrameSnapshot,
+        snapshot: &S,
     ) -> Result<()> {
         let mut context = Context {
             command_buffer,

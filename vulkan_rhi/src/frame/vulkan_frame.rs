@@ -11,29 +11,23 @@ use utils::{Duplicate, Original};
 pub struct VulkanFrame {
     device: Duplicate<VulkanDevice>,
 
-    index: u32,
     command_buffer: VulkanCommandBuffer,
 
     submitted: u64,
 }
 
 impl Frame<VulkanRhi> for VulkanFrame {
-    fn create(device: &Original<VulkanDevice>, index: u32) -> Result<Self, FrameError> {
+    fn create(device: &Original<VulkanDevice>) -> Result<Self, FrameError> {
         let command_buffer = VulkanCommandBuffer::create(device, &device.queues.graphics)
             .map_err(command_buffer_frame_error)?;
 
         Ok(Self {
             device: device.duplicate("frame"),
 
-            index,
             command_buffer,
 
             submitted: 0,
         })
-    }
-
-    fn index(&self) -> u32 {
-        self.index
     }
 
     fn reset(&mut self) -> Result<(), FrameError> {
@@ -53,7 +47,7 @@ impl Frame<VulkanRhi> for VulkanFrame {
     fn submit(&mut self, image: &VulkanTargetImage) -> Result<(), FrameError> {
         let tracker = &self.device.resource_state_tracker;
 
-        tracker.transition(&self.command_buffer, image.image(), VulkanImageState::PRESENT);
+        tracker.transition_image(&self.command_buffer, image.image(), VulkanImageState::PRESENT);
         tracker.flush(&self.command_buffer);
 
         self.command_buffer.end().map_err(command_buffer_frame_error)?;

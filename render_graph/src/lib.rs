@@ -15,4 +15,5 @@ pub use resource_scope::image_scope::ImageScope;
 pub use virtual_image::image_blueprint::ImageBlueprint;
 pub use virtual_image::image_size::ImageSize;
 pub use virtual_image::virtual_image::VirtualImage;
+pub use virtual_slice::draw_list::DrawList;
 pub use virtual_slice::virtual_slice::VirtualSlice;

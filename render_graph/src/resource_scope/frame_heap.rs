@@ -1,5 +1,5 @@
-use crate::graph::graph_settings::GraphSettings;
-use rhi::{Buffer, BufferDescription, BufferError, BufferUsage, MemoryLocation, Rhi};
+use rhi::{Buffer, BufferDescription, BufferError, Rhi};
+use rollback::rollback;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use utils::Original;
 
@@ -13,35 +13,17 @@ pub(crate) struct FrameHeap<R: Rhi> {
 impl<R: Rhi> FrameHeap<R> {
     pub(crate) const ALIGNMENT: u64 = 16;
 
+    #[rollback]
     pub(crate) fn create(
         device: &Original<R::Device>,
         frames_in_flight: u32,
-        settings: GraphSettings,
+        description: BufferDescription,
+        label: &str,
     ) -> Result<Self, BufferError> {
-        let description = BufferDescription {
-            size: settings.initial_frame_heap_size,
-            usage: BufferUsage {
-                storage: true,
-                copy_source: false,
-                copy_destination: false,
-            },
-            location: MemoryLocation::CpuToGpu,
-        };
-
-        let mut buffers = Vec::with_capacity(frames_in_flight as usize);
-
-        for _ in 0..frames_in_flight {
-            match R::Buffer::create(device, description, "frame heap") {
-                Ok(buffer) => buffers.push(buffer),
-                Err(error) => {
-                    for buffer in buffers {
-                        buffer.destroy();
-                    }
-
-                    return Err(error);
-                }
-            }
-        }
+        let buffers: Vec<R::Buffer> = (0..frames_in_flight).map(|_| rollback!(
+            R::Buffer::create(device, description, label)?,
+            |buffer| buffer.destroy(),
+        )).collect();
 
         Ok(Self {
             buffers,
@@ -55,8 +37,8 @@ impl<R: Rhi> FrameHeap<R> {
         self.top.store(0, Ordering::Relaxed);
     }
 
-    pub(crate) fn set_frame(&self, index: u32) {
-        self.slot.store(index as usize, Ordering::Relaxed);
+    pub(crate) fn set_frame(&self, frame_number: u64) {
+        self.slot.store((frame_number % self.buffers.len() as u64) as usize, Ordering::Relaxed);
     }
 
     pub(crate) fn allocate(&self, size: u64) -> u64 {

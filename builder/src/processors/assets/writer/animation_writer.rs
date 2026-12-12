@@ -12,7 +12,7 @@ use resource_data::skeleton_data::BoneData;
 use crate::build_target::BuildTarget;
 use crate::build_task::BuildTask;
 use crate::processors::assets::adapter::skeleton_adapter::Skeleton;
-use crate::processors::utils::resource_key;
+use crate::processors::utils::resource_path;
 
 #[derive(Clone)]
 struct BoneChannel {
@@ -92,13 +92,13 @@ pub fn write_animation_data(
     let frame_count = (duration * ANIMATION_FPS).ceil() as u32 + 1;
     let keyframes = bake_keyframes(&channels, &skeleton.bones, ANIMATION_FPS, frame_count);
 
-    let resource_key = resource_key(build_target, &name, "ANIMATION");
+    let resource_path = resource_path(build_target, &name, "ANIMATION");
     dispatcher.dispatch(BuildTask::archive(
         build_target,
-        &resource_key,
+        &resource_path,
         to_bytes::<Error>(&AnimationData {
             name,
-            skeleton: ResourceKey { value: skeleton_key.value.clone() },
+            skeleton: *skeleton_key,
             duration,
             fps: ANIMATION_FPS,
             bone_count,

@@ -186,7 +186,7 @@ impl Pass for SkinningPass {
                 .context("Skin is not resident")?;
 
             instances.push(SkinningInstanceGPU::new(
-                entity.mesh_id,
+                entity.legacy_mesh_id,
                 animation.skeleton_id,
                 bone_transform_count,
                 bounds_index,

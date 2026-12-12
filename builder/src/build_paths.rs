@@ -5,7 +5,7 @@ use std::path::PathBuf;
 
 #[derive(Debug)]
 pub struct BuildPaths {
-    pub resources: PathBuf,
+    pub root: PathBuf,
     pub prebuild: PathBuf,
     pub alpaca: PathBuf,
     pub cache: PathBuf,
@@ -16,16 +16,13 @@ pub struct BuildPaths {
 }
 
 impl BuildPaths {
-    pub fn new(module_name: &str) -> Result<Self> {
+    pub fn new() -> Result<Self> {
         let manifest_dir = PathBuf::from(var("CARGO_MANIFEST_DIR")?);
-        let project_root_dir = manifest_dir.parent().unwrap();
+        let root = manifest_dir.parent().unwrap().to_path_buf();
 
-        let module = project_root_dir.join(module_name);
-        
-        let target = project_root_dir.join("target");
+        let target = root.join("target");
         let generated = target.join("generated");
 
-        let resources = module.join("resources");
         let prebuild = generated.join("prebuild");
         let alpaca = generated.join("alpaca");
         let cache = generated.join(".builder_cache.bin");
@@ -39,7 +36,7 @@ impl BuildPaths {
         create_dir_all(&distribution)?;
 
         let paths = Self {
-            resources,
+            root,
             prebuild,
             alpaca,
             cache,

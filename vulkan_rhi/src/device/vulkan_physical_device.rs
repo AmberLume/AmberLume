@@ -6,7 +6,8 @@ use crate::render_surface::vulkan_window_render_surface::VulkanWindowRenderSurfa
 use crate::vulkan_rhi::VulkanRhi;
 use ash::khr::{portability_subset, swapchain};
 use ash::vk::{
-    self, API_VERSION_1_3, ExtensionProperties, PhysicalDeviceProperties, PhysicalDeviceType,
+    self, API_VERSION_1_3, ExtensionProperties, PhysicalDeviceFeatures2, PhysicalDeviceProperties,
+    PhysicalDeviceType, PhysicalDeviceVulkan12Features,
 };
 use logger::info;
 use rhi::{PhysicalDevice, PhysicalDeviceError, PhysicalDeviceKind, RhiError};
@@ -22,23 +23,24 @@ pub struct VulkanPhysicalDevice {
 
     pub(crate) queue_families: QueueFamilies,
     pub(crate) extensions: Vec<&'static CStr>,
+    pub(crate) draw_indirect_count: bool,
 }
 
 impl VulkanPhysicalDevice {
     pub(crate) const EXTENSIONS: [&'static CStr; 1] = [swapchain::NAME];
 
     pub(crate) fn enumerate(instance: &Original<VulkanInstance>) -> Result<Vec<Self>, RhiError> {
-        let handles = unsafe { instance.instance.enumerate_physical_devices() }.map_err(rhi_error)?;
+        let handles = unsafe { instance.instance.handle.enumerate_physical_devices() }.map_err(rhi_error)?;
 
         let mut physical_devices = Vec::with_capacity(handles.len());
 
         for handle in handles {
-            let properties = unsafe { instance.instance.get_physical_device_properties(handle) };
+            let properties = unsafe { instance.instance.handle.get_physical_device_properties(handle) };
             let name = properties
                 .device_name_as_c_str()
                 .map(|name| name.to_string_lossy().into_owned())
                 .unwrap_or_default();
-            let available = unsafe { instance.instance.enumerate_device_extension_properties(handle) }
+            let available = unsafe { instance.instance.handle.enumerate_device_extension_properties(handle) }
                 .map_err(rhi_error)?;
 
             let Some(queue_families) = Self::check(instance, handle, &properties, &available, &name) else {
@@ -59,6 +61,10 @@ impl VulkanPhysicalDevice {
                 extensions.push(portability_subset::NAME);
             }
 
+            let mut features_1_2 = PhysicalDeviceVulkan12Features::default();
+            let mut features = PhysicalDeviceFeatures2::default().push_next(&mut features_1_2);
+            unsafe { instance.instance.handle.get_physical_device_features2(handle, &mut features) };
+
             info!("Physical device {} is suitable: {:?}, {:?}", name, kind, queue_families);
 
             physical_devices.push(Self {
@@ -70,6 +76,7 @@ impl VulkanPhysicalDevice {
 
                 queue_families,
                 extensions,
+                draw_indirect_count: features_1_2.draw_indirect_count == vk::TRUE,
             });
         }
 
@@ -125,5 +132,9 @@ impl PhysicalDevice<VulkanRhi> for VulkanPhysicalDevice {
                 .get_physical_device_surface_support(self.handle, graphics, surface.handle)
         }
         .map_err(physical_device_error)
+    }
+
+    fn supports_draw_indirect_count(&self) -> bool {
+        self.draw_indirect_count
     }
 }

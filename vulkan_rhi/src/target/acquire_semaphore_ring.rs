@@ -1,35 +1,29 @@
 use crate::device::vulkan_device::VulkanDevice;
-use ash::prelude::VkResult;
-use ash::vk::{Semaphore, SemaphoreCreateInfo};
+use crate::semaphore::binary_semaphore::BinarySemaphore;
+use ash::vk::Semaphore;
+use rhi::DeviceError;
+use rollback::rollback;
 
 pub(crate) struct AcquireSemaphoreRing {
-    semaphores: Vec<Semaphore>,
+    semaphores: Vec<BinarySemaphore>,
     next: usize,
 }
 
 impl AcquireSemaphoreRing {
-    pub fn create(device: &VulkanDevice) -> VkResult<Self> {
+    #[rollback]
+    pub fn create(device: &VulkanDevice) -> Result<Self, DeviceError> {
         let count = device.physical_device.instance.frames_in_flight + 1;
-        let create_info = SemaphoreCreateInfo::default();
 
-        let mut semaphores = Vec::with_capacity(count as usize);
-
-        for index in 0..count {
-            match unsafe { device.handle.create_semaphore(&create_info, None) } {
-                Ok(semaphore) => {
-                    device.name(semaphore, &format!("acquire semaphore {}", index));
-
-                    semaphores.push(semaphore);
-                }
-                Err(result) => {
-                    for semaphore in semaphores {
-                        unsafe { device.handle.destroy_semaphore(semaphore, None) };
-                    }
-
-                    return Err(result);
-                }
-            }
-        }
+        let semaphores: Vec<BinarySemaphore> = (0..count).map(|index| {
+            rollback!(
+                BinarySemaphore::create(
+                    &device.handle,
+                    device.debug_utils.as_ref(),
+                    &format!("acquire semaphore {}", index),
+                )?,
+                |semaphore| semaphore.destroy(&device.handle),
+            )
+        }).collect();
 
         Ok(Self {
             semaphores,
@@ -38,7 +32,7 @@ impl AcquireSemaphoreRing {
     }
 
     pub fn next(&self) -> Semaphore {
-        self.semaphores[self.next]
+        self.semaphores[self.next].handle
     }
 
     pub fn advance(&mut self) {
@@ -47,7 +41,7 @@ impl AcquireSemaphoreRing {
 
     pub fn destroy(self, device: &VulkanDevice) {
         for semaphore in self.semaphores {
-            unsafe { device.handle.destroy_semaphore(semaphore, None) };
+            semaphore.destroy(&device.handle);
         }
     }
 }

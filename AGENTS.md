@@ -148,7 +148,7 @@ documentation written specifically for AI agents working on this project.
 
 Available tools (each has a guide in `ai_tools/docs/`):
 - **`build-assets.sh`** — run the asset/shader builder (`cargo run -p builder`)
-  and locate generated symbols in `target/generated/resources.rs`.
+  and locate generated symbols in `target/generated/<crate>/resources.rs`.
 - **`smoke-run.sh`** — build and launch the `desktop` app for a few seconds
   (auto-closed via `timeout`), capture logs, and report whether it started and
   rendered.

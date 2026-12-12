@@ -6,7 +6,7 @@ edition = "2024"
 [dependencies]
 index_allocator = { path = "../index_allocator" }
 resource_store = { path = "../resource_store" }
-gpu_data = { path = "../gpu_data" }
+gpu_layout = { path = "../gpu_layout" }
 gpu = { path = "../gpu" }
 ash = { workspace = true }
 anyhow = { workspace = true }

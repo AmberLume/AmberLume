@@ -1,6 +1,5 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use crate::build_target::BuildTarget;
-use resource_data::resource_key::ResourceKey;
 
 pub enum BuildTask {
     RouteTarget(RouteTarget),
@@ -13,10 +12,10 @@ pub enum BuildTask {
 impl BuildTask {
     pub fn archive(
         build_target: &BuildTarget,
-        resource_key: &ResourceKey,
+        resource_path: &Path,
         data: Vec<u8>,
     ) -> Self {
-        let target_path = build_target.destination.join(&resource_key.value);
+        let target_path = build_target.destination.join(resource_path);
         let origin_key = build_target.entry.to_string_lossy().into_owned();
 
         Self::WriteFile(WriteFileTask {
@@ -34,7 +33,7 @@ pub enum BuildTaskKey {
     RouteTarget { build_target: BuildTarget },
     CompileShader { build_target: BuildTarget },
     ExtractScenes { build_target: BuildTarget },
-    ConvertKTX2 { build_target: BuildTarget, resource_key: String, source: PathBuf },
+    ConvertKTX2 { build_target: BuildTarget, resource_path: PathBuf, source: PathBuf },
     WriteFile { target_path: PathBuf },
 }
 
@@ -52,7 +51,7 @@ impl BuildTaskKey {
             },
             BuildTask::ConvertKTX2(task) => BuildTaskKey::ConvertKTX2 {
                 build_target: task.build_target.clone(),
-                resource_key: task.resource_key.clone(),
+                resource_path: task.resource_path.clone(),
                 source: task.source.clone(),
             },
             BuildTask::WriteFile(task) => BuildTaskKey::WriteFile {
@@ -90,7 +89,7 @@ pub enum TextureType {
 pub struct ConvertKTX2Task {
     pub build_target: BuildTarget,
 
-    pub resource_key: String,
+    pub resource_path: PathBuf,
 
     pub source: PathBuf,
 

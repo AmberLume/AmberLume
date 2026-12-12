@@ -57,8 +57,8 @@ name = "alpaca"
 version = "1.0.0"
 dependencies = [
  "anyhow",
+ "bytemuck",
  "byteorder",
- "rkyv",
 ]
 
 [[package]]
@@ -71,7 +71,7 @@ dependencies = [
  "ash",
  "bytemuck",
  "gpu",
- "gpu_data",
+ "gpu_layout",
  "index_allocator",
  "input",
  "legacy_render_graph",
@@ -86,6 +86,7 @@ dependencies = [
  "render_graph",
  "render_snapshot",
  "renderer",
+ "resource_buffers",
  "resource_data",
  "resource_residency",
  "resource_store",
@@ -95,9 +96,11 @@ dependencies = [
  "settings",
  "shipyard",
  "statistics",
+ "stores",
  "surface",
  "terrain",
  "ui",
+ "utils",
  "vulkan_rhi",
 ]
 
@@ -328,6 +331,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "bucket_commands_feature"
+version = "0.0.1"
+dependencies = [
+ "anyhow",
+ "bytemuck",
+ "gpu_layout",
+ "logger",
+ "render",
+ "render_graph",
+ "resources",
+ "rhi",
+ "rollback",
+ "utils",
+]
+
+[[package]]
 name = "builder"
 version = "0.5.0"
 dependencies = [
@@ -337,6 +356,7 @@ dependencies = [
  "bytemuck",
  "dashmap",
  "gltf",
+ "gpu_layout",
  "math",
  "memmap2",
  "parking_lot",
@@ -730,11 +750,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "entity_commands_feature"
+version = "0.0.1"
+dependencies = [
+ "anyhow",
+ "bytemuck",
+ "gpu_layout",
+ "logger",
+ "render",
+ "render_graph",
+ "resources",
+ "rhi",
+ "utils",
+]
+
+[[package]]
 name = "environment_feature"
 version = "0.0.1"
 dependencies = [
  "anyhow",
  "logger",
+ "render",
  "render_graph",
  "rhi",
 ]
@@ -1090,12 +1126,11 @@ dependencies = [
 ]
 
 [[package]]
-name = "gpu_data"
+name = "gpu_layout"
 version = "0.0.1"
 dependencies = [
  "bytemuck",
  "math",
- "resource_data",
 ]
 
 [[package]]
@@ -1401,6 +1436,23 @@ name = "logger"
 version = "0.0.1"
 dependencies = [
  "anyhow",
+]
+
+[[package]]
+name = "main_feature"
+version = "0.0.1"
+dependencies = [
+ "anyhow",
+ "bytemuck",
+ "gpu_layout",
+ "logger",
+ "math",
+ "render",
+ "render_graph",
+ "render_snapshot",
+ "resources",
+ "rhi",
+ "utils",
 ]
 
 [[package]]
@@ -2252,7 +2304,7 @@ dependencies = [
  "anyhow",
  "ash",
  "gpu",
- "gpu_data",
+ "gpu_layout",
  "index_allocator",
  "parking_lot",
  "resource_store",
@@ -2337,7 +2389,10 @@ version = "0.0.1"
 dependencies = [
  "anyhow",
  "math",
+ "render_graph",
  "render_snapshot",
+ "resource_buffers",
+ "rhi",
  "surface",
 ]
 
@@ -2347,8 +2402,8 @@ version = "0.0.1"
 dependencies = [
  "anyhow",
  "math",
- "render",
  "rhi",
+ "rollback",
  "utils",
 ]
 
@@ -2365,12 +2420,21 @@ name = "renderer"
 version = "0.0.1"
 dependencies = [
  "anyhow",
+ "bucket_commands_feature",
+ "entity_commands_feature",
  "environment_feature",
+ "gpu_stores",
  "logger",
+ "main_feature",
  "math",
  "render",
  "render_graph",
+ "resource_backends",
+ "resource_buffers",
+ "resources",
  "rhi",
+ "rollback",
+ "stores",
  "surface",
  "utils",
 ]
@@ -2379,13 +2443,35 @@ dependencies = [
 name = "resource_backends"
 version = "0.0.1"
 dependencies = [
+ "anyhow",
+ "bytemuck",
+ "dashmap",
+ "gpu_layout",
+ "gpu_stores",
+ "logger",
  "parking_lot",
+ "resource_buffers",
+ "resource_data",
+ "rhi",
+ "stores",
+ "utils",
+]
+
+[[package]]
+name = "resource_buffers"
+version = "0.0.1"
+dependencies = [
+ "gpu_layout",
+ "rhi",
+ "rollback",
+ "utils",
 ]
 
 [[package]]
 name = "resource_data"
 version = "1.0.0"
 dependencies = [
+ "bytemuck",
  "rkyv",
  "serde",
 ]
@@ -2409,10 +2495,11 @@ dependencies = [
  "anyhow",
  "ash",
  "asset_codec",
+ "bytemuck",
  "dashmap",
  "gpu",
  "gpu-allocator",
- "gpu_data",
+ "gpu_layout",
  "index_allocator",
  "logger",
  "math",
@@ -2428,7 +2515,6 @@ version = "0.0.1"
 dependencies = [
  "alpaca",
  "anyhow",
- "blake3",
  "logger",
  "resource_data",
  "rkyv",
@@ -2438,6 +2524,7 @@ dependencies = [
 name = "rhi"
 version = "0.0.1"
 dependencies = [
+ "bytemuck",
  "math",
  "surface",
  "utils",
@@ -2478,6 +2565,15 @@ name = "robust"
 version = "1.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4e27ee8bb91ca0adcf0ecb116293afa12d393f9c2b9b9cd54d33e8078fe19839"
+
+[[package]]
+name = "rollback"
+version = "0.0.1"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
+]
 
 [[package]]
 name = "rstar"
@@ -3137,11 +3233,13 @@ version = "0.0.1"
 dependencies = [
  "ash",
  "ash-window",
+ "bytemuck",
  "gpu-allocator",
  "logger",
  "math",
  "parking_lot",
  "rhi",
+ "rollback",
  "surface",
  "utils",
 ]

@@ -5,9 +5,11 @@ use render_snapshot::TerrainStitchRequest;
 use crate::terrain::terrain_chunk::TerrainChunk;
 use anyhow::Result;
 use math::{Mat4, Vec2, Vec3, Vec4};
-use gpu_data::VertexNormalTangentGPU;
-use gpu_data::VertexPositionGPU;
-use gpu_data::VertexUvGPU;
+use gpu_layout::Mesh;
+use gpu_layout::SubmeshBounds;
+use gpu_layout::VertexNormalTangent;
+use gpu_layout::VertexPosition;
+use gpu_layout::VertexUv;
 use render_snapshot::{RenderEntity, RenderEntityId};
 use resource_residency::ResRef;
 use resource_residency::ResourceProvider;
@@ -51,39 +53,46 @@ impl Terrain {
         let positions = nodes
             .iter()
             .map(|(column, row)| {
-                VertexPositionGPU::new(ChunkGeometry::node_local_position(0, *column as i32, *row as i32, 0.0))
+                VertexPosition::new(ChunkGeometry::node_local_position(0, *column as i32, *row as i32, 0.0))
             })
             .collect::<Vec<_>>();
         let normal_tangents = nodes
             .iter()
-            .map(|_| VertexNormalTangentGPU::new(Vec3::Y, Vec4::new(1.0, 0.0, 0.0, 1.0)))
+            .map(|_| VertexNormalTangent::new(Vec3::Y, Vec4::new(1.0, 0.0, 0.0, 1.0)))
             .collect::<Vec<_>>();
         let uvs = nodes
             .iter()
             .map(|(column, row)| {
-                VertexUvGPU::new(Vec2::new(
+                VertexUv::new(Vec2::new(
                     *column as f32 / ChunkGeometry::CELLS as f32,
                     *row as f32 / ChunkGeometry::CELLS as f32,
                 ))
             })
             .collect::<Vec<_>>();
 
+        let indices = ChunkTopology::build().indices().to_vec();
+
         let half_size = ChunkGeometry::half_size(0);
+        let bounds = SubmeshBounds::create([-half_size, 0.0, -half_size, half_size, 0.0, half_size]);
 
         let topology = mesh_provider.reserve()?;
 
         mesh_provider.write(&topology, MeshConfig::Data {
             submeshes: vec![SubmeshConfig {
-                indices: ChunkTopology::build().indices().to_vec(),
-
-                positions,
-                normal_tangents,
-                uvs,
-                skins: Vec::new(),
-
                 material,
-                bounds: [-half_size, 0.0, -half_size, half_size, 0.0, half_size],
+
+                index_offset: 0,
+                index_count: indices.len() as u32,
+                vertex_offset: 0,
+                vertex_count: positions.len() as u32,
             }],
+            submesh_bounds: vec![bounds],
+
+            indices,
+            positions,
+            normal_tangents,
+            uvs,
+            vertex_skins: Vec::new(),
             bindings: Vec::new(),
 
             skeleton: None,
@@ -232,7 +241,8 @@ impl Terrain {
 
                 transform_matrix: Mat4::from_translation(center),
 
-                mesh_id: chunk.mesh.id.inner,
+                legacy_mesh_id: chunk.mesh.id.inner,
+                mesh_id: Mesh::DEFAULT_INDEX,
                 animation: None,
                 outline: Vec4::ZERO,
             });

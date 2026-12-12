@@ -9,6 +9,8 @@ pub trait Render {
 
     fn detach(&mut self) -> Result<()>;
 
+    fn is_attached(&self) -> bool;
+
     fn resize(&mut self, size: Extent2D) -> Result<()>;
 
     fn update_settings(&mut self, settings: RenderSettings) -> Result<()>;

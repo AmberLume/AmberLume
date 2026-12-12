@@ -1,9 +1,9 @@
-use rkyv::{Archive, Deserialize, Serialize};
+use bytemuck::{Pod, Zeroable};
 
-#[derive(Archive, Serialize, Deserialize, Debug, PartialEq)]
-#[rkyv(compare(PartialEq), derive(Debug))]
+#[repr(C)]
+#[derive(Pod, Zeroable, Clone, Copy, Debug, PartialEq)]
 pub struct IndexEntry {
-    pub name: String,
+    pub key: u64,
     pub offset: u64,
     pub size: u64,
 }

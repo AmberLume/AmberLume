@@ -1,8 +1,8 @@
-use gpu_data::SkeletonBoneGPU;
+use gpu_layout::SkeletonBone;
 
 #[derive(Clone)]
 pub struct SkeletonConfig {
     pub name: String,
 
-    pub bones: Vec<SkeletonBoneGPU>,
+    pub bones: Vec<SkeletonBone>,
 }

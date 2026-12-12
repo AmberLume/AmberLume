@@ -6,7 +6,7 @@ use rkyv::rancor::Error;
 use rkyv::to_bytes;
 use std::sync::Arc;
 use crate::build_target::BuildTarget;
-use crate::processors::utils::resource_key;
+use crate::processors::utils::resource_path;
 use crate::processors::assets::adapter::collider_adapter::Collider;
 
 fn collider_data_from(description: Collider) -> ColliderData {
@@ -31,10 +31,10 @@ fn dispatch_physical_body(
     name: String,
     colliders: Vec<ColliderData>,
 ) -> Result<()> {
-    let resource_key = resource_key(build_target, &name, "PHYSICAL_BODY");
+    let resource_path = resource_path(build_target, &name, "PHYSICAL_BODY");
     dispatcher.dispatch(BuildTask::archive(
         build_target,
-        &resource_key,
+        &resource_path,
         to_bytes::<Error>(&PhysicalBodyData {
             name: name.clone(),
 

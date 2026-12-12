@@ -24,7 +24,7 @@ Build-time and runtime are cleanly separated: `builder` produces `.alpaca` archi
 The engine itself has no dependency on any OS, window system, or filesystem — it relies entirely on two traits:
 
 - **`SurfaceProvider`** — raw window handles and size for Vulkan surface creation
-- **`IOProvider`** — list of available asset paths for resource discovery
+- **`FileReader`** — list of available asset paths for resource discovery
 
 Platform launchers implement these traits and hand them to `lume/core`, which wires the engine and runs it.
 
@@ -45,28 +45,28 @@ Platform launchers implement these traits and hand them to `lume/core`, which wi
 
 **What it does**
 
-Packs and unpacks binary asset archives (`.alpaca` files). Each archive holds a collection of named blobs — compiled shaders, meshes, textures, animations — indexed for fast lookup.
+Packs and unpacks binary asset archives (`.alpaca` files). Each archive holds a collection of blobs — compiled shaders, meshes, textures, animations — indexed by key for fast lookup.
 
 **How it works**
 
 The archive has three sections written sequentially:
 
 ```
-[ Header 64 bytes ] [ Data blobs (aligned) ] [ Index (rkyv-serialized) ]
+[ Header 64 bytes ] [ Data blobs (aligned) ] [ Index (raw IndexEntry array) ]
 ```
 
 - **Header**: magic bytes, version, offset and size of the index section.
 - **Data blobs**: raw binary, padded to a configurable alignment (32–64 bytes) for SIMD and GPU upload compatibility.
-- **Index**: a `Vec<IndexEntry>` (name + offset + size) serialized with `rkyv` and appended at the end so it can be read without scanning the whole file.
+- **Index**: a raw array of `IndexEntry { key, offset, size }` (`#[repr(C)]` + `Pod`), appended at the end so it can be read without scanning the whole file. No names: the key is the resource's `ResourceKey`, which the builder makes from the resource's path (with `/` separators) and also writes into the generated manifest and into references inside the data. Two paths with the same key fail the build.
 
-At runtime, `AlpacaReader` memory-maps the file with `memmap2`, deserializes the index via `rkyv::access` (zero-copy, no allocation), then returns `&[u8]` slices directly from the mmap for any requested asset.
+At runtime, `AlpacaReader` memory-maps the file with `memmap2`, reads the index bytes as `&[IndexEntry]` in place, then returns `&[u8]` slices directly from the mmap for any requested asset.
 
 At build time, `AlpacaWriter` appends blobs one by one, keeps an in-memory index, and finalizes everything on `pack()`.
 
 **Why this design**
 
-- **Zero-copy reads**: mmap + rkyv means the engine can hand a GPU upload buffer a pointer straight into the file mapping — no intermediate `Vec<u8>`.
-- **Single seek on open**: the index is at the end, so `AlpacaReader::parse` does two reads: header, then index. No scanning.
+- **Zero-copy reads**: mmap + rkyv (meshes: Pod chunks) means the engine can hand a GPU upload buffer a pointer straight into the file mapping — no intermediate `Vec<u8>`.
+- **Single seek on open**: the index is at the end, so opening an archive reads the header, then the index. No scanning.
 - **Alignment for GPU**: padded offsets make it safe to pass slices directly to Vulkan upload commands without re-aligning.
 - **One archive per asset type** (meshes.alpaca, textures.alpaca, …): selective loading — loading a level doesn't force all textures into memory.
 
@@ -80,33 +80,33 @@ Transforms raw source assets — `.gltf` models, Slang shaders, PNG textures —
 
 **How it works**
 
-`main.rs` scans the `resources/` directory and dispatches a `BuildTarget` per file through a chain of processors:
+Resources belong to the crate that holds them, in its `assets/`: Slang programs in `assets/shaders/`, Blender content in `assets/models/`. `main.rs` takes the crate list from `cargo metadata`, then the `.shader` files of every crate and the glTF files the Blender export wrote for it into `target/generated/prebuild/<package>/models/`, and dispatches a `BuildTarget` per file through a chain of processors:
 
 ```
 RouteTargetProcessor
   ├── ShaderProcessor      (.shader → SPIR-V via slangc)
-  ├── ExtractAssetsProcessor  (.gltf → SceneData, MeshData, SkeletonData,
+  ├── ExtractAssetsProcessor  (.gltf → SceneData, MeshLayout, SkeletonData,
   │                             AnimationData, MaterialData, PhysicalBodyData)
   ├── ConvertKTX2Processor (PNG → KTX2 via basis-universal compression)
-  └── WriteFileProcessor   (serialize with rkyv, write to generated/alpaca/)
+  └── WriteFileProcessor   (serialize with rkyv or as Pod chunks, write to generated/alpaca/)
 ```
 
 Processors run in parallel via `rayon`. Each processor may enqueue downstream tasks (e.g. extracting a glTF file enqueues one WriteFile task per extracted asset type). A `DashMap`-backed `Dispatcher` tracks completion with an `AtomicUsize` counter and a `Condvar` for `wait_all()`.
 
-Final step: `pack_all()` calls `AlpacaWriter` once per asset type to bundle the generated intermediates into `distribution/assets/*.alpaca`.
+Final step: `pack_all()` calls `AlpacaWriter` once per asset type to bundle the generated intermediates into `distribution/assets/*.alpaca`, then writes a typed key manifest per crate, `target/generated/<package>/resources.rs`, which the crate includes from `src/resource_manifest.rs`. A key is the package name plus the path inside `assets`: `amber_lume/shaders/main/main.spv`, `core/models/boxes/box_red.MESH`; keys the builder writes inside the data (a scene's meshes, a material's textures) carry the package too. Another crate uses these resources through the owner's manifest, e.g. `core::resource_manifest::meshes::FOX`.
 
 **Output layout**
 
 ```
-generated/alpaca/
-  meshes/*.MESH
-  scenes/*.SCENE
-  skeletons/*.SKELETON
-  animations/*.ANIMATION
-  materials/*.MATERIAL
-  physical_bodies/*.PHYSICAL_BODY
-  shaders/*.spv
-  textures/*.ktx2
+generated/alpaca/<package>/
+  models/**/*.MESH
+  models/**/*.SCENE
+  models/**/*.SKELETON
+  models/**/*.ANIMATION
+  models/**/*.MATERIAL
+  models/**/*.PHYSICAL_BODY
+  models/**/*.ktx2
+  shaders/**/*.spv
 
 distribution/assets/
   meshes.alpaca
@@ -118,7 +118,7 @@ distribution/assets/
 
 - **Parallel pipeline**: asset compilation is CPU and I/O bound; rayon saturates all cores with no lock contention (DashMap).
 - **Processor chain**: adding a new asset type means writing one new `Processor<T>` implementation without touching anything else.
-- **rkyv for intermediates**: the same zero-copy format used at runtime means no re-serialization step; what the builder writes is what the engine reads.
+- **rkyv for intermediates**: the same zero-copy format used at runtime means no re-serialization step; what the builder writes is what the engine reads. Meshes skip rkyv: a Pod `MeshLayout` header with counts and offsets, then chunks already in GPU layout, each aligned to its element type.
 - **Build-time vs runtime**: heavy work (shader compilation, KTX2 encoding, glTF parsing) happens once at build time, keeping runtime startup fast.
 
 ---
@@ -175,7 +175,7 @@ Shadows and ambient occlusion each have interchangeable raster and ray-traced br
 The engine depends on two traits, never on a concrete window or filesystem:
 
 - `SurfaceProvider` — returns raw window handles and window size for Vulkan surface creation
-- `IOProvider` — returns a list of available asset file paths for resource discovery
+- `FileReader` — returns a list of available asset file paths for resource discovery
 
 **Why this design**
 
@@ -198,7 +198,7 @@ Owns scene setup, ECS workload composition, and the per-frame `draw()` loop. Sha
 
 See [`lume/desktop/README.md`](lume/desktop/README.md).
 
-Thin adapter between `winit` and `lume/core`. Implements `SurfaceProvider` (winit window handles) and `IOProvider` (directory walk). Supports X11 via a feature flag on Linux.
+Thin adapter between `winit` and `lume/core`. Implements `SurfaceProvider` (winit window handles) and `FileReader` (directory walk). Supports X11 via a feature flag on Linux.
 
 ---
 
@@ -213,8 +213,8 @@ Thin adapter between the Android NDK and `lume/core`. Built as a `cdylib`, loade
 ## Building
 
 ```bash
-# Split a downloaded original (assets/originals/) into skeleton, character and one-file-per-clip animations
-blender -b -P blender/ingest_asset.py -- --original lume/core/resources/assets/originals/fox.blend --name fox
+# Split a downloaded original (assets/models/originals/) into skeleton, character and one-file-per-clip animations
+blender -b -P blender/ingest_asset.py -- --original lume/core/assets/models/originals/fox.blend --name fox
 ```
 
 ```bash

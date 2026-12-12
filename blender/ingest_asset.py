@@ -9,7 +9,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import amber_lume
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-ASSETS_DIR = os.path.join(REPO_ROOT, "lume", "core", "resources", "assets")
+ASSETS_DIR = os.path.join(REPO_ROOT, "lume", "core", "assets", "models")
 
 SKELETON_DIR = "skeleton"
 CHARACTER_DIR = "character"

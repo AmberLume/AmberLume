@@ -8,7 +8,7 @@ use raw_window_handle::RawDisplayHandle;
 use input::{HardwarePointerKeyCodes, InputHandler};
 use crate::lifecycle::lifecycle::AmberLumeLifecycle;
 use crate::limits::AmberLumeLimits;
-use resources::IOProvider;
+use resources::FileReader;
 use gpu::SurfaceProvider;
 use gpu::ContextProfile;
 use gpu::DeviceContext;
@@ -22,7 +22,7 @@ use gpu::ResourceContext;
 use crate::legacy_render::state::render_state::RenderState;
 use gpu::RenderTarget;
 use gpu::SurfaceRenderTarget;
-use resources::AlpacaResourceReader;
+use resources::AlpacaLibrary;
 use gpu::BindingLayout;
 use resources::SceneLoader;
 use pipeline_store::PipelineStore;
@@ -52,9 +52,13 @@ use crate::world::unique::world_time_unique::WorldTimeUnique;
 use crate::rhi::rhi_settings::rhi_settings;
 use renderer::Renderer;
 use render_graph::GraphSettings;
-use render::{FrameSnapshot, Render};
+use render::{FrameSnapshot, PresentMode, Render, RenderSettings};
+use resource_buffers::ResourceBufferLimits;
 use settings::RenderKind;
+use stores::Store;
+use gpu_layout::Mesh;
 use surface::Surface;
+use utils::Original;
 use vulkan_rhi::VulkanRhi;
 
 pub struct AmberLume {
@@ -76,6 +80,7 @@ pub struct AmberLume {
     render_state: Option<RenderState>,
     renderer: Option<LegacyRender>,
     render: Option<Box<dyn Render>>,
+    meshes: Option<Original<Store>>,
 
     binding_layout: Arc<BindingLayout>,
 
@@ -99,7 +104,7 @@ impl AmberLume {
         layers: Vec<VulkanLayer>,
         validation_features: Vec<ValidationFeatures>,
         ui_renderer: Arc<dyn UiRenderer>,
-        io_provider: Arc<dyn IOProvider>,
+        file_reader: Arc<dyn FileReader>,
         display_handle: RawDisplayHandle,
         engine_settings: EngineSettings,
     ) -> Result<Self> {
@@ -114,7 +119,27 @@ impl AmberLume {
             limits.render.resource_limits.max_staging_size as u64,
         );
         let graph_settings = GraphSettings {
-            initial_frame_heap_size: 4 * 1024 * 1024,
+            initial_cpu_to_gpu_heap_size: 4 * 1024 * 1024,
+            initial_gpu_only_heap_size: 4 * 1024 * 1024,
+        };
+        let resource_buffer_limits = ResourceBufferLimits {
+            meshes: limits.render.resource_limits.max_meshes,
+            submeshes: limits.render.resource_limits.max_submeshes,
+            submesh_bounds: limits.render.resource_limits.max_submesh_bounds,
+            indices: limits.render.resource_limits.max_indices,
+            vertices: limits.render.resource_limits.max_vertices,
+            uvs: limits.render.resource_limits.max_vertex_uvs,
+        };
+        let render_settings = RenderSettings {
+            present_mode: PresentMode::Fifo,
+            hdr: false,
+            render_scale: 1.0,
+            draws: limits.render.resource_limits.max_draw_calls,
+            compute_group_size: limits.render.compute_group_size,
+
+            rhi: rhi_settings,
+            graph: graph_settings,
+            limits: resource_buffer_limits,
         };
 
         let context_profile = ContextProfile::from(display_handle, layers, validation_features)?;
@@ -133,7 +158,7 @@ impl AmberLume {
             engine_settings.with_hardware_defaults(hardware_capabilities),
         );
 
-        let resource_reader = Arc::new(AlpacaResourceReader::new(io_provider)?);
+        let resource_reader = Arc::new(AlpacaLibrary::new(file_reader)?);
 
         let ray_tracing_context = hardware_capabilities
             .ray_tracing
@@ -193,8 +218,7 @@ impl AmberLume {
             settings_handler.current(),
             limits.physics_limits.fixed_delta_time,
         ));
-        world.add_unique(ResourceResolverUnique::new(resource_store.clone()));
-        world.add_unique(ResourceLoaderUnique::new(resource_reader));
+        world.add_unique(ResourceLoaderUnique::new(resource_reader.clone()));
         world.add_unique(TerrainUnique::new(Terrain::new(
             resource_store.mesh_provider.clone(),
             resource_store.persistent_resources.default_material(),
@@ -214,14 +238,28 @@ impl AmberLume {
             limits.render.profiler_limits.max_gpu_zones,
         )?);
 
-        let render: Option<Box<dyn Render>> = match engine_settings.render_kind {
+        let (render, meshes): (Option<Box<dyn Render>>, Option<Original<Store>>) = match engine_settings.render_kind {
             RenderKind::Vulkan => {
-                let renderer = Renderer::<VulkanRhi>::create(rhi_settings, graph_settings)?;
+                let meshes = Original::create(Store::create(Mesh::DEFAULT_INDEX + 1, render_settings.limits.meshes - 1));
+
+                let renderer = match Renderer::<VulkanRhi>::create(render_settings, resource_reader, meshes.duplicate("renderer")) {
+                    Ok(renderer) => renderer,
+                    Err(error) => {
+                        meshes.unwrap().destroy();
+
+                        return Err(error);
+                    }
+                };
                 
-                Some(Box::new(renderer))
+                (Some(Box::new(renderer)), Some(meshes))
             },
-            RenderKind::Legacy => None,
+            RenderKind::Legacy => (None, None),
         };
+
+        world.add_unique(ResourceResolverUnique::new(
+            resource_store.clone(),
+            meshes.as_ref().map(|meshes| meshes.duplicate("resource resolver")),
+        ));
 
         let applied_render_settings = settings_handler.current().load().render;
 
@@ -246,6 +284,7 @@ impl AmberLume {
             render_state,
             renderer: None,
             render,
+            meshes,
 
             binding_layout,
 
@@ -309,6 +348,10 @@ impl AmberLume {
         }
 
         if let Some(render) = self.render.as_mut() {
+            if !render.is_attached() {
+                return Ok(());
+            }
+
             let snapshot = self.world.run(|mut snapshot_unique: UniqueViewMut<RenderSnapshotUnique>| {
                 snapshot_unique.snapshot.take()
             });
@@ -327,7 +370,10 @@ impl AmberLume {
                 terrain_unique.terrain.take_frame()
             });
 
+            let frame_number = self.frame_counter.fetch_add(1, Ordering::Relaxed);
+
             render.render(FrameSnapshot {
+                frame_number,
                 snapshot,
                 terrain,
             })?;
@@ -335,8 +381,6 @@ impl AmberLume {
             self.pipeline_store.update();
 
             self.deferred_destroy.cleanup()?;
-
-            self.frame_counter.fetch_add(1, Ordering::Relaxed);
 
             return Ok(());
         }
@@ -511,6 +555,10 @@ impl AmberLume {
         let _ = self.world.remove_unique::<ResourceResolverUnique>();
         let _ = self.world.remove_unique::<ResourceLoaderUnique>();
         let _ = self.world.remove_unique::<TerrainUnique>();
+
+        if let Some(meshes) = self.meshes.take() {
+            meshes.unwrap().destroy();
+        }
 
         if let Some(render_state) = self.render_state {
             render_state.destroy(&self.resource_factories)?;

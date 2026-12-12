@@ -7,7 +7,7 @@ use ash::vk::{
 };
 use gpu::GpuSize;
 use gpu::ResourceFactories;
-use gpu_data::VertexPositionGPU;
+use gpu_layout::VertexPosition;
 use index_allocator::ResourceId;
 use crate::legacy_render::frame::frame_slice_index::FrameSliceIndex;
 use resource_store::GeometryRange;
@@ -193,7 +193,7 @@ impl Pass for BLASBuildPass {
         for entity in render_snapshot.entities.iter() {
             let mesh_id = match entity.animation.as_ref() {
                 Some(animation) => ResourceId::from(animation.skin_id),
-                None => ResourceId::from(entity.mesh_id),
+                None => ResourceId::from(entity.legacy_mesh_id),
             };
 
             if !blas_cache.contains(mesh_id) {
@@ -226,7 +226,7 @@ impl Pass for BLASBuildPass {
                         push_build(
                             entry,
                             vertex_position_buffer.range.device_address
-                                + (skin_slice_index.current * entry.vertex_slice_stride) as DeviceSize * VertexPositionGPU::SIZE,
+                                + (skin_slice_index.current * entry.vertex_slice_stride) as DeviceSize * VertexPosition::SIZE,
                             mode,
                         );
                     }

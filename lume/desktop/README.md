@@ -8,7 +8,7 @@ Desktop platform target for AmberLume.
 
 ## What it does
 
-Provides `SurfaceProvider` and `IOProvider` implementations for desktop operating systems, then drives the main loop via `winit`'s `EventLoop`. All application logic lives in `lume/core`; this crate is a thin adapter between the OS window system and the engine.
+Provides `SurfaceProvider` and `FileReader` implementations for desktop operating systems, then drives the main loop via `winit`'s `EventLoop`. All application logic lives in `lume/core`; this crate is a thin adapter between the OS window system and the engine.
 
 ---
 
@@ -16,7 +16,7 @@ Provides `SurfaceProvider` and `IOProvider` implementations for desktop operatin
 
 `main.rs` creates a winit `EventLoop` and an `Application` that implements `ApplicationHandler`:
 
-- **`resumed`**: creates the window, constructs `DesktopIOProvider` (walks `assets/`) and `VulkanSurfaceProvider` (wraps the winit window), then calls `Lume::create`.
+- **`resumed`**: creates the window, constructs `DesktopFileReader` (walks `assets/`) and `VulkanSurfaceProvider` (wraps the winit window), then calls `Lume::create`.
 - **`window_event`**: routes keyboard, mouse, scroll, and resize events to the engine; triggers a redraw on each `about_to_wait`.
 - **`CloseRequested`**: calls `Lume::on_close()` for a clean Vulkan teardown.
 
@@ -36,7 +36,7 @@ This is useful when Wayland compositing adds unwanted frame latency.
 
 ## Building
 
-The launcher must be started from `target/distribution/` — `DesktopIOProvider` walks `assets/` relative to the working directory, and `builder` writes all `.alpaca` archives to `target/distribution/assets/`.
+The launcher must be started from `target/distribution/` — `DesktopFileReader` walks `assets/` relative to the working directory, and `builder` writes all `.alpaca` archives to `target/distribution/assets/`.
 
 ```bash
 # Compile assets first (required once, or after changing source assets)
@@ -62,6 +62,7 @@ cd target/distribution && cargo run -p desktop --features x11
 | Parameter | Current value | Notes |
 |---|---|---|
 | `frames_in_flight` | 2 | Memory multiplier for all per-frame data — entity buffers, projection buffers, draw calls, etc. Each additional frame-in-flight duplicates that data. 2–3 is optimal: below 2 loses pipelining, above 3 wastes memory for no gain |
+| `compute_group_size` | 256 | Threads in a compute group of the new renderer's passes over entities, such as building the draw commands. It reaches the shaders as a specialization constant, so changing it needs no shader rebuild. 256 as in legacy |
 | `max_render_views` | 2 | A render view is a projection of the scene — main camera, each shadow cascade, IBL bakes, etc. Not the same as a render pass. Each view needs its own culled entity list, so this multiplies the entity buffer. Too few crashes; too many wastes memory. Must equal the number of active projections |
 | `max_staging_size` | 64 MB | Size of the per-frame CPU→GPU staging buffer. Limits how much data can be uploaded in one frame |
 | `cascade_count` | 4 (SDSM) | Number of cascade splits. Cascade extents are derived per-frame by SDSM from the actual scene depth, so close-up scenes get tight, sharp cascades while deep vistas spread the same cascades out — coverage adapts to whatever is on screen instead of using fixed-distance splits. Rendered as a single multiview draw into a layered shadow map; cost no longer scales linearly with cascade count |
@@ -99,7 +100,7 @@ These numbers are not fixed. Because both the asset pipeline (`builder`) and the
 Currently stored as KTX2 with Zstandard supercompression and transcoded to BC7/ASTC at load time. The supercompression gives good universal compatibility but requires a decode step on load. Baking platform-specific formats at build time (BC7 for desktop, ASTC for Android) would eliminate the transcode entirely — loading becomes a straight copy from the archive into the staging buffer.
 
 **Meshes (954 KB)**
-Stored as raw rkyv-serialized data, zero-copy at runtime. Could be compressed with any general-purpose codec (zstd, lz4) at build time and decompressed on load — trading a small CPU cost for smaller archives. Mesh data is typically very compressible.
+Stored as a Pod `MeshLayout` header followed by chunks already in GPU layout, uploaded as is with no decode step. Could be compressed with any general-purpose codec (zstd, lz4) at build time and decompressed on load — trading a small CPU cost for smaller archives. Mesh data is typically very compressible.
 
 **Animations (365 KB)**
 Stored as raw frame data. Can be compressed at rest and decompressed on load, or re-encoded with a curve-fitting scheme (storing control points instead of per-frame samples) to reduce size at the cost of a reconstruction step at runtime.
@@ -195,7 +196,7 @@ The staging flush does not wait to accumulate — it submits as soon as data arr
 
 | Asset type | Count | Time from request | Notes |
 |---|---|---|---|
-| Meshes | 9 | ~4 ms | rkyv zero-copy from mmap, no decode step |
+| Meshes | 9 | ~4 ms | Pod chunks from mmap, no decode step |
 | Materials | 12 | ~4.5 ms | concurrent with meshes, tiny data |
 | Animations | 6 | ~12 ms | rkyv zero-copy, loaded after meshes |
 | Textures — small (< 300 KB) | 15 | ~10–25 ms | Zstandard decompress + BC7 transcode per mip |

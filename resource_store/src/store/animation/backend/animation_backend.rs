@@ -1,5 +1,5 @@
-use gpu_data::AnimationFrameGPU;
-use gpu_data::AnimationGPU;
+use gpu_layout::AnimationFrame;
+use gpu_layout::Animation;
 use anyhow::{Context, Result};
 use dashmap::DashMap;
 use std::sync::Arc;
@@ -16,8 +16,8 @@ use gpu::SingleAllocation;
 pub struct AnimationBackend {
     resource_transfer: Arc<ResourceTransfer>,
 
-    animation: Arc<SingleAllocation<AnimationGPU>>,
-    animation_frame: Arc<RangeAllocation<AnimationFrameGPU>>,
+    animation: Arc<SingleAllocation<Animation>>,
+    animation_frame: Arc<RangeAllocation<AnimationFrame>>,
 
     animations: DashMap<ResourceId, ManagedAnimation>,
 }
@@ -25,8 +25,8 @@ pub struct AnimationBackend {
 impl AnimationBackend {
     pub(crate) fn new(
         resource_transfer: Arc<ResourceTransfer>,
-        animation: Arc<SingleAllocation<AnimationGPU>>,
-        animation_frame: Arc<RangeAllocation<AnimationFrameGPU>>,
+        animation: Arc<SingleAllocation<Animation>>,
+        animation_frame: Arc<RangeAllocation<AnimationFrame>>,
     ) -> Self {
         Self {
             resource_transfer,
@@ -42,7 +42,7 @@ impl AnimationBackend {
         self.animations.get(&id).map(|animation| action(animation.value()))
     }
 
-    fn upload_animation(&self, id: ResourceId, data: AnimationGPU) -> Result<()> {
+    fn upload_animation(&self, id: ResourceId, data: Animation) -> Result<()> {
         self.resource_transfer.load_buffer_at(
             self.animation.at(id.inner),
             &[data],
@@ -79,7 +79,7 @@ impl ResourceBackend for AnimationBackend {
         let frames_allocation = self.animation_frame.allocator.allocate(frames.len() as u32)
             .with_context(|| format!("Failed to allocate {} animation frames", frames.len()))?;
 
-        let record = AnimationGPU::create(
+        let record = Animation::create(
             frames_allocation.offset,
 
             bone_count,
@@ -125,7 +125,7 @@ impl ResourceBackend for AnimationBackend {
             );
         }
 
-        self.upload_animation(*id, AnimationGPU::EMPTY)
+        self.upload_animation(*id, Animation::EMPTY)
     }
 
     fn statistics(&self) -> Self::Statistics {

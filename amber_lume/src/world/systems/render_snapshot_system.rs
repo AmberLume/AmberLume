@@ -10,6 +10,7 @@ use crate::world::components::mesh_component::MeshComponent;
 use crate::world::components::scale_component::ScaleComponent;
 use crate::world::components::skin_component::SkinComponent;
 use animation::playback::animation_playback::AnimationPlayback;
+use gpu_layout::Mesh;
 use crate::world::physics::physics_context_unique::PhysicsContextUnique;
 use crate::world::unique::global_shadow_unique::GlobalShadowUnique;
 use crate::world::unique::render_view_unique::RenderViewUnique;
@@ -65,12 +66,18 @@ pub fn render_snapshot_system(
             .map(|outline| outline.color)
             .unwrap_or(Vec4::ZERO);
 
+        let mesh_id = mesh.resource
+            .as_ref()
+            .map(|resource| resource.id.index)
+            .unwrap_or(Mesh::DEFAULT_INDEX);
+
         let world_entity = RenderEntity {
             id: RenderEntityId(entity_id.inner()),
 
             transform_matrix,
 
-            mesh_id: mesh.handle.id.inner,
+            legacy_mesh_id: mesh.handle.id.inner,
+            mesh_id,
             animation,
             outline,
         };

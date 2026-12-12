@@ -8,7 +8,8 @@ use resource_data::material_data::MaterialData;
 use resource_data::resource_key::ResourceKey;
 use crate::processors::assets::adapter::material_adapter::Material;
 use crate::processors::assets::writer::image_writer::write_image;
-use crate::processors::utils::resource_key;
+use crate::processors::utils::resource_path;
+use crate::resource_key::resource_key;
 
 pub fn write_material_data(
     dispatcher: Arc<Dispatcher>,
@@ -27,10 +28,10 @@ pub fn write_material_data(
         .as_ref()
         .and_then(|texture| write_image(dispatcher.clone(), build_target, texture, TextureType::OcclusionRoughnessMetallic));
 
-    let resource_key = resource_key(build_target, &material.name, "MATERIAL");
+    let resource_path = resource_path(build_target, &material.name, "MATERIAL");
     dispatcher.dispatch(BuildTask::archive(
         build_target,
-        &resource_key,
+        &resource_path,
         to_bytes::<Error>(&MaterialData {
             base_color_factor: material.base_color_factor,
             roughness_factor: material.roughness_factor,
@@ -45,5 +46,5 @@ pub fn write_material_data(
         }).ok()?.to_vec(),
     ));
 
-    Some(resource_key)
+    Some(resource_key(&resource_path))
 }

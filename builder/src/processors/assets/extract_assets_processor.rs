@@ -19,7 +19,8 @@ use crate::processors::assets::writer::scene_writer::write_scene_data_flat;
 use crate::processors::processor::Processor;
 use crate::build_target::BuildTarget;
 use crate::processors::assets::adapter::skeleton_adapter::Skeleton;
-use crate::processors::utils::resource_key;
+use crate::processors::utils::resource_path;
+use crate::resource_key::resource_key;
 use resource_data::resource_key::ResourceKey;
 
 pub struct ExtractAssetsProcessor {
@@ -193,7 +194,7 @@ fn linked_skeleton_key(build_target: &BuildTarget, skeleton: &Skeleton) -> Resul
         bail!("Skeleton {} links missing asset file {}", skeleton.name, source_gltf);
     };
 
-    Ok(resource_key(&linked, &skeleton.name, "SKELETON"))
+    Ok(resource_key(&resource_path(&linked, &skeleton.name, "SKELETON")))
 }
 
 fn linked_skeleton(build_target: &BuildTarget, skeleton: &Skeleton) -> Result<Skeleton> {

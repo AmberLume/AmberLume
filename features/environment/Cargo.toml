@@ -5,6 +5,7 @@ edition = "2024"
 
 [dependencies]
 logger = { path = "../../logger" }
+render = { path = "../../render" }
 render_graph = { path = "../../render_graph" }
 rhi = { path = "../../rhi" }
 anyhow = { workspace = true }

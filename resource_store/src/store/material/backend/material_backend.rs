@@ -1,4 +1,4 @@
-use gpu_data::MaterialGPU;
+use gpu_layout::Material;
 use anyhow::Result;
 use dashmap::DashMap;
 use std::sync::Arc;
@@ -9,11 +9,12 @@ use index_allocator::ResourceId;
 use gpu::SingleAllocation;
 use crate::store::material::backend::managed_material::ManagedMaterial;
 use crate::store::material::backend::material_config::MaterialConfig;
+use resource_data::alpha_mode::AlphaMode;
 
 pub struct MaterialBackend {
     resource_transfer: Arc<ResourceTransfer>,
 
-    material: Arc<SingleAllocation<MaterialGPU>>,
+    material: Arc<SingleAllocation<Material>>,
 
     materials: DashMap<ResourceId, ManagedMaterial>,
 }
@@ -21,7 +22,7 @@ pub struct MaterialBackend {
 impl MaterialBackend {
     pub(crate) fn new(
         resource_transfer: Arc<ResourceTransfer>,
-        material: Arc<SingleAllocation<MaterialGPU>>,
+        material: Arc<SingleAllocation<Material>>,
     ) -> Self {
         Self {
             resource_transfer,
@@ -32,7 +33,7 @@ impl MaterialBackend {
         }
     }
 
-    fn upload_material(&self, id: ResourceId, data: MaterialGPU) -> Result<()> {
+    fn upload_material(&self, id: ResourceId, data: Material) -> Result<()> {
         self.resource_transfer.load_buffer_at(
             self.material.at(id.inner),
             &[data],
@@ -67,11 +68,17 @@ impl ResourceBackend for MaterialBackend {
             orm_image,
         } = config;
 
-        let record = MaterialGPU::create(
+        let flags = match alpha_mode {
+            AlphaMode::Opaque => Material::FLAG_ALPHA_OPAQUE,
+            AlphaMode::Mask => Material::FLAG_ALPHA_MASK,
+            AlphaMode::Blend => Material::FLAG_ALPHA_BLEND,
+        };
+
+        let record = Material::create(
             base_color_factor,
             roughness_factor,
             metallic_factor,
-            alpha_mode,
+            flags,
             alpha_cutoff,
             color_image.id.inner,
             normal_image.id.inner,
@@ -101,7 +108,7 @@ impl ResourceBackend for MaterialBackend {
             );
         }
 
-        self.upload_material(*id, MaterialGPU::DEFAULT)
+        self.upload_material(*id, Material::DEFAULT)
     }
 
     fn statistics(&self) -> Self::Statistics {

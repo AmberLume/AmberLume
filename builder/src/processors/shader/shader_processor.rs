@@ -11,7 +11,7 @@ use anyhow::{bail, Result};
 use tracing::info;
 use crate::cache::{is_dependency_valid, Cache, DependencyRecord};
 use crate::dispatcher::Dispatcher;
-use crate::processors::utils::resource_key;
+use crate::processors::utils::resource_path;
 
 pub struct ShaderProcessor {
     cache: Arc<Cache>,
@@ -131,10 +131,10 @@ impl Processor<ShaderTask> for ShaderProcessor {
         self.cache.touch(&key, entry_hash, dependencies);
         self.cache.clear_outputs(&key);
 
-        let resource_key = resource_key(&task.build_target, &task.build_target.name, "spv");
+        let resource_path = resource_path(&task.build_target, &task.build_target.name, "spv");
         dispatcher.dispatch(BuildTask::archive(
             &task.build_target,
-            &resource_key,
+            &resource_path,
             artifact,
         ));
 

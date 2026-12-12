@@ -1,49 +1,33 @@
 use crate::alpaca::alpaca_header::AlpacaHeader;
-use crate::alpaca::index_entry::{IndexEntry, ArchivedIndexEntry};
+use crate::alpaca::index_entry::IndexEntry;
 use anyhow::Result;
-use rkyv::rancor::Error;
-use rkyv::util::AlignedVec;
-use rkyv::vec::ArchivedVec;
-use rkyv::{access, deserialize};
-use crate::unpacker::asset_data::AssetData;
+use bytemuck::cast_slice;
 
 pub struct AlpacaReader {
-    pub entries: Vec<IndexEntry>,
+    header: AlpacaHeader,
 
-    asset: Box<dyn AssetData>,
+    bytes: &'static [u8],
 }
 
 impl AlpacaReader {
-    pub fn parse(asset: Box<dyn AssetData>) -> Result<Self> {
-        let bytes = asset.bytes();
-
+    pub fn parse(bytes: &'static [u8]) -> Result<Self> {
         let header_slice = &bytes[0..AlpacaHeader::SIZE as usize];
-        let header = AlpacaHeader::read(&header_slice)?;
+        let header = AlpacaHeader::read(header_slice)?;
 
-        let slice_start = header.index_offset as usize;
-        let slice_end = (header.index_offset + header.index_size) as usize;
-
-        let entries_slice = &bytes[slice_start..slice_end];
-        let entries = Self::read_index(entries_slice)?;
-
-        Ok(Self { entries, asset })
+        Ok(Self { header, bytes })
     }
 
-    pub fn read_slice(&self, entry: &IndexEntry) -> Result<&[u8]> {
-        let bytes = self.asset.bytes();
+    pub fn entries(&self) -> &[IndexEntry] {
+        let slice_start = self.header.index_offset as usize;
+        let slice_end = (self.header.index_offset + self.header.index_size) as usize;
+
+        cast_slice(&self.bytes[slice_start..slice_end])
+    }
+
+    pub fn read_slice(&self, entry: &IndexEntry) -> Result<&'static [u8]> {
+        let bytes = self.bytes;
         let slice_data = &bytes[entry.offset as usize..(entry.offset + entry.size) as usize];
 
         Ok(slice_data)
-    }
-
-    fn read_index(slice: &[u8]) -> Result<Vec<IndexEntry>> {
-        let mut aligned = AlignedVec::<8>::new();
-        aligned.extend_from_slice(slice);
-
-        let archived = access::<ArchivedVec<ArchivedIndexEntry>, Error>(&aligned)?;
-
-        let deserialized = deserialize::<Vec<IndexEntry>, Error>(archived)?;
-
-        Ok(deserialized)
     }
 }

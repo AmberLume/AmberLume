@@ -8,14 +8,15 @@ use crate::build_task::BuildTask;
 use resource_data::resource_key::ResourceKey;
 use resource_data::skeleton_data::SkeletonData;
 use crate::processors::assets::adapter::skeleton_adapter::Skeleton;
-use crate::processors::utils::resource_key;
+use crate::processors::utils::resource_path;
+use crate::resource_key::resource_key;
 
 pub fn write_bones_data(
     dispatcher: Arc<Dispatcher>,
     build_target: &BuildTarget,
     skeleton: &Skeleton,
 ) -> Result<ResourceKey> {
-    let resource_key = resource_key(build_target, &skeleton.name, "SKELETON");
+    let resource_path = resource_path(build_target, &skeleton.name, "SKELETON");
 
     let skeleton_data = SkeletonData {
         name: skeleton.name.clone(),
@@ -25,9 +26,9 @@ pub fn write_bones_data(
 
     dispatcher.dispatch(BuildTask::archive(
         build_target,
-        &resource_key,
+        &resource_path,
         to_bytes::<Error>(&skeleton_data)?.to_vec(),
     ));
 
-    Ok(resource_key)
+    Ok(resource_key(&resource_path))
 }

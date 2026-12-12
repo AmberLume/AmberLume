@@ -1,6 +1,6 @@
 use anyhow::{bail, Result};
 use math::{Mat4, Vec3};
-use resource_data::submesh_data::SubmeshData;
+use crate::processors::assets::adapter::submesh_adapter::Submesh;
 
 pub fn calculate_aabb<I>(vertices: I) -> [f32; 6]
 where
@@ -41,7 +41,7 @@ where
 }
 
 pub fn calculate_bone_aabbs(
-    submeshes: &[SubmeshData],
+    submeshes: &[Submesh],
     inverse_bind_matrices: &[[[f32; 4]; 4]],
 ) -> Result<Vec<[f32; 6]>> {
     let mut bone_positions = vec![Vec::new(); inverse_bind_matrices.len()];

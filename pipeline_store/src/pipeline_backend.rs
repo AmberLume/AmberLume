@@ -71,9 +71,9 @@ impl ResourceBackend for PipelineBackend {
             for stage_config in &config.stages {
                 let spv = self
                     .resource_reader
-                    .get_resource(stage_config.shader_name.key())?;
+                    .get_resource(stage_config.shader_name.key)?;
 
-                let shader_module = self.create_shader_module(stage_config.shader_name.key(), cast_slice(spv))?;
+                let shader_module = self.create_shader_module(&format!("{:016x}", stage_config.shader_name.key.value), cast_slice(spv))?;
 
                 shader_modules.push(shader_module);
                 entry_points.push(CString::new(stage_config.fn_name.clone())?);

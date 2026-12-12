@@ -9,7 +9,7 @@ unpacker = []
 
 [dependencies]
 anyhow = { workspace = true }
-rkyv = { workspace = true }
+bytemuck = { workspace = true }
 byteorder = { workspace = true }
 
 [lib]

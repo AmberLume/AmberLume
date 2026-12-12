@@ -3,46 +3,38 @@ use crate::frame::vulkan_frame::VulkanFrame;
 use crate::vulkan_rhi::VulkanRhi;
 use logger::{info, warn};
 use rhi::{Frame, FrameError, FrameRing};
+use rollback::rollback;
 use utils::Original;
 
 pub struct VulkanFrameRing {
     frames: Vec<VulkanFrame>,
-    next: usize,
 }
 
 impl FrameRing<VulkanRhi> for VulkanFrameRing {
+    #[rollback]
     fn create(device: &Original<VulkanDevice>) -> Result<Self, FrameError> {
         let count = device.physical_device.instance.frames_in_flight;
 
-        let mut frames = Vec::with_capacity(count as usize);
-
-        for index in 0..count {
-            match VulkanFrame::create(device, index) {
-                Ok(frame) => frames.push(frame),
-                Err(error) => {
-                    for frame in frames {
-                        if let Err(destroy_error) = frame.destroy() {
-                            warn!("Failed to destroy a frame after a failed create: {}", destroy_error);
-                        }
+        let frames: Vec<VulkanFrame> = (0..count).map(|_| {
+            rollback!(
+                VulkanFrame::create(device)?,
+                |frame| {
+                    if let Err(destroy_error) = frame.destroy() {
+                        warn!("Failed to destroy a frame after a failed create: {}", destroy_error);
                     }
-
-                    return Err(error);
-                }
-            }
-        }
+                },
+            )
+        }).collect();
 
         info!("Frame ring created: {} frames", count);
 
         Ok(Self {
             frames,
-            next: 0,
         })
     }
 
-    fn acquire_next(&mut self) -> Result<&mut VulkanFrame, FrameError> {
-        let index = self.next;
-
-        self.next = (self.next + 1) % self.frames.len();
+    fn acquire(&mut self, frame_number: u64) -> Result<&mut VulkanFrame, FrameError> {
+        let index = (frame_number % self.frames.len() as u64) as usize;
 
         let frame = &mut self.frames[index];
 

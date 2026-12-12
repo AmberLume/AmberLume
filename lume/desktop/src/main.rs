@@ -4,7 +4,7 @@ use logger::warn;
 use crate::application::Application;
 use crate::desktop_ui_renderer::DesktopUiRenderer;
 use crate::platform_providers::console_log_output::ConsoleLogOutput;
-use crate::platform_providers::desktop_io_provider::DesktopIOProvider;
+use crate::platform_providers::desktop_file_reader::DesktopFileReader;
 use crate::platform_providers::log_bridge::LogBridge;
 use crate::platform_providers::tracing_bridge::TracingBridge;
 use amber_lume::amber_lume::AmberLume;
@@ -42,14 +42,14 @@ fn main() {
 
     let (layers, validation_features) = parse_validation_env();
     let ui_renderer = Arc::new(DesktopUiRenderer::new());
-    let io_provider = Arc::new(DesktopIOProvider::new());
+    let file_reader = Arc::new(DesktopFileReader::new());
 
     let amber_lume = AmberLume::new(
         build_limits(),
         layers,
         validation_features,
         ui_renderer,
-        io_provider,
+        file_reader,
         display_handle,
         EngineSettings {
             render_kind: parse_render_env(),
@@ -119,6 +119,7 @@ fn build_limits() -> AmberLumeLimits {
     AmberLumeLimits {
         render: RenderLimits {
             frames_in_flight: 2,
+            compute_group_size: 256,
             resource_limits: ResourceLimits {
                 upload_heap_block_size: 4 * 1024 * 1024,
                 device_heap_block_size: 8 * 1024 * 1024,

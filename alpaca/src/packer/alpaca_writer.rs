@@ -1,8 +1,7 @@
 use crate::alpaca::alpaca_header::AlpacaHeader;
 use crate::alpaca::index_entry::IndexEntry;
 use anyhow::Result;
-use rkyv::rancor::Error;
-use rkyv::to_bytes;
+use bytemuck::cast_slice;
 use std::fs::{File, OpenOptions};
 use std::io::{Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
@@ -39,16 +38,14 @@ impl AlpacaWriter {
         })
     }
 
-    pub fn push(&mut self, name: &str, data: &[u8]) -> Result<()> {
+    pub fn push(&mut self, key: u64, data: &[u8]) -> Result<()> {
         let offset = Self::align_offset(self.file.stream_position()?, self.align);
 
         self.file.seek(SeekFrom::Start(offset))?;
         self.file.write_all(&data)?;
 
-        let normalized_name = name.replace('\\', "/");
-
         let entry = IndexEntry {
-            name: normalized_name,
+            key,
             offset,
             size: data.len() as u64,
         };
@@ -70,10 +67,10 @@ impl AlpacaWriter {
         let index_offset = Self::align_offset(self.file.stream_position()?, self.align);
         self.file.seek(SeekFrom::Start(index_offset))?;
 
-        let encoded_index = to_bytes::<Error>(&self.entries)?;
-        self.file.write_all(&encoded_index)?;
+        let index_bytes: &[u8] = cast_slice(&self.entries);
+        self.file.write_all(index_bytes)?;
 
-        let index_size = encoded_index.len() as u64;
+        let index_size = index_bytes.len() as u64;
 
         Ok((index_offset, index_size))
     }

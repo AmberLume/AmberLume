@@ -16,8 +16,8 @@ impl SceneLoader {
     }
 
     pub fn load(&self, scene: SceneResource) -> Result<SceneData> {
-        let scene_bytes = self.resource_reader.get_resource(scene.key())?;
-        let archived = access::<ArchivedSceneData, Error>(&scene_bytes)?;
+        let scene_bytes = self.resource_reader.get_resource(scene.key)?;
+        let archived = access::<ArchivedSceneData, Error>(scene_bytes)?;
 
         let scene_data = deserialize::<SceneData, Error>(archived)?;
 

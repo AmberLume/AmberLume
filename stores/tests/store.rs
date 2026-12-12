@@ -1,4 +1,3 @@
-use crossbeam_channel::unbounded;
 use std::thread;
 use stores::{ResourceId, Store, StoreError};
 
@@ -7,8 +6,8 @@ const SKELETON: u64 = 2;
 
 #[test]
 fn new_keys_take_indices_from_base_and_send_an_order_each() {
-    let (sender, orders) = unbounded();
-    let store = Store::create(1000, 4, sender);
+    let store = Store::create(1000, 4);
+    let orders = store.subscribe();
 
     let mesh = store.load(MESH).unwrap();
     let skeleton = store.load(SKELETON).unwrap();
@@ -34,8 +33,8 @@ fn new_keys_take_indices_from_base_and_send_an_order_each() {
 
 #[test]
 fn known_key_gives_the_same_resource_without_a_new_order() {
-    let (sender, orders) = unbounded();
-    let store = Store::create(0, 4, sender);
+    let store = Store::create(0, 4);
+    let orders = store.subscribe();
 
     let first = store.load(MESH).unwrap();
     let second = store.load(MESH).unwrap();
@@ -51,8 +50,8 @@ fn known_key_gives_the_same_resource_without_a_new_order() {
 
 #[test]
 fn resource_is_loaded_only_after_its_order_is_finished() {
-    let (sender, orders) = unbounded();
-    let store = Store::create(0, 1, sender);
+    let store = Store::create(0, 1);
+    let orders = store.subscribe();
 
     let mesh = store.load(MESH).unwrap();
 
@@ -69,8 +68,8 @@ fn resource_is_loaded_only_after_its_order_is_finished() {
 
 #[test]
 fn wait_returns_once_the_order_is_finished() {
-    let (sender, orders) = unbounded();
-    let store = Store::create(0, 1, sender);
+    let store = Store::create(0, 1);
+    let orders = store.subscribe();
 
     let mesh = store.load(MESH).unwrap();
     let waiter = mesh.duplicate("waiter");
@@ -89,8 +88,8 @@ fn wait_returns_once_the_order_is_finished() {
 
 #[test]
 fn wait_fails_once_the_order_is_let_go_unfinished() {
-    let (sender, orders) = unbounded();
-    let store = Store::create(0, 1, sender);
+    let store = Store::create(0, 1);
+    let orders = store.subscribe();
 
     let mesh = store.load(MESH).unwrap();
     let waiter = mesh.duplicate("waiter");
@@ -109,8 +108,8 @@ fn wait_fails_once_the_order_is_let_go_unfinished() {
 
 #[test]
 fn resource_is_unused_only_when_neither_components_nor_its_order_hold_it() {
-    let (sender, orders) = unbounded();
-    let store = Store::create(0, 1, sender);
+    let store = Store::create(0, 1);
+    let orders = store.subscribe();
 
     let mesh = store.load(MESH).unwrap();
     let id = mesh.id;
@@ -132,8 +131,8 @@ fn resource_is_unused_only_when_neither_components_nor_its_order_hold_it() {
 
 #[test]
 fn unused_index_stays_taken_until_released_and_returns_with_the_next_generation() {
-    let (sender, orders) = unbounded();
-    let store = Store::create(0, 1, sender);
+    let store = Store::create(0, 1);
+    let orders = store.subscribe();
 
     let mesh = store.load(MESH).unwrap();
     let id = mesh.id;
@@ -165,8 +164,8 @@ fn unused_index_stays_taken_until_released_and_returns_with_the_next_generation(
 
 #[test]
 fn key_loaded_again_after_it_became_unused_is_ordered_again_under_another_index() {
-    let (sender, orders) = unbounded();
-    let store = Store::create(0, 2, sender);
+    let store = Store::create(0, 2);
+    let orders = store.subscribe();
 
     let first = store.load(MESH).unwrap();
     let first_id = first.id;
@@ -190,8 +189,8 @@ fn key_loaded_again_after_it_became_unused_is_ordered_again_under_another_index(
 
 #[test]
 fn concurrent_loads_of_the_same_keys_give_one_resource_and_one_order_per_key() {
-    let (sender, orders) = unbounded();
-    let store = Store::create(0, 16, sender);
+    let store = Store::create(0, 16);
+    let orders = store.subscribe();
 
     let loaded = thread::scope(|scope| {
         let threads = (0..8)
@@ -226,8 +225,8 @@ fn concurrent_loads_of_the_same_keys_give_one_resource_and_one_order_per_key() {
 
 #[test]
 fn orders_left_after_the_backend_is_gone_do_not_hold_destroy() {
-    let (sender, orders) = unbounded();
-    let store = Store::create(0, 1, sender);
+    let store = Store::create(0, 1);
+    let orders = store.subscribe();
 
     drop(store.load(MESH).unwrap());
     drop(orders);
@@ -236,21 +235,10 @@ fn orders_left_after_the_backend_is_gone_do_not_hold_destroy() {
 }
 
 #[test]
-#[should_panic(expected = "The backend takes orders until it is destroyed")]
-fn load_without_a_backend_panics() {
-    let (sender, orders) = unbounded();
-    let store = Store::create(0, 1, sender);
-
-    drop(orders);
-
-    let _mesh = store.load(MESH);
-}
-
-#[test]
 #[should_panic(expected = "Unwrap of a duplicated original")]
 fn destroy_with_a_held_resource_panics() {
-    let (sender, orders) = unbounded();
-    let store = Store::create(0, 1, sender);
+    let store = Store::create(0, 1);
+    let orders = store.subscribe();
 
     let _mesh = store.load(MESH).unwrap();
 

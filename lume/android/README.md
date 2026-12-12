@@ -8,7 +8,7 @@ Android platform target for AmberLume.
 
 ## What it does
 
-Provides `SurfaceProvider` and `IOProvider` implementations for Android, and bridges the Android activity lifecycle to the engine. Built as a `cdylib` (`lume_android`) loaded by a Gradle/Java activity via `android-activity` with the `game-activity` backend.
+Provides `SurfaceProvider` and `FileReader` implementations for Android, and bridges the Android activity lifecycle to the engine. Built as a `cdylib` (`lume_android`) loaded by a Gradle/Java activity via `android-activity` with the `game-activity` backend.
 
 ---
 

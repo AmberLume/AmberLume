@@ -1,6 +1,7 @@
 use math::{Quat, Vec3};
 use crate::data::physical_body_data::{ArchivedColliderData, ArchivedColliderShape, ArchivedPhysicalBodyData};
 use physics::BodyType;
+use resources::ResourceKey;
 
 #[derive(Debug)]
 pub struct PhysicalBodyBlueprint {
@@ -8,7 +9,7 @@ pub struct PhysicalBodyBlueprint {
 
     pub scale: Vec3,
 
-    pub physical_body_asset_key: String,
+    pub physical_body_asset_key: ResourceKey,
 }
 
 pub struct PhysicalBodyData {

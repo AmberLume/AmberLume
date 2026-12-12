@@ -38,6 +38,7 @@ impl Default for PresentSettings {
         let image_count = 3;
         let usage = ImageUsage {
             color_attachment: true,
+            depth_attachment: false,
             copy_destination: false,
         };
 

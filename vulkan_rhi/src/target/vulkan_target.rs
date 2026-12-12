@@ -3,13 +3,14 @@ use crate::render_surface::vulkan_window_render_surface::VulkanWindowRenderSurfa
 use crate::swapchain::swapchain_config::SwapchainConfig;
 use crate::swapchain::vulkan_swapchain::VulkanSwapchain;
 use crate::target::acquire_semaphore_ring::AcquireSemaphoreRing;
-use crate::target::target_error::target_error;
+use crate::target::target_error::{device_target_error, target_error};
 use crate::target::vulkan_target_image::VulkanTargetImage;
 use crate::vulkan_rhi::VulkanRhi;
 use ash::vk::{self, Fence, PresentInfoKHR};
 use logger::info;
 use math::Extent2D;
 use rhi::{PresentSettings, RenderSurface, Target, TargetError};
+use rollback::rollback;
 use utils::{Duplicate, Original};
 
 pub struct VulkanTarget {
@@ -25,19 +26,15 @@ pub struct VulkanTarget {
 }
 
 impl Target<VulkanRhi> for VulkanTarget {
+    #[rollback]
     fn create(
         device: &Original<VulkanDevice>,
         surface: VulkanWindowRenderSurface,
         settings: PresentSettings,
     ) -> Result<Self, TargetError> {
-        let acquire_semaphores = match AcquireSemaphoreRing::create(device) {
-            Ok(acquire_semaphores) => acquire_semaphores,
-            Err(result) => {
-                surface.destroy();
+        let surface = rollback!(surface, surface.destroy());
 
-                return Err(target_error(result));
-            }
-        };
+        let acquire_semaphores = AcquireSemaphoreRing::create(device).map_err(device_target_error)?;
 
         info!("Target created");
 
@@ -103,7 +100,7 @@ impl Target<VulkanRhi> for VulkanTarget {
 
         let acquired = unsafe {
             self.device.swapchain_loader.acquire_next_image(
-                swapchain.handle,
+                swapchain.handle.handle,
                 u64::MAX,
                 semaphore,
                 Fence::null(),
@@ -141,7 +138,7 @@ impl Target<VulkanRhi> for VulkanTarget {
         };
 
         let wait_semaphores = [image.swapchain_image.present_semaphore];
-        let swapchains = [swapchain.handle];
+        let swapchains = [swapchain.handle.handle];
         let image_indices = [image.index];
         let present_info = PresentInfoKHR::default()
             .wait_semaphores(&wait_semaphores)

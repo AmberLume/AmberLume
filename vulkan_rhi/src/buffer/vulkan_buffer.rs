@@ -1,17 +1,20 @@
 use crate::buffer::buffer_error::{allocation_buffer_error, buffer_error};
+use crate::buffer::vulkan_buffer_state::vulkan_buffer_state;
 use crate::buffer::vulkan_buffer_usage::vulkan_buffer_usage;
 use crate::buffer::vulkan_memory_location::vulkan_memory_location;
 use crate::command::vulkan_command_buffer::VulkanCommandBuffer;
 use crate::device::vulkan_device::VulkanDevice;
 use crate::image::vulkan_image::VulkanImage;
+use crate::state::vulkan_buffer_state::VulkanBufferState;
 use crate::state::vulkan_image_state::VulkanImageState;
 use crate::vulkan_rhi::VulkanRhi;
 use ash::vk::{
-    self, BufferCopy, BufferCreateInfo, BufferImageCopy, BufferUsageFlags, Extent3D,
+    self, BufferCopy, BufferCreateInfo, BufferDeviceAddressInfo, BufferImageCopy, BufferUsageFlags, Extent3D,
     ImageSubresourceLayers, SharingMode,
 };
 use gpu_allocator::vulkan::{Allocation, AllocationCreateDesc, AllocationScheme};
-use rhi::{Buffer, BufferDescription, BufferError, Image, MemoryLocation};
+use rhi::{Buffer, BufferAccess, BufferDescription, BufferError, Image, MemoryLocation};
+use rollback::rollback;
 use std::mem::size_of_val;
 use std::ptr::copy_nonoverlapping;
 use utils::{Duplicate, Original};
@@ -22,22 +25,37 @@ pub struct VulkanBuffer {
     description: BufferDescription,
 
     pub(crate) handle: vk::Buffer,
-    allocation: Allocation,
+    pub(crate) allocation: Allocation,
+    address: u64,
 }
 
 impl Buffer<VulkanRhi> for VulkanBuffer {
+    #[rollback]
     fn create(
         device: &Original<VulkanDevice>,
         description: BufferDescription,
         label: &str,
     ) -> Result<Self, BufferError> {
-        let create_info = BufferCreateInfo::default()
+        let queue_families = device.physical_device.queue_families;
+        let concurrent_families = queue_families
+            .transfer
+            .map(|transfer| [queue_families.graphics, transfer]);
+
+        let mut create_info = BufferCreateInfo::default()
             .size(description.size)
             .usage(vulkan_buffer_usage(description.usage) | BufferUsageFlags::SHADER_DEVICE_ADDRESS)
             .sharing_mode(SharingMode::EXCLUSIVE);
 
-        let handle =
-            unsafe { device.handle.create_buffer(&create_info, None) }.map_err(buffer_error)?;
+        if let Some(families) = &concurrent_families {
+            create_info = create_info
+                .sharing_mode(SharingMode::CONCURRENT)
+                .queue_family_indices(families);
+        }
+
+        let handle = rollback!(
+            unsafe { device.handle.create_buffer(&create_info, None) }.map_err(buffer_error)?,
+            unsafe { device.handle.destroy_buffer(handle, None) }
+        );
 
         let requirements = unsafe { device.handle.get_buffer_memory_requirements(handle) };
 
@@ -49,41 +67,40 @@ impl Buffer<VulkanRhi> for VulkanBuffer {
             allocation_scheme: AllocationScheme::GpuAllocatorManaged,
         });
 
-        let allocation = match allocated {
-            Ok(allocation) => allocation,
-            Err(error) => {
-                unsafe { device.handle.destroy_buffer(handle, None) };
-
-                return Err(allocation_buffer_error(error));
-            }
-        };
-
-        if let Err(result) = unsafe {
-            device
-                .handle
-                .bind_buffer_memory(handle, allocation.memory(), allocation.offset())
-        } {
-            unsafe { device.handle.destroy_buffer(handle, None) };
-
+        let allocation = rollback!(
+            allocated.map_err(allocation_buffer_error)?,
             device
                 .allocator
                 .lock()
                 .free(allocation)
-                .expect("Failed to free buffer memory");
+                .expect("Failed to free buffer memory")
+        );
 
-            return Err(buffer_error(result));
+        unsafe {
+            device
+                .handle
+                .bind_buffer_memory(handle, allocation.memory(), allocation.offset())
         }
+        .map_err(buffer_error)?;
+
+        let address_info = BufferDeviceAddressInfo::default().buffer(handle);
+        let address = unsafe { device.handle.get_buffer_device_address(&address_info) };
 
         device.name(handle, label);
 
-        Ok(Self {
+        let buffer = Self {
             device: device.duplicate("buffer"),
 
             description,
 
             handle,
             allocation,
-        })
+            address,
+        };
+
+        device.resource_state_tracker.register_buffer(&buffer);
+
+        Ok(buffer)
     }
 
     fn write<T: Copy>(&self, offset: u64, data: &[T]) {
@@ -146,7 +163,7 @@ impl Buffer<VulkanRhi> for VulkanBuffer {
     ) {
         let tracker = &self.device.resource_state_tracker;
 
-        tracker.transition(command_buffer, destination, VulkanImageState::COPY_DESTINATION);
+        tracker.transition_image(command_buffer, destination, VulkanImageState::COPY_DESTINATION);
         tracker.flush(command_buffer);
 
         let extent = destination.size();
@@ -175,11 +192,36 @@ impl Buffer<VulkanRhi> for VulkanBuffer {
         };
     }
 
+    fn fill(&self, command_buffer: &mut VulkanCommandBuffer, offset: u64, size: u64, value: u32) {
+        let tracker = &self.device.resource_state_tracker;
+
+        tracker.transition_buffer(command_buffer, self, offset, size, VulkanBufferState::FILL);
+        tracker.flush(command_buffer);
+
+        unsafe {
+            self.device
+                .handle
+                .cmd_fill_buffer(command_buffer.handle, self.handle, offset, size, value)
+        };
+    }
+
+    fn access(&self, command_buffer: &mut VulkanCommandBuffer, offset: u64, size: u64, access: BufferAccess) {
+        self.device
+            .resource_state_tracker
+            .transition_buffer(command_buffer, self, offset, size, vulkan_buffer_state(access));
+    }
+
     fn size(&self) -> u64 {
         self.description.size
     }
 
+    fn address(&self) -> u64 {
+        self.address
+    }
+
     fn destroy(self) {
+        self.device.resource_state_tracker.forget_buffer(&self);
+
         unsafe { self.device.handle.destroy_buffer(self.handle, None) };
 
         self.device

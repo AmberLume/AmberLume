@@ -5,6 +5,7 @@ use crate::store::material::backend::material_config::MaterialConfig;
 use crate::store::persistent::persistent_images::PersistentImages;
 use anyhow::Result;
 use resource_data::material_data::ArchivedMaterialData;
+use resources::ResourceKey;
 use resources::ResourceReader;
 use resource_residency::ResRef;
 use resource_residency::ResourceProvider;
@@ -44,31 +45,30 @@ impl MaterialLoader {
         }
     }
 
-    pub fn load(self: &Arc<Self>, resource_key: &str) -> Result<Arc<ResRef>> {
+    pub fn load(self: &Arc<Self>, resource_key: ResourceKey) -> Result<Arc<ResRef>> {
         let loader = self.clone();
-        let key = resource_key.to_string();
 
-        self.material_provider.get_or_load(&resource_key, move || loader.read(&key))
+        self.material_provider.get_or_load(&resource_key, move || loader.read(resource_key))
     }
 
-    fn read(&self, resource_key: &str) -> Result<MaterialConfig> {
+    fn read(&self, resource_key: ResourceKey) -> Result<MaterialConfig> {
         let material_bytes = self.resource_reader.get_resource(resource_key)?;
         let archived_material_data = access::<ArchivedMaterialData, Error>(&material_bytes)?;
 
         let color_image = if let Some(base_resource_key) = archived_material_data.base_texture_id.as_ref() {
-            self.image_loader.load(&base_resource_key.value)?
+            self.image_loader.load(base_resource_key.into())?
         } else {
             self.default_color_image.clone()
         };
 
         let normal_image = if let Some(normal_resource_key) = archived_material_data.normal_texture_id.as_ref() {
-            self.image_loader.load(&normal_resource_key.value)?
+            self.image_loader.load(normal_resource_key.into())?
         } else {
             self.default_normal_image.clone()
         };
 
         let orm_image = if let Some(orm_resource_key) = archived_material_data.orm_texture_id.as_ref() {
-            self.image_loader.load(&orm_resource_key.value)?
+            self.image_loader.load(orm_resource_key.into())?
         } else {
             self.default_orm_image.clone()
         };

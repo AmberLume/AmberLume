@@ -3,6 +3,8 @@ use walkdir::WalkDir;
 
 #[derive(Eq, PartialEq, Clone, Debug, Hash)]
 pub struct BuildTarget {
+    pub package: String,
+
     pub source: PathBuf,
 
     pub entry: PathBuf,
@@ -16,7 +18,7 @@ pub struct BuildTarget {
 }
 
 impl BuildTarget {
-    pub fn new(source: &Path, destination: &Path, entry: &Path) -> Option<Self> {
+    pub fn new(package: &str, source: &Path, destination: &Path, entry: &Path) -> Option<Self> {
         let entry = entry.to_path_buf();
         let source = source.to_path_buf();
 
@@ -26,6 +28,8 @@ impl BuildTarget {
         let relative = entry.strip_prefix(&source).ok()?.parent()?.to_path_buf();
 
         Some(BuildTarget {
+            package: package.to_string(),
+
             source,
 
             entry,
@@ -46,6 +50,7 @@ impl BuildTarget {
             .canonicalize().ok()?;
 
         Self::new(
+            &self.package,
             &self.source,
             &self.destination,
             &entry,
@@ -58,6 +63,7 @@ impl BuildTarget {
 }
 
 pub fn targets_from(
+    package: &str,
     source: &Path,
     source_dirs: &[&str],
     destination: &Path,
@@ -77,7 +83,7 @@ pub fn targets_from(
                         .unwrap_or(false)
                 })
                 .filter_map(|entry| {
-                    BuildTarget::new(source, destination, &entry.path())
+                    BuildTarget::new(package, source, destination, &entry.path())
                 })
                 .collect::<Vec<_>>()
         })

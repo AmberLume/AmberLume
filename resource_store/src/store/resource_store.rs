@@ -165,7 +165,6 @@ impl ResourceStore {
             mesh_provider.clone(),
             material_loader.clone(),
             skeleton_loader.clone(),
-            persistent_materials.default.clone(),
         ));
 
         let skin_loader = Arc::new(SkinLoader::new(

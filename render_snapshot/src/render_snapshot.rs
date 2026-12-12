@@ -30,6 +30,7 @@ pub struct RenderEntity {
 
     pub transform_matrix: Mat4,
 
+    pub legacy_mesh_id: u32,
     pub mesh_id: u32,
     pub animation: Option<EntityAnimation>,
     pub outline: Vec4,

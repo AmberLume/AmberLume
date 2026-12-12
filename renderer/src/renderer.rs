@@ -1,143 +1,117 @@
 use anyhow::{Error, Result, anyhow};
+use bucket_commands_feature::BucketCommandsFeature;
+use entity_commands_feature::EntityCommandsFeature;
 use environment_feature::EnvironmentFeature;
+use gpu_stores::GpuStore;
 use logger::{info, warn};
+use main_feature::MainFeature;
 use math::Extent2D;
 use render::{FrameSnapshot, Render, RenderSettings};
-use render_graph::{Graph, GraphSettings, ImageBlueprint, ImageSize, VirtualImage};
+use render_graph::{DrawList, Graph, ImageBlueprint, ImageSize, VirtualImage};
+use resource_backends::MeshBackend;
+use resource_buffers::ResourceBuffers;
+use resources::ResourceReader;
 use rhi::{
-    CommandBuffer, Device, DirectStorage, Format, Frame, FrameRing, Image, ImageUsage,
-    PhysicalDevice, PhysicalDeviceKind, PresentSettings, RenderSurface, Rhi, RhiSettings, Target,
-    TargetImage,
+    AtomicWrites, ColorSpace, CommandBuffer, Device, DirectStorage, Format, Frame, FrameRing, Image,
+    ImageUsage, PhysicalDevice, PhysicalDeviceKind, PresentFormat, PresentSettings, RenderSurface,
+    Rhi, Target, TargetImage,
 };
+use rollback::rollback;
+use std::sync::Arc;
+use stores::Store;
 use surface::Surface;
-use utils::Original;
+use utils::{Duplicate, Original};
 
 pub struct Renderer<R: Rhi> {
     rhi: R,
     physical_device: Original<R::PhysicalDevice>,
     device: Original<R::Device>,
 
-    direct_storage: R::DirectStorage,
+    direct_storage: Original<R::DirectStorage>,
+    atomic_writes: Original<R::AtomicWrites>,
     frame_ring: R::FrameRing,
     target: Option<R::Target>,
 
-    graph: Graph<R>,
+    graph: Graph<R, FrameSnapshot>,
     
     target_image: VirtualImage,
+
+    resource_buffers: ResourceBuffers<R>,
+    meshes: GpuStore<MeshBackend<R>>,
 }
 
 impl<R: Rhi> Renderer<R> {
-    pub fn create(settings: RhiSettings, graph_settings: GraphSettings) -> Result<Self> {
-        let rhi = R::create(settings)?;
+    pub const TARGET_FORMAT: Format = Format::Bgra8UnormSrgb;
 
-        let physical_device = match Self::pick_physical_device(&rhi) {
-            Ok(physical_device) => Original::create(physical_device),
-            Err(error) => {
-                rhi.destroy();
+    #[rollback]
+    pub fn create(
+        settings: RenderSettings,
+        reader: Arc<dyn ResourceReader>,
+        meshes: Duplicate<Store>,
+    ) -> Result<Self> {
+        let rhi = rollback!(R::create(settings.rhi)?, rhi.destroy());
 
-                return Err(error);
+        let physical_device = rollback!(
+            Original::create(Self::pick_physical_device(&rhi)?),
+            drop(physical_device.unwrap())
+        );
+
+        let device = rollback!(
+            Original::create(R::Device::create(&physical_device)?),
+            if let Err(destroy_error) = device.unwrap().destroy() {
+                warn!("Failed to destroy the device after a failed create: {}", destroy_error);
             }
-        };
+        );
 
-        let device = match R::Device::create(&physical_device) {
-            Ok(device) => Original::create(device),
-            Err(error) => {
-                drop(physical_device.unwrap());
-                rhi.destroy();
-
-                return Err(error.into());
+        let direct_storage = rollback!(
+            Original::create(R::DirectStorage::create(&device, settings.rhi)?),
+            if let Err(destroy_error) = direct_storage.unwrap().destroy() {
+                warn!("Failed to destroy the direct storage after a failed create: {}", destroy_error);
             }
-        };
+        );
 
-        let direct_storage = match R::DirectStorage::create(&device, settings) {
-            Ok(direct_storage) => direct_storage,
-            Err(error) => {
-                if let Err(destroy_error) = device.unwrap().destroy() {
-                    warn!(
-                        "Failed to destroy the device after a failed create: {}",
-                        destroy_error
-                    );
-                }
-
-                drop(physical_device.unwrap());
-                rhi.destroy();
-
-                return Err(error.into());
+        let frame_ring = rollback!(
+            R::FrameRing::create(&device)?,
+            if let Err(destroy_error) = frame_ring.destroy() {
+                warn!("Failed to destroy the frame ring after a failed create: {}", destroy_error);
             }
-        };
+        );
 
-        let frame_ring = match R::FrameRing::create(&device) {
-            Ok(frame_ring) => frame_ring,
-            Err(error) => {
-                if let Err(destroy_error) = direct_storage.destroy() {
-                    warn!(
-                        "Failed to destroy the direct storage after a failed create: {}",
-                        destroy_error
-                    );
-                }
+        let resource_buffers = rollback!(
+            ResourceBuffers::<R>::create(&device, &settings.limits)?,
+            resource_buffers.destroy()
+        );
 
-                if let Err(destroy_error) = device.unwrap().destroy() {
-                    warn!(
-                        "Failed to destroy the device after a failed create: {}",
-                        destroy_error
-                    );
-                }
-
-                drop(physical_device.unwrap());
-                rhi.destroy();
-
-                return Err(error.into());
-            }
-        };
-
-        let mut graph = match Graph::create(&device, settings.frames_in_flight, graph_settings) {
-            Ok(graph) => graph,
-            Err(error) => {
-                if let Err(destroy_error) = frame_ring.destroy() {
-                    warn!(
-                        "Failed to destroy the frame ring after a failed create: {}",
-                        destroy_error
-                    );
-                }
-
-                if let Err(destroy_error) = direct_storage.destroy() {
-                    warn!(
-                        "Failed to destroy the direct storage after a failed create: {}",
-                        destroy_error
-                    );
-                }
-
-                if let Err(destroy_error) = device.unwrap().destroy() {
-                    warn!(
-                        "Failed to destroy the device after a failed create: {}",
-                        destroy_error
-                    );
-                }
-
-                drop(physical_device.unwrap());
-                rhi.destroy();
-
-                return Err(error.into());
-            }
-        };
+        let mut graph = rollback!(
+            Graph::create(&device, settings.rhi.frames_in_flight, settings.graph)?,
+            graph.destroy()
+        );
 
         let target_image = graph.image_scope().get_placeholder("target");
 
-        let main = graph.image_scope().create_from_description(
-            "main",
-            ImageBlueprint {
-                size: ImageSize::Target { pow: 0 },
-                format: Format::Rgba8UnormSrgb,
-                usage: ImageUsage {
-                    color_attachment: true,
-                    copy_destination: false,
-                },
-                mip_levels: 1,
-                array_layers: 1,
-            },
+        Self::add_features(
+            &physical_device,
+            &device,
+            &settings,
+            reader.as_ref(),
+            &resource_buffers,
+            target_image,
+            &mut graph,
+        )?;
+
+        let atomic_writes = rollback!(
+            Original::create(R::AtomicWrites::create(&device)?),
+            atomic_writes.unwrap().destroy()
         );
 
-        graph.add(EnvironmentFeature::create(target_image));
+        let mesh_backend = MeshBackend::create(
+            direct_storage.duplicate("mesh backend"),
+            atomic_writes.duplicate("mesh backend"),
+            &settings.limits,
+            &resource_buffers,
+        )?;
+
+        let meshes = GpuStore::create(settings.rhi.frames_in_flight, 2, reader, meshes, mesh_backend);
 
         info!(
             "Renderer created: {} ({:?})",
@@ -151,12 +125,16 @@ impl<R: Rhi> Renderer<R> {
             device,
 
             direct_storage,
+            atomic_writes,
             frame_ring,
             target: None,
 
             graph,
             
             target_image,
+
+            resource_buffers,
+            meshes,
         })
     }
 
@@ -173,6 +151,92 @@ impl<R: Rhi> Renderer<R> {
             .unwrap_or(0);
 
         Ok(physical_devices.swap_remove(index))
+    }
+
+    fn add_features(
+        physical_device: &Original<R::PhysicalDevice>,
+        device: &Original<R::Device>,
+        settings: &RenderSettings,
+        reader: &dyn ResourceReader,
+        resource_buffers: &ResourceBuffers<R>,
+        target_image: VirtualImage,
+        graph: &mut Graph<R, FrameSnapshot>,
+    ) -> Result<()> {
+        let depth = graph.image_scope().create_from_description(
+            "depth",
+            ImageBlueprint {
+                size: ImageSize::Target { pow: 0 },
+                format: Format::D32Float,
+                usage: ImageUsage {
+                    color_attachment: false,
+                    depth_attachment: true,
+                    copy_destination: false,
+                },
+                mip_levels: 1,
+                array_layers: 1,
+            },
+        );
+
+        let mesh_table = graph.buffer_slice_scope().import("meshes", resource_buffers.meshes.duplicate("graph"));
+        let submeshes = graph.buffer_slice_scope().import("submeshes", resource_buffers.submeshes.duplicate("graph"));
+        let indices = graph.buffer_slice_scope().import("indices", resource_buffers.indices.duplicate("graph"));
+        let positions = graph.buffer_slice_scope().import("positions", resource_buffers.positions.duplicate("graph"));
+        let normal_tangents = graph.buffer_slice_scope().import("normal tangents", resource_buffers.normal_tangents.duplicate("graph"));
+
+        let entities = graph.buffer_slice_scope().get_cpu_to_gpu_placeholder("entities");
+        let commands = graph.buffer_slice_scope().get_gpu_only_placeholder("commands");
+        let draw_count = graph.buffer_slice_scope().get_gpu_only_placeholder("draw count");
+        let draw_submeshes = graph.buffer_slice_scope().get_gpu_only_placeholder("draw submeshes");
+        let draw_list = DrawList {
+            commands,
+            draw_count,
+            draw_submeshes,
+        };
+
+        graph.add(EnvironmentFeature::create(target_image));
+
+        if physical_device.supports_draw_indirect_count() {
+            graph.add(EntityCommandsFeature::<R>::create(
+                device,
+                settings.compute_group_size,
+                settings.draws,
+                reader,
+                entities,
+                mesh_table,
+                submeshes,
+                draw_list,
+            )?);
+        } else {
+            let bucket_commands = BucketCommandsFeature::<R>::create(
+                device,
+                graph.buffer_slice_scope(),
+                settings.compute_group_size,
+                settings.limits.submeshes,
+                settings.draws,
+                reader,
+                entities,
+                mesh_table,
+                submeshes,
+                draw_list,
+            )?;
+
+            graph.add(bucket_commands);
+        }
+
+        graph.add(MainFeature::<R>::create(
+            device,
+            Self::TARGET_FORMAT,
+            reader,
+            target_image,
+            depth,
+            entities,
+            positions,
+            normal_tangents,
+            indices,
+            draw_list,
+        )?);
+
+        Ok(())
     }
 }
 
@@ -199,7 +263,13 @@ impl<R: Rhi> Render for Renderer<R> {
             }
         }
 
-        let settings = PresentSettings::default();
+        let settings = PresentSettings {
+            formats: vec![PresentFormat {
+                format: Self::TARGET_FORMAT,
+                color_space: ColorSpace::SrgbNonlinear,
+            }],
+            ..PresentSettings::default()
+        };
 
         self.target = Some(R::Target::create(&self.device, render_surface, settings)?);
 
@@ -220,6 +290,10 @@ impl<R: Rhi> Render for Renderer<R> {
         Ok(())
     }
 
+    fn is_attached(&self) -> bool {
+        self.target.is_some()
+    }
+
     fn resize(&mut self, size: Extent2D) -> Result<()> {
         if let Some(target) = self.target.as_mut() {
             target.resize(size);
@@ -234,20 +308,24 @@ impl<R: Rhi> Render for Renderer<R> {
 
     fn render(&mut self, snapshot: FrameSnapshot) -> Result<()> {
         let Some(target) = self.target.as_mut() else {
-            return Ok(());
+            return Err(anyhow!("No surface to render into"));
         };
 
-        let frame = self.frame_ring.acquire_next()?;
+        let frame = self.frame_ring.acquire(snapshot.frame_number)?;
+
+        self.meshes.update(snapshot.frame_number);
 
         let Some(image) = target.acquire_next_image()? else {
             return Ok(());
         };
 
-        self.graph.buffer_slice_scope().begin_frame(frame.index());
+        self.graph.buffer_slice_scope().begin_frame(snapshot.frame_number);
 
         let command_buffer = frame.command_buffer();
 
         command_buffer.begin()?;
+
+        self.atomic_writes.flush(command_buffer);
 
         self.graph.image_scope().set_target_size(&self.device, image.image().size())?;
         self.graph.image_scope().bind(self.target_image, image.image().duplicate("image scope"));
@@ -269,15 +347,21 @@ impl<R: Rhi> Render for Renderer<R> {
             physical_device,
             device,
             direct_storage,
+            atomic_writes,
             frame_ring,
             graph,
+            resource_buffers,
+            meshes,
             ..
         } = *self;
 
         graph.destroy();
+        meshes.destroy();
+        atomic_writes.unwrap().destroy();
+        resource_buffers.destroy();
 
         let frame_ring = frame_ring.destroy().map_err(Error::from);
-        let direct_storage = direct_storage.destroy().map_err(Error::from);
+        let direct_storage = direct_storage.unwrap().destroy().map_err(Error::from);
         let device = device.unwrap().destroy().map_err(Error::from);
 
         drop(physical_device.unwrap());

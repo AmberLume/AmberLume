@@ -1,5 +1,5 @@
-use gpu_data::SkeletonBoneGPU;
-use gpu_data::SkeletonGPU;
+use gpu_layout::SkeletonBone;
+use gpu_layout::Skeleton;
 use gpu::ResourceTransfer;
 use resource_residency::ResourceBackend;
 use index_allocator::ResourceId;
@@ -16,8 +16,8 @@ use logger::info;
 pub struct SkeletonBackend {
     resource_transfer: Arc<ResourceTransfer>,
 
-    skeleton: Arc<SingleAllocation<SkeletonGPU>>,
-    skeleton_bone: Arc<RangeAllocation<SkeletonBoneGPU>>,
+    skeleton: Arc<SingleAllocation<Skeleton>>,
+    skeleton_bone: Arc<RangeAllocation<SkeletonBone>>,
 
     skeletons: DashMap<ResourceId, ManagedSkeleton>,
 }
@@ -25,8 +25,8 @@ pub struct SkeletonBackend {
 impl SkeletonBackend {
     pub(crate) fn new(
         resource_transfer: Arc<ResourceTransfer>,
-        skeleton: Arc<SingleAllocation<SkeletonGPU>>,
-        skeleton_bone: Arc<RangeAllocation<SkeletonBoneGPU>>,
+        skeleton: Arc<SingleAllocation<Skeleton>>,
+        skeleton_bone: Arc<RangeAllocation<SkeletonBone>>,
     ) -> Self {
         Self {
             resource_transfer,
@@ -42,7 +42,7 @@ impl SkeletonBackend {
         self.skeletons.get(&id).map(|skeleton| action(skeleton.value()))
     }
 
-    fn upload_skeleton(&self, id: ResourceId, data: SkeletonGPU) -> Result<()> {
+    fn upload_skeleton(&self, id: ResourceId, data: Skeleton) -> Result<()> {
         self.resource_transfer.load_buffer_at(
             self.skeleton.at(id.inner),
             &[data],
@@ -69,7 +69,7 @@ impl ResourceBackend for SkeletonBackend {
         let bones_allocation = self.skeleton_bone.allocator.allocate(bones.len() as u32)
             .with_context(|| format!("Failed to allocate {} skeleton bones", bones.len()))?;
 
-        let record = SkeletonGPU::create(bones_allocation.offset, bones_allocation.size);
+        let record = Skeleton::create(bones_allocation.offset, bones_allocation.size);
 
         let uploaded = self.resource_transfer
             .load_buffer_at(
@@ -105,7 +105,7 @@ impl ResourceBackend for SkeletonBackend {
             );
         }
 
-        self.upload_skeleton(*id, SkeletonGPU::EMPTY)
+        self.upload_skeleton(*id, Skeleton::EMPTY)
     }
 
     fn statistics(&self) -> Self::Statistics {

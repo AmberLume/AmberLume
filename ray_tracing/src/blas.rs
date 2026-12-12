@@ -6,7 +6,7 @@ use ash::vk::{
     GeometryFlagsKHR, GeometryTypeKHR, IndexType,
 };
 use gpu::GpuSize;
-use gpu_data::VertexPositionGPU;
+use gpu_layout::VertexPosition;
 use resource_store::GeometryRange;
 
 pub fn triangle_geometry(
@@ -19,7 +19,7 @@ pub fn triangle_geometry(
         .vertex_data(DeviceOrHostAddressConstKHR {
             device_address: vertex_address,
         })
-        .vertex_stride(VertexPositionGPU::SIZE)
+        .vertex_stride(VertexPosition::SIZE)
         .max_vertex(geometry_range.vertex_offset + geometry_range.vertex_count - 1)
         .index_type(IndexType::UINT32)
         .index_data(DeviceOrHostAddressConstKHR {
