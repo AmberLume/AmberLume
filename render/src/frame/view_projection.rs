@@ -1,7 +1,7 @@
 use math::{Extent2D, Mat4, Vec3, Vec4};
 use render_snapshot::CameraView;
 
-pub(crate) fn view_projection(camera: &CameraView, size: Extent2D) -> Mat4 {
+pub fn view_projection(camera: &CameraView, size: Extent2D) -> Mat4 {
     let aspect_ratio = size.width as f32 / size.height as f32;
 
     let view = Mat4::look_at_rh(camera.position, camera.position + camera.forward(), Vec3::Y);

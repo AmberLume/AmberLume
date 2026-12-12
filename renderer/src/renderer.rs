@@ -1,18 +1,19 @@
 use anyhow::{Error, Result, anyhow};
 use bucket_commands_feature::BucketCommandsFeature;
+use depth_prepass_feature::DepthPrepassFeature;
 use entity_commands_feature::EntityCommandsFeature;
 use environment_feature::EnvironmentFeature;
 use gpu_stores::GpuStore;
 use logger::{info, warn};
 use main_feature::MainFeature;
 use math::Extent2D;
-use render::{FrameSnapshot, Render, RenderSettings};
+use render::{FrameSnapshot, Render, RenderFormats, RenderSettings};
 use render_graph::{DrawList, Graph, ImageBlueprint, ImageSize, VirtualImage};
 use resource_backends::MeshBackend;
 use resource_buffers::ResourceBuffers;
 use resources::ResourceReader;
 use rhi::{
-    AtomicWrites, ColorSpace, CommandBuffer, Device, DirectStorage, Format, Frame, FrameRing, Image,
+    AtomicWrites, ColorSpace, CommandBuffer, Device, DirectStorage, Frame, FrameRing, Image,
     ImageUsage, PhysicalDevice, PhysicalDeviceKind, PresentFormat, PresentSettings, RenderSurface,
     Rhi, Target, TargetImage,
 };
@@ -26,6 +27,8 @@ pub struct Renderer<R: Rhi> {
     rhi: R,
     physical_device: Original<R::PhysicalDevice>,
     device: Original<R::Device>,
+
+    formats: RenderFormats,
 
     direct_storage: Original<R::DirectStorage>,
     atomic_writes: Original<R::AtomicWrites>,
@@ -41,8 +44,6 @@ pub struct Renderer<R: Rhi> {
 }
 
 impl<R: Rhi> Renderer<R> {
-    pub const TARGET_FORMAT: Format = Format::Bgra8UnormSrgb;
-
     #[rollback]
     pub fn create(
         settings: RenderSettings,
@@ -124,6 +125,8 @@ impl<R: Rhi> Renderer<R> {
             physical_device,
             device,
 
+            formats: settings.formats,
+
             direct_storage,
             atomic_writes,
             frame_ring,
@@ -159,14 +162,14 @@ impl<R: Rhi> Renderer<R> {
         settings: &RenderSettings,
         reader: &dyn ResourceReader,
         resource_buffers: &ResourceBuffers<R>,
-        target_image: VirtualImage,
+        target: VirtualImage,
         graph: &mut Graph<R, FrameSnapshot>,
     ) -> Result<()> {
         let depth = graph.image_scope().create_from_description(
             "depth",
             ImageBlueprint {
                 size: ImageSize::Target { pow: 0 },
-                format: Format::D32Float,
+                format: settings.formats.depth,
                 usage: ImageUsage {
                     color_attachment: false,
                     depth_attachment: true,
@@ -187,13 +190,14 @@ impl<R: Rhi> Renderer<R> {
         let commands = graph.buffer_slice_scope().get_gpu_only_placeholder("commands");
         let draw_count = graph.buffer_slice_scope().get_gpu_only_placeholder("draw count");
         let draw_submeshes = graph.buffer_slice_scope().get_gpu_only_placeholder("draw submeshes");
+
         let draw_list = DrawList {
             commands,
             draw_count,
             draw_submeshes,
         };
 
-        graph.add(EnvironmentFeature::create(target_image));
+        graph.add(EnvironmentFeature::create(target));
 
         if physical_device.supports_draw_indirect_count() {
             graph.add(EntityCommandsFeature::<R>::create(
@@ -209,7 +213,7 @@ impl<R: Rhi> Renderer<R> {
         } else {
             let bucket_commands = BucketCommandsFeature::<R>::create(
                 device,
-                graph.buffer_slice_scope(),
+                graph,
                 settings.compute_group_size,
                 settings.limits.submeshes,
                 settings.draws,
@@ -220,14 +224,25 @@ impl<R: Rhi> Renderer<R> {
                 draw_list,
             )?;
 
-            graph.add(bucket_commands);
+            graph.add(bucket_commands)
         }
+
+        graph.add(DepthPrepassFeature::<R>::create(
+            device,
+            &settings.formats,
+            reader,
+            depth,
+            entities,
+            positions,
+            indices,
+            draw_list,
+        )?);
 
         graph.add(MainFeature::<R>::create(
             device,
-            Self::TARGET_FORMAT,
+            &settings.formats,
             reader,
-            target_image,
+            target,
             depth,
             entities,
             positions,
@@ -265,7 +280,7 @@ impl<R: Rhi> Render for Renderer<R> {
 
         let settings = PresentSettings {
             formats: vec![PresentFormat {
-                format: Self::TARGET_FORMAT,
+                format: self.formats.target,
                 color_space: ColorSpace::SrgbNonlinear,
             }],
             ..PresentSettings::default()

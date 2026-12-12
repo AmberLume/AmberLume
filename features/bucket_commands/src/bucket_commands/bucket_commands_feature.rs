@@ -5,7 +5,7 @@ use bytemuck::cast_slice;
 use gpu_layout::{DrawIndexedIndirectCommand, DrawSubmesh, Entity};
 use logger::info;
 use render::FrameSnapshot;
-use render_graph::{BufferSliceScope, Context, DrawList, Feature, VirtualSlice};
+use render_graph::{Context, DrawList, Feature, Graph, VirtualSlice};
 use resources::ResourceReader;
 use rhi::{Buffer, BufferAccess, ComputePass, ComputePipeline, ComputePipelineDescription, Rhi, SpecializationConstant};
 use rollback::rollback;
@@ -31,7 +31,7 @@ impl<R: Rhi> BucketCommandsFeature<R> {
     #[rollback]
     pub fn create(
         device: &Original<R::Device>,
-        buffer_slice_scope: &mut BufferSliceScope<R>,
+        render_graph: &mut Graph<R, FrameSnapshot>,
         compute_group_size: u32,
         command_count: u32,
         draws: u32,
@@ -92,7 +92,7 @@ impl<R: Rhi> BucketCommandsFeature<R> {
             write_draw_submeshes.destroy(),
         );
 
-        let cursors = buffer_slice_scope.get_gpu_only_placeholder("cursors");
+        let cursors = render_graph.buffer_slice_scope().get_gpu_only_placeholder("cursors");
 
         info!("Bucket commands feature created");
 

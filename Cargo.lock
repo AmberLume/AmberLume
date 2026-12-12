@@ -677,6 +677,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "depth_prepass_feature"
+version = "0.0.1"
+dependencies = [
+ "anyhow",
+ "bytemuck",
+ "gpu_layout",
+ "logger",
+ "math",
+ "render",
+ "render_graph",
+ "resources",
+ "rhi",
+ "utils",
+]
+
+[[package]]
 name = "desktop"
 version = "0.3.0"
 dependencies = [
@@ -1449,7 +1465,6 @@ dependencies = [
  "math",
  "render",
  "render_graph",
- "render_snapshot",
  "resources",
  "rhi",
  "utils",
@@ -2421,6 +2436,7 @@ version = "0.0.1"
 dependencies = [
  "anyhow",
  "bucket_commands_feature",
+ "depth_prepass_feature",
  "entity_commands_feature",
  "environment_feature",
  "gpu_stores",

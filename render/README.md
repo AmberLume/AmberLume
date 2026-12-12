@@ -49,11 +49,13 @@ Three kinds of change, each with its own method and its own amount of work:
 ### Types
 
 ```rust
-RenderSettings { present_mode, hdr, render_scale, draws, compute_group_size, rhi, graph, limits }
+RenderSettings { present_mode, hdr, render_scale, draws, compute_group_size, rhi, graph, limits, formats }
+RenderFormats { target, depth }
 ```
 
 - `attach` takes `&Surface` from [`surface`](../surface/README.md), `resize` takes an `Extent2D` from `math`. The renderer hands the surface to its backend as is.
 - `RenderSettings` is all the settings of the renderer, one object: what every backend understands (`present_mode`, `hdr`, `render_scale`) and the settings of the crates the renderer is made of, each type from the crate that uses it: `rhi: RhiSettings` from `rhi`, `graph: GraphSettings` from `render_graph`, `limits: ResourceBufferLimits` from `resource_buffers`. Feature settings join when the features do: `draws` is how many draws, an entity with one of its submeshes each, a frame holds; the features that build the indirect commands size their buffers by it. `compute_group_size` is how many threads a compute group of those features takes; it reaches their shaders as a specialization constant.
+- `formats: RenderFormats` is this crate's own type: the renderer and the features that read it all depend on it. It holds the formats of the images the renderer describes, written once, by the engine: `target`, the image the frame is shown in, and `depth`, the depth of the scene. The renderer describes its images with them and asks the target for `target`; a feature that builds a pipeline gets the whole object and takes the format of its image's role. The pipelines are built before the target's size is known, when there is no physical image to ask, so the format comes from here, as the pipelines of UE take theirs from `FSceneTexturesConfig`.
 - `PresentMode`: `Fifo` (vsync), `Mailbox`, `Immediate`.
 
 ### Frame
@@ -64,4 +66,5 @@ FrameSnapshot { frame_number: u64, snapshot: RenderSnapshot, terrain: TerrainFra
 
 - `frame_number` is the one count of frames: the engine takes it from its frame counter for every frame it sends, one by one, without skips; a frame that failed to draw still moves it. Whatever keeps something per frame in flight takes its slot as `frame_number % frames_in_flight`; nothing in the renderer counts frames itself.
 - The types come from `render_snapshot`: entities, camera, light, debug lines, terrain requests and chunks.
+- `view_projection(camera, size)` is the view-projection of the frame's camera for a target of that size, as legacy builds it: `look_at_rh` along the camera's forward, `perspective_rh` with far and near swapped for reverse-z, Y flipped for Vulkan. Every feature that draws the scene takes it from here, so all of them project the same way: the main pass tests against the depth prepass's depth, which needs the same clip positions to the bit.
 - Picked entity and render statistics are not part of the interface. They come back through readbacks.

@@ -52,8 +52,9 @@ use crate::world::unique::world_time_unique::WorldTimeUnique;
 use crate::rhi::rhi_settings::rhi_settings;
 use renderer::Renderer;
 use render_graph::GraphSettings;
-use render::{FrameSnapshot, PresentMode, Render, RenderSettings};
+use render::{FrameSnapshot, PresentMode, Render, RenderFormats, RenderSettings};
 use resource_buffers::ResourceBufferLimits;
+use rhi::Format;
 use settings::RenderKind;
 use stores::Store;
 use gpu_layout::Mesh;
@@ -130,6 +131,10 @@ impl AmberLume {
             vertices: limits.render.resource_limits.max_vertices,
             uvs: limits.render.resource_limits.max_vertex_uvs,
         };
+        let render_formats = RenderFormats {
+            target: Format::Bgra8UnormSrgb,
+            depth: Format::D32Float,
+        };
         let render_settings = RenderSettings {
             present_mode: PresentMode::Fifo,
             hdr: false,
@@ -140,6 +145,7 @@ impl AmberLume {
             rhi: rhi_settings,
             graph: graph_settings,
             limits: resource_buffer_limits,
+            formats: render_formats,
         };
 
         let context_profile = ContextProfile::from(display_handle, layers, validation_features)?;

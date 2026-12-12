@@ -1,17 +1,16 @@
 use crate::main_feature::main_push_constants::MainPushConstants;
-use crate::main_feature::view_projection::view_projection;
 use crate::resource_manifest::shaders;
 use anyhow::Result;
 use gpu_layout::DrawIndexedIndirectCommand;
 use logger::info;
 use math::Offset2D;
-use render::FrameSnapshot;
+use render::{view_projection, FrameSnapshot, RenderFormats};
 use render_graph::{Context, DrawList, Feature, VirtualImage, VirtualSlice};
 use resources::ResourceReader;
 use rhi::{
-    Buffer, BufferAccess, ColorAttachment, ColorWriteMask, CompareOp, CullMode, DepthAttachment, Format, FrontFace,
-    Image, LoadOp, Pass, Pipeline, PipelineDescription, PipelineStage, PolygonMode, PrimitiveTopology, Rhi,
-    SampleCount, ShaderStage, StoreOp,
+    Buffer, BufferAccess, ColorAttachment, ColorWriteMask, CompareOp, CullMode, DepthAttachment,
+    FrontFace, Image, LoadOp, Pass, Pipeline, PipelineDescription, PipelineStage,
+    PolygonMode, PrimitiveTopology, Rhi, SampleCount, ShaderStage, StoreOp,
 };
 use utils::Original;
 
@@ -31,7 +30,7 @@ pub struct MainFeature<R: Rhi> {
 impl<R: Rhi> MainFeature<R> {
     pub fn create(
         device: &Original<R::Device>,
-        target_format: Format,
+        formats: &RenderFormats,
         reader: &dyn ResourceReader,
         target: VirtualImage,
         depth: VirtualImage,
@@ -59,8 +58,8 @@ impl<R: Rhi> MainFeature<R> {
                 },
             ],
 
-            color_formats: vec![target_format],
-            depth_format: Some(Format::D32Float),
+            color_formats: vec![formats.target],
+            depth_format: Some(formats.depth),
             view_mask: 0,
 
             cull_mode: CullMode::Back,
@@ -73,7 +72,7 @@ impl<R: Rhi> MainFeature<R> {
             depth_bias_slope_factor: 0.0,
 
             depth_test: true,
-            depth_write: true,
+            depth_write: false,
             depth_compare_op: CompareOp::GreaterOrEqual,
 
             msaa_samples: SampleCount::One,
@@ -117,22 +116,66 @@ impl<R: Rhi> Feature<R, FrameSnapshot> for MainFeature<R> {
         let size = target.size();
 
         let entities = context.buffer_slice_scope.get_physical(self.entities);
-        let draw_submeshes = context.buffer_slice_scope.get_physical(self.draw_list.draw_submeshes);
+        let draw_submeshes = context
+            .buffer_slice_scope
+            .get_physical(self.draw_list.draw_submeshes);
         let positions = context.buffer_slice_scope.get_physical(self.positions);
-        let normal_tangents = context.buffer_slice_scope.get_physical(self.normal_tangents);
+        let normal_tangents = context
+            .buffer_slice_scope
+            .get_physical(self.normal_tangents);
         let indices = context.buffer_slice_scope.get_physical(self.indices);
-        let commands = context.buffer_slice_scope.get_physical(self.draw_list.commands);
-        let draw_count = context.buffer_slice_scope.get_physical(self.draw_list.draw_count);
+        let commands = context
+            .buffer_slice_scope
+            .get_physical(self.draw_list.commands);
+        let draw_count = context
+            .buffer_slice_scope
+            .get_physical(self.draw_list.draw_count);
 
-        let max_draw_count = (commands.size() / size_of::<DrawIndexedIndirectCommand>() as u64) as u32;
+        let max_draw_count =
+            (commands.size() / size_of::<DrawIndexedIndirectCommand>() as u64) as u32;
 
-        commands.buffer().access(context.command_buffer, commands.offset(), commands.size(), BufferAccess::IndirectRead);
-        draw_count.buffer().access(context.command_buffer, draw_count.offset(), draw_count.size(), BufferAccess::IndirectRead);
-        draw_submeshes.buffer().access(context.command_buffer, draw_submeshes.offset(), draw_submeshes.size(), BufferAccess::GraphicsRead);
-        entities.buffer().access(context.command_buffer, entities.offset(), entities.size(), BufferAccess::GraphicsRead);
-        positions.buffer().access(context.command_buffer, positions.offset(), positions.size(), BufferAccess::GraphicsRead);
-        normal_tangents.buffer().access(context.command_buffer, normal_tangents.offset(), normal_tangents.size(), BufferAccess::GraphicsRead);
-        indices.buffer().access(context.command_buffer, indices.offset(), indices.size(), BufferAccess::IndexRead);
+        commands.buffer().access(
+            context.command_buffer,
+            commands.offset(),
+            commands.size(),
+            BufferAccess::IndirectRead,
+        );
+        draw_count.buffer().access(
+            context.command_buffer,
+            draw_count.offset(),
+            draw_count.size(),
+            BufferAccess::IndirectRead,
+        );
+        draw_submeshes.buffer().access(
+            context.command_buffer,
+            draw_submeshes.offset(),
+            draw_submeshes.size(),
+            BufferAccess::GraphicsRead,
+        );
+        entities.buffer().access(
+            context.command_buffer,
+            entities.offset(),
+            entities.size(),
+            BufferAccess::GraphicsRead,
+        );
+        positions.buffer().access(
+            context.command_buffer,
+            positions.offset(),
+            positions.size(),
+            BufferAccess::GraphicsRead,
+        );
+        normal_tangents.buffer().access(
+            context.command_buffer,
+            normal_tangents.offset(),
+            normal_tangents.size(),
+            BufferAccess::GraphicsRead,
+        );
+        indices.buffer().access(
+            context.command_buffer,
+            indices.offset(),
+            indices.size(),
+            BufferAccess::IndexRead,
+        );
 
         let push_constants = MainPushConstants {
             view_projection: view_projection(&context.snapshot.snapshot.camera, size),
@@ -151,13 +194,19 @@ impl<R: Rhi> Feature<R, FrameSnapshot> for MainFeature<R> {
 
         let depth = DepthAttachment {
             image: depth,
-            load: LoadOp::Clear(0.0),
+            load: LoadOp::Load,
             store: StoreOp::DontCare,
         };
 
         let pass = R::Pass::begin(context.command_buffer, &colors, Some(depth));
 
-        pass.set_viewport(context.command_buffer, Offset2D { x: 0, y: 0 }, size, 0.0, 1.0);
+        pass.set_viewport(
+            context.command_buffer,
+            Offset2D { x: 0, y: 0 },
+            size,
+            0.0,
+            1.0,
+        );
         pass.set_scissor(context.command_buffer, Offset2D { x: 0, y: 0 }, size);
         pass.bind_pipeline(context.command_buffer, &self.pipeline);
         pass.push_constants(context.command_buffer, &self.pipeline, &push_constants);
