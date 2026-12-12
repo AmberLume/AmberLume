@@ -36,10 +36,21 @@ impl Buffer<VulkanRhi> for VulkanBuffer {
         description: BufferDescription,
         label: &str,
     ) -> Result<Self, BufferError> {
-        let create_info = BufferCreateInfo::default()
+        let queue_families = device.physical_device.queue_families;
+        let concurrent_families = queue_families
+            .transfer
+            .map(|transfer| [queue_families.graphics, transfer]);
+
+        let mut create_info = BufferCreateInfo::default()
             .size(description.size)
             .usage(vulkan_buffer_usage(description.usage) | BufferUsageFlags::SHADER_DEVICE_ADDRESS)
             .sharing_mode(SharingMode::EXCLUSIVE);
+
+        if let Some(families) = &concurrent_families {
+            create_info = create_info
+                .sharing_mode(SharingMode::CONCURRENT)
+                .queue_family_indices(families);
+        }
 
         let handle = rollback!(
             unsafe { device.handle.create_buffer(&create_info, None) }.map_err(buffer_error)?,
