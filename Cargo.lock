@@ -331,22 +331,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "bucket_commands_feature"
-version = "0.0.1"
-dependencies = [
- "anyhow",
- "bytemuck",
- "gpu_layout",
- "logger",
- "render",
- "render_graph",
- "resources",
- "rhi",
- "rollback",
- "utils",
-]
-
-[[package]]
 name = "builder"
 version = "0.5.0"
 dependencies = [
@@ -657,6 +641,22 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "61803da095bee82a81bb1a452ecc25d3b2f1416d1897eb86430c6159ef717c17"
 
 [[package]]
+name = "culling_feature"
+version = "0.0.1"
+dependencies = [
+ "anyhow",
+ "bytemuck",
+ "gpu_layout",
+ "logger",
+ "render",
+ "render_graph",
+ "resources",
+ "rhi",
+ "rollback",
+ "utils",
+]
+
+[[package]]
 name = "cursor-icon"
 version = "1.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -763,21 +763,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "eabffdaee24bd1bf95c5ef7cec31260444317e72ea56c4c91750e8b7ee58d5f1"
 dependencies = [
  "log",
-]
-
-[[package]]
-name = "entity_commands_feature"
-version = "0.0.1"
-dependencies = [
- "anyhow",
- "bytemuck",
- "gpu_layout",
- "logger",
- "render",
- "render_graph",
- "resources",
- "rhi",
- "utils",
 ]
 
 [[package]]
@@ -2435,9 +2420,8 @@ name = "renderer"
 version = "0.0.1"
 dependencies = [
  "anyhow",
- "bucket_commands_feature",
+ "culling_feature",
  "depth_prepass_feature",
- "entity_commands_feature",
  "environment_feature",
  "gpu_stores",
  "logger",

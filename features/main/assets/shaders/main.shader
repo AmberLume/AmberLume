@@ -1,4 +1,4 @@
-import "../../../../../gpu_layout/assets/shaders/gpu_layout.slang";
+import "../../../../gpu_layout/assets/shaders/gpu_layout.slang";
 
 struct PushConstants {
     float4x4 view_projection;

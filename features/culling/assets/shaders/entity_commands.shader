@@ -1,9 +1,12 @@
-import "../../../../../gpu_layout/assets/shaders/gpu_layout.slang";
+import "../../../../gpu_layout/assets/shaders/gpu_layout.slang";
+import "culling.slang";
 
 struct PushConstants {
+    Ptr<CullingView, Access.Read> culling_view;
     Ptr<Entity, Access.Read> entities;
     Ptr<Mesh, Access.Read> meshes;
     Ptr<Submesh, Access.Read> submeshes;
+    Ptr<SubmeshBounds, Access.Read> submesh_bounds;
     Ptr<DrawIndexedIndirectCommand> commands;
     Ptr<uint> draw_count;
     Ptr<DrawSubmesh> draw_submeshes;
@@ -23,11 +26,22 @@ void main(uint3 id : SV_DispatchThreadID) {
         return;
     }
 
-    Mesh mesh = push_constants.meshes[push_constants.entities[id.x].mesh_index];
+    CullingView view = push_constants.culling_view[0];
+    Entity entity = push_constants.entities[id.x];
+    Mesh mesh = push_constants.meshes[entity.mesh_index];
 
     for (uint local = 0; local < mesh.submesh_count; local++) {
         uint submesh_index = mesh.submesh_offset + local;
         Submesh submesh = push_constants.submeshes[submesh_index];
+        SubmeshBounds bounds = push_constants.submesh_bounds[submesh.bounds_index];
+
+        float3 world_min;
+        float3 world_max;
+        transform_aabb(entity.transform, bounds.min, bounds.max, world_min, world_max);
+
+        if (!is_visible(view, world_min, world_max)) {
+            continue;
+        }
 
         uint slot;
         InterlockedAdd(push_constants.draw_count[0], 1, slot);

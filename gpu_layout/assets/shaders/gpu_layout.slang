@@ -1,3 +1,7 @@
+struct CullingView {
+    float4 frustum_planes[6];
+};
+
 struct Entity {
     float4x4 transform;
     uint mesh_index;
@@ -16,6 +20,11 @@ struct Submesh {
     uint uv_offset;
     uint material_index;
     uint bounds_index;
+};
+
+struct SubmeshBounds {
+    float3 min;
+    float3 max;
 };
 
 struct VertexPosition {

@@ -1,7 +1,6 @@
 use anyhow::{Error, Result, anyhow};
-use bucket_commands_feature::BucketCommandsFeature;
+use culling_feature::{BucketCommandsFeature, EntityCommandsFeature};
 use depth_prepass_feature::DepthPrepassFeature;
-use entity_commands_feature::EntityCommandsFeature;
 use environment_feature::EnvironmentFeature;
 use gpu_stores::GpuStore;
 use logger::{info, warn};
@@ -182,6 +181,7 @@ impl<R: Rhi> Renderer<R> {
 
         let mesh_table = graph.buffer_slice_scope().import("meshes", resource_buffers.meshes.duplicate("graph"));
         let submeshes = graph.buffer_slice_scope().import("submeshes", resource_buffers.submeshes.duplicate("graph"));
+        let submesh_bounds = graph.buffer_slice_scope().import("submesh bounds", resource_buffers.submesh_bounds.duplicate("graph"));
         let indices = graph.buffer_slice_scope().import("indices", resource_buffers.indices.duplicate("graph"));
         let positions = graph.buffer_slice_scope().import("positions", resource_buffers.positions.duplicate("graph"));
         let normal_tangents = graph.buffer_slice_scope().import("normal tangents", resource_buffers.normal_tangents.duplicate("graph"));
@@ -200,16 +200,21 @@ impl<R: Rhi> Renderer<R> {
         graph.add(EnvironmentFeature::create(target));
 
         if physical_device.supports_draw_indirect_count() {
-            graph.add(EntityCommandsFeature::<R>::create(
+            let entity_commands = EntityCommandsFeature::<R>::create(
                 device,
+                graph,
                 settings.compute_group_size,
                 settings.draws,
                 reader,
+                depth,
                 entities,
                 mesh_table,
                 submeshes,
+                submesh_bounds,
                 draw_list,
-            )?);
+            )?;
+
+            graph.add(entity_commands)
         } else {
             let bucket_commands = BucketCommandsFeature::<R>::create(
                 device,
@@ -218,9 +223,11 @@ impl<R: Rhi> Renderer<R> {
                 settings.limits.submeshes,
                 settings.draws,
                 reader,
+                depth,
                 entities,
                 mesh_table,
                 submeshes,
+                submesh_bounds,
                 draw_list,
             )?;
 

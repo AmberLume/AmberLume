@@ -1,5 +1,5 @@
 [package]
-name = "bucket_commands_feature"
+name = "culling_feature"
 version = "0.0.1"
 edition = "2024"
 

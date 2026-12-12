@@ -21,7 +21,7 @@ Draws the depth of a frame's models before anything shades them, as legacy `Dept
 graph.add(DepthPrepassFeature::<R>::create(&device, &settings.formats, reader, depth, entities, positions, indices, draw_list)?);
 ```
 
-- `create` reads `shaders/depth_prepass/depth_prepass.shader` and builds the pipeline: one vertex stage `main`, no color targets, depth of `formats.depth` with test and write, `Greater` for reverse-z, back faces culled, counter-clockwise front, the push constants of `DepthPrepassPushConstants`.
+- `create` reads `shaders/depth_prepass.shader` and builds the pipeline: one vertex stage `main`, no color targets, depth of `formats.depth` with test and write, `Greater` for reverse-z, back faces culled, counter-clockwise front, the push constants of `DepthPrepassPushConstants`.
 - `execute` states the reads with `access` before the pass: the commands and the draw count as indirect, the draw submeshes, the entities and the positions as graphics reads, the indices as an index buffer.
 - The pass clears the depth to 0 (reverse-z far) and stores it. Viewport and scissor cover the depth image. It binds the pipeline, pushes the view-projection of the snapshot's camera for the depth image's size and the addresses of the entities, the draw submeshes and the positions, binds the indices, and draws with `draw_indexed_indirect_count` up to the commands slice's size.
 - The vertex shader finds the entity through the `DrawSubmesh` record of its instance and transforms the position by the entity's transform and the view-projection.
