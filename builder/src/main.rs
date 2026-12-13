@@ -27,6 +27,7 @@ use crate::cargo_metadata::{packages, Package};
 use crate::cache::Cache;
 use crate::dispatcher::Dispatcher;
 use crate::manifest::{generate_manifest, Category};
+use crate::processors::assets::writer::image_writer::write_default_images;
 use crate::resource_key::resource_key;
 use crate::schema::param_schema::ParamSchema;
 use resource_data::resource_key::ResourceKey;
@@ -53,6 +54,8 @@ fn main() -> Result<()> {
         build_targets.extend(targets_from(&package.name, &assets, &["shaders"], &paths.alpaca, &["shader"]));
         build_targets.extend(targets_from(&package.name, &prebuild, &["models"], &paths.alpaca, &["gltf"]));
     }
+
+    write_default_images(dispatcher.clone(), &cache, &paths)?;
 
     build_targets.into_par_iter().for_each(|build_target| {
         info!("Working on: {:?}...", build_target.relative_full());

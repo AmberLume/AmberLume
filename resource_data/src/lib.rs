@@ -2,7 +2,7 @@ pub mod alpha_mode;
 pub mod animation_data;
 pub mod chunk;
 pub mod component_data;
-pub mod material_data;
+pub mod material_layout;
 pub mod mesh_layout;
 pub mod physical_body_data;
 pub mod resource_key;

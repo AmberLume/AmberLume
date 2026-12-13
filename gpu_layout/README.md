@@ -31,9 +31,10 @@ Resource data as it lies in GPU memory: plain `#[repr(C)]` + `Pod` types, one pe
 
 ```rust
 let flags = match alpha_mode {
-    AlphaMode::Opaque => Material::FLAG_ALPHA_OPAQUE,
-    AlphaMode::Mask => Material::FLAG_ALPHA_MASK,
-    AlphaMode::Blend => Material::FLAG_ALPHA_BLEND,
+    AlphaMode::OPAQUE => Material::FLAG_ALPHA_OPAQUE,
+    AlphaMode::MASK => Material::FLAG_ALPHA_MASK,
+    AlphaMode::BLEND => Material::FLAG_ALPHA_BLEND,
+    AlphaMode { value } => unreachable!("Unknown alpha mode {}", value),
 };
 
 let record = Material::create(base_color, roughness, metallic, flags, alpha_cutoff, color, normal, orm);

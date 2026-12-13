@@ -146,7 +146,6 @@ impl ResourceStore {
             resource_reader.clone(),
             material_provider.clone(),
             image_loader.clone(),
-            &persistent_images,
         ));
 
         let skeleton_loader = Arc::new(SkeletonLoader::new(

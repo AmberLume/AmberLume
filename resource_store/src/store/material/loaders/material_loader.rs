@@ -2,15 +2,13 @@ use math::Vec4;
 use crate::store::image::loaders::image_loader::ImageLoader;
 use crate::store::material::backend::material_backend::MaterialBackend;
 use crate::store::material::backend::material_config::MaterialConfig;
-use crate::store::persistent::persistent_images::PersistentImages;
 use anyhow::Result;
-use resource_data::material_data::ArchivedMaterialData;
+use bytemuck::from_bytes;
+use resource_data::material_layout::MaterialLayout;
 use resources::ResourceKey;
 use resources::ResourceReader;
 use resource_residency::ResRef;
 use resource_residency::ResourceProvider;
-use rkyv::access;
-use rkyv::rancor::Error;
 use std::sync::Arc;
 
 pub struct MaterialLoader {
@@ -19,10 +17,6 @@ pub struct MaterialLoader {
     material_provider: Arc<ResourceProvider<MaterialBackend>>,
 
     image_loader: Arc<ImageLoader>,
-
-    default_color_image: Arc<ResRef>,
-    default_normal_image: Arc<ResRef>,
-    default_orm_image: Arc<ResRef>,
 }
 
 impl MaterialLoader {
@@ -30,7 +24,6 @@ impl MaterialLoader {
         resource_reader: Arc<dyn ResourceReader>,
         material_provider: Arc<ResourceProvider<MaterialBackend>>,
         image_loader: Arc<ImageLoader>,
-        persistent_images: &PersistentImages,
     ) -> Self {
         Self {
             resource_reader,
@@ -38,10 +31,6 @@ impl MaterialLoader {
             material_provider,
 
             image_loader,
-
-            default_color_image: persistent_images.white_pixel.clone(),
-            default_normal_image: persistent_images.neutral_normal.clone(),
-            default_orm_image: persistent_images.neutral_orm.clone(),
         }
     }
 
@@ -53,33 +42,19 @@ impl MaterialLoader {
 
     fn read(&self, resource_key: ResourceKey) -> Result<MaterialConfig> {
         let material_bytes = self.resource_reader.get_resource(resource_key)?;
-        let archived_material_data = access::<ArchivedMaterialData, Error>(&material_bytes)?;
+        let layout = from_bytes::<MaterialLayout>(&material_bytes[..size_of::<MaterialLayout>()]);
 
-        let color_image = if let Some(base_resource_key) = archived_material_data.base_texture_id.as_ref() {
-            self.image_loader.load(base_resource_key.into())?
-        } else {
-            self.default_color_image.clone()
-        };
-
-        let normal_image = if let Some(normal_resource_key) = archived_material_data.normal_texture_id.as_ref() {
-            self.image_loader.load(normal_resource_key.into())?
-        } else {
-            self.default_normal_image.clone()
-        };
-
-        let orm_image = if let Some(orm_resource_key) = archived_material_data.orm_texture_id.as_ref() {
-            self.image_loader.load(orm_resource_key.into())?
-        } else {
-            self.default_orm_image.clone()
-        };
+        let color_image = self.image_loader.load(layout.color_texture)?;
+        let normal_image = self.image_loader.load(layout.normal_texture)?;
+        let orm_image = self.image_loader.load(layout.occlusion_roughness_metallic_texture)?;
 
         Ok(MaterialConfig {
-            base_color_factor: Vec4::from_array(archived_material_data.base_color_factor.map(|v| v.into())),
-            roughness_factor: archived_material_data.roughness_factor.into(),
-            metallic_factor: archived_material_data.metallic_factor.into(),
+            base_color_factor: Vec4::from_array(layout.base_color_factor),
+            roughness_factor: layout.roughness_factor,
+            metallic_factor: layout.metallic_factor,
 
-            alpha_mode: (&archived_material_data.alpha_mode).into(),
-            alpha_cutoff: archived_material_data.alpha_cutoff.into(),
+            alpha_mode: layout.alpha_mode,
+            alpha_cutoff: layout.alpha_cutoff,
 
             color_image,
             normal_image,
