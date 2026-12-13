@@ -1,14 +1,17 @@
+use crate::platform::Platform;
 use anyhow::Result;
 use std::env::var;
 use std::fs::create_dir_all;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct BuildPaths {
     pub root: PathBuf,
     pub defaults: PathBuf,
     pub prebuild: PathBuf,
     pub alpaca: PathBuf,
+    pub intermediate: PathBuf,
+    pub cooked: PathBuf,
     pub cache: PathBuf,
 
     pub distribution: PathBuf,
@@ -27,6 +30,8 @@ impl BuildPaths {
 
         let prebuild = generated.join("prebuild");
         let alpaca = generated.join("alpaca");
+        let intermediate = generated.join("intermediate");
+        let cooked = generated.join("cooked");
         let cache = generated.join(".builder_cache.bin");
 
         let distribution = target.join("distribution");
@@ -35,6 +40,8 @@ impl BuildPaths {
 
         create_dir_all(&generated)?;
         create_dir_all(&alpaca)?;
+        create_dir_all(&intermediate)?;
+        create_dir_all(&cooked)?;
         create_dir_all(&distribution)?;
 
         let paths = Self {
@@ -42,6 +49,8 @@ impl BuildPaths {
             defaults,
             prebuild,
             alpaca,
+            intermediate,
+            cooked,
             cache,
 
             distribution,
@@ -50,5 +59,21 @@ impl BuildPaths {
         };
 
         Ok(paths)
+    }
+
+    pub fn intermediate_texture(&self, resource_path: &Path) -> PathBuf {
+        self.intermediate.join(resource_path).with_extension("ktx2")
+    }
+
+    pub fn cooked_platform(&self, platform: &Platform) -> PathBuf {
+        self.cooked.join(platform.name)
+    }
+
+    pub fn cooked_texture(&self, platform: &Platform, resource_path: &Path) -> PathBuf {
+        self.cooked_platform(platform).join(resource_path)
+    }
+
+    pub fn platform_assets(&self, platform: &Platform) -> PathBuf {
+        self.distribution.join(platform.name).join("assets")
     }
 }

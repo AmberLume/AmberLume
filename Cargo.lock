@@ -336,6 +336,7 @@ version = "0.5.0"
 dependencies = [
  "alpaca",
  "anyhow",
+ "asset_codec",
  "blake3",
  "bytemuck",
  "dashmap",
@@ -2497,7 +2498,6 @@ version = "0.0.1"
 dependencies = [
  "anyhow",
  "ash",
- "asset_codec",
  "bytemuck",
  "dashmap",
  "gpu",

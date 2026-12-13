@@ -3,12 +3,14 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use dashmap::{DashMap, Entry};
 use parking_lot::{Condvar, Mutex};
 use tracing::error;
+use crate::build_paths::BuildPaths;
 use crate::cache::Cache;
 use crate::processors::processor::Processor;
 use crate::processors::shader::shader_processor::ShaderProcessor;
 use crate::processors::write_file::write_file_processor::WriteFileProcessor;
 use crate::build_task::{BuildTask, BuildTaskKey, BuildTaskStatus};
 use crate::processors::convert_ktx2::convert_ktx2_processor::ConvertKTX2Processor;
+use crate::processors::cook_texture::cook_texture_processor::CookTextureProcessor;
 use crate::processors::assets::extract_assets_processor::ExtractAssetsProcessor;
 use crate::processors::route_target::route_target_processor::RouteTargetProcessor;
 
@@ -17,6 +19,7 @@ pub struct Dispatcher {
     shader_processor: Arc<ShaderProcessor>,
     parse_gltf_processor: Arc<ExtractAssetsProcessor>,
     convert_ktx2_processor: Arc<ConvertKTX2Processor>,
+    cook_texture_processor: Arc<CookTextureProcessor>,
     write_processor: Arc<WriteFileProcessor>,
 
     registry: DashMap<BuildTaskKey, BuildTaskStatus>,
@@ -27,12 +30,13 @@ pub struct Dispatcher {
 }
 
 impl Dispatcher {
-    pub fn create(cache: Arc<Cache>) -> Self {
+    pub fn create(cache: Arc<Cache>, paths: &BuildPaths) -> Self {
         Self {
             route_target_processor: Arc::new(RouteTargetProcessor::create()),
             shader_processor: Arc::new(ShaderProcessor::create(cache.clone())),
             parse_gltf_processor: Arc::new(ExtractAssetsProcessor::create(cache.clone())),
-            convert_ktx2_processor: Arc::new(ConvertKTX2Processor::create(cache.clone())),
+            convert_ktx2_processor: Arc::new(ConvertKTX2Processor::create(cache.clone(), paths.clone())),
+            cook_texture_processor: Arc::new(CookTextureProcessor::create(cache.clone(), paths.clone())),
             write_processor: Arc::new(WriteFileProcessor::create(cache.clone())),
 
             registry: DashMap::new(),
@@ -64,6 +68,7 @@ impl Dispatcher {
                 BuildTask::CompileShader(task) => self.shader_processor.process(dispatcher, &task),
                 BuildTask::ExtractScenes(task) => self.parse_gltf_processor.process(dispatcher, &task),
                 BuildTask::ConvertKTX2(task) => { self.convert_ktx2_processor.process(dispatcher, &task) },
+                BuildTask::CookTexture(task) => self.cook_texture_processor.process(dispatcher, &task),
                 BuildTask::WriteFile(task) => self.write_processor.process(dispatcher, &task),
             };
 

@@ -11,7 +11,8 @@ mod cache;
 mod schema;
 mod resource_key;
 mod cargo_metadata;
-use std::collections::HashMap;
+mod platform;
+use std::collections::{BTreeSet, HashMap};
 use std::fs::{create_dir_all, read, remove_file};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -27,6 +28,7 @@ use crate::cargo_metadata::{packages, Package};
 use crate::cache::Cache;
 use crate::dispatcher::Dispatcher;
 use crate::manifest::{generate_manifest, Category};
+use crate::platform::Platform;
 use crate::processors::assets::writer::image_writer::write_default_images;
 use crate::resource_key::resource_key;
 use crate::schema::param_schema::ParamSchema;
@@ -43,7 +45,7 @@ fn main() -> Result<()> {
     info!("Wrote parameter schema descriptor to {}", paths.schema_descriptor.display());
 
     let cache = Arc::new(Cache::load(&paths.cache).unwrap_or_else(|_| Cache::new()));
-    let dispatcher = Arc::new(Dispatcher::create(cache.clone()));
+    let dispatcher = Arc::new(Dispatcher::create(cache.clone(), &paths));
 
     let mut build_targets = Vec::new();
 
@@ -68,23 +70,25 @@ fn main() -> Result<()> {
     let live_outputs = cache.live_outputs();
 
     let mut removed_files = 0;
-    for entry in WalkDir::new(&paths.alpaca).into_iter().filter_map(|entry| entry.ok()) {
-        if !entry.file_type().is_file() {
-            continue;
-        }
-
-        let path = entry.path();
-
-        if live_outputs.contains(path) {
-            continue;
-        }
-
-        match remove_file(path) {
-            Ok(()) => {
-                info!("Removed orphan output {}", path.display());
-                removed_files += 1;
+    for output_path in [&paths.alpaca, &paths.intermediate, &paths.cooked] {
+        for entry in WalkDir::new(output_path).into_iter().filter_map(|entry| entry.ok()) {
+            if !entry.file_type().is_file() {
+                continue;
             }
-            Err(err) => warn!("Failed to remove orphan output {}: {}", path.display(), err),
+
+            let path = entry.path();
+
+            if live_outputs.contains(path) {
+                continue;
+            }
+
+            match remove_file(path) {
+                Ok(()) => {
+                    info!("Removed orphan output {}", path.display());
+                    removed_files += 1;
+                }
+                Err(err) => warn!("Failed to remove orphan output {}: {}", path.display(), err),
+            }
         }
     }
 
@@ -116,43 +120,44 @@ const CATEGORY_SPECS: &[CategorySpec] = &[
     CategorySpec { module: "physical_bodies", handle: "PhysicalBodyResource", extension: "PHYSICAL_BODY", align: 64 },
     CategorySpec { module: "materials", handle: "MaterialResource", extension: "MATERIAL", align: 64 },
     CategorySpec { module: "shaders", handle: "ShaderResource", extension: "spv", align: 64 },
-    CategorySpec { module: "textures", handle: "TextureResource", extension: "ktx2", align: 64 },
+    CategorySpec { module: "textures", handle: "TextureResource", extension: "TEXTURE", align: 64 },
 ];
 
 fn pack_all(paths: &BuildPaths, packages: &[Package]) -> Result<()> {
-    let source_path = &paths.alpaca;
+    let common = bucket_files(&paths.alpaca);
 
-    let mut buckets: HashMap<&'static str, Vec<PathBuf>> = HashMap::new();
+    let mut manifest_files: HashMap<&'static str, BTreeSet<PathBuf>> = HashMap::new();
 
-    WalkDir::new(&source_path)
-        .into_iter()
-        .filter_map(|entry| entry.ok())
-        .filter(|entry| entry.file_type().is_file())
-        .for_each(|entry| {
-            let entry_path = entry.path().to_path_buf();
+    for platform in Platform::ALL {
+        let cooked_path = paths.cooked_platform(&platform);
+        let cooked = bucket_files(&cooked_path);
 
-            let relative_path = entry_path.strip_prefix(&source_path).unwrap().to_path_buf();
+        let target_path = paths.platform_assets(&platform);
 
-            let extension = relative_path.extension().unwrap().to_str().unwrap();
+        create_dir_all(&target_path)?;
 
-            if let Some(spec) = CATEGORY_SPECS.iter().find(|spec| spec.extension == extension) {
-                buckets.entry(spec.module).or_default().push(relative_path);
-            }
-        });
+        let mut keys = HashMap::new();
 
-    let target_path = paths.distribution.join("assets");
+        for spec in CATEGORY_SPECS {
+            let common_files = common.get(spec.module).map(Vec::as_slice).unwrap_or_default();
+            let cooked_files = cooked.get(spec.module).map(Vec::as_slice).unwrap_or_default();
 
-    create_dir_all(&target_path)?;
+            let mut alpaca = AlpacaWriter::create(spec.module, &target_path, spec.align)?;
+            pack_files(&mut alpaca, &paths.alpaca, common_files, &mut keys)?;
+            pack_files(&mut alpaca, &cooked_path, cooked_files, &mut keys)?;
+            alpaca.pack()?;
+
+            manifest_files
+                .entry(spec.module)
+                .or_default()
+                .extend(common_files.iter().chain(cooked_files).cloned());
+        }
+    }
 
     let mut package_categories: HashMap<&str, Vec<Category>> = HashMap::new();
-    let mut keys = HashMap::new();
 
     for spec in CATEGORY_SPECS {
-        let mut files = buckets.remove(spec.module).unwrap_or_default();
-        files.sort();
-
-        let mut alpaca = AlpacaWriter::create(spec.module, &target_path, spec.align)?;
-        pack_files(&mut alpaca, &source_path, &files, &mut keys)?;
+        let files = manifest_files.remove(spec.module).unwrap_or_default();
 
         for package in packages {
             let package_files: Vec<PathBuf> = files.iter()
@@ -179,10 +184,36 @@ fn pack_all(paths: &BuildPaths, packages: &[Package]) -> Result<()> {
     Ok(())
 }
 
+fn bucket_files(source_path: &Path) -> HashMap<&'static str, Vec<PathBuf>> {
+    let mut buckets: HashMap<&'static str, Vec<PathBuf>> = HashMap::new();
+
+    WalkDir::new(source_path)
+        .into_iter()
+        .filter_map(|entry| entry.ok())
+        .filter(|entry| entry.file_type().is_file())
+        .for_each(|entry| {
+            let entry_path = entry.path().to_path_buf();
+
+            let relative_path = entry_path.strip_prefix(source_path).unwrap().to_path_buf();
+
+            let extension = relative_path.extension().unwrap().to_str().unwrap();
+
+            if let Some(spec) = CATEGORY_SPECS.iter().find(|spec| spec.extension == extension) {
+                buckets.entry(spec.module).or_default().push(relative_path);
+            }
+        });
+
+    for files in buckets.values_mut() {
+        files.sort();
+    }
+
+    buckets
+}
+
 fn pack_files(
     alpaca: &mut AlpacaWriter,
     source_path: &Path,
-    files: &Vec<PathBuf>,
+    files: &[PathBuf],
     keys: &mut HashMap<ResourceKey, PathBuf>,
 ) -> Result<()> {
     files.iter().try_for_each(|path| {
@@ -197,9 +228,5 @@ fn pack_files(
         alpaca.push(key.value, &data).unwrap();
 
         Ok(())
-    })?;
-
-    alpaca.pack()?;
-
-    Ok(())
+    })
 }

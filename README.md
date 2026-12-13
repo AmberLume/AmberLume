@@ -87,15 +87,18 @@ RouteTargetProcessor
   ├── ShaderProcessor      (.shader → SPIR-V via slangc)
   ├── ExtractAssetsProcessor  (.gltf → SceneData, MeshLayout, SkeletonData,
   │                             AnimationData, MaterialLayout, PhysicalBodyData)
-  ├── ConvertKTX2Processor (PNG → KTX2 via basis-universal compression)
+  ├── ConvertKTX2Processor (PNG → UASTC KTX2 via `ktx create`, kept in generated/intermediate/)
+  ├── CookTextureProcessor (KTX2 → .TEXTURE per platform: BC7 for desktop, ASTC 4x4 for android)
   └── WriteFileProcessor   (serialize with rkyv or as Pod chunks, write to generated/alpaca/)
 ```
 
 Processors run in parallel via `rayon`. Each processor may enqueue downstream tasks (e.g. extracting a glTF file enqueues one WriteFile task per extracted asset type). A `DashMap`-backed `Dispatcher` tracks completion with an `AtomicUsize` counter and a `Condvar` for `wait_all()`.
 
-A `MaterialLayout` always names three textures. When glTF gives none, the builder writes the key of a default: `defaults/textures/{color,normal,occlusion_roughness_metallic}.ktx2`. These keys belong to no package, so no manifest lists them. The sources lie in `BuildPaths::defaults` (`builder/assets/textures/`): `color.png` (white, sRGB), `normal.png` (flat) and `occlusion_roughness_metallic.png`, with legacy's values. `main.rs` converts the defaults once per run, apart from the models, so a model taken from the cache still finds them. Every material without a texture names the same key, so the stores load each default once. The PNGs carry their colour space (an `sRGB` chunk, or `gAMA` 1.0 for linear): without it `toktx` 5 treats a PNG as sRGB and converts linear data.
+A `MaterialLayout` always names three textures. When glTF gives none, the builder writes the key of a default: `defaults/textures/{color,normal,occlusion_roughness_metallic}.TEXTURE`. These keys belong to no package, so no manifest lists them. The sources lie in `BuildPaths::defaults` (`builder/assets/textures/`): `color.png` (white, sRGB), `normal.png` (flat) and `occlusion_roughness_metallic.png`, with legacy's values. `main.rs` converts the defaults once per run, apart from the models, so a model taken from the cache still finds them. Every material without a texture names the same key, so the stores load each default once.
 
-Final step: `pack_all()` calls `AlpacaWriter` once per asset type to bundle the generated intermediates into `distribution/assets/*.alpaca`, then writes a typed key manifest per crate, `target/generated/<package>/resources.rs`, which the crate includes from `src/resource_manifest.rs`. A key is the package name plus the path inside `assets`: `amber_lume/shaders/main/main.spv`, `core/models/boxes/box_red.MESH`; keys the builder writes inside the data (a scene's meshes, a material's textures) carry the package too. Another crate uses these resources through the owner's manifest, e.g. `core::resource_manifest::meshes::FOX`.
+Textures are cooked for each platform. `ConvertKTX2Processor` runs KTX-Software 5 `ktx create` with an explicit `--format` and `--assign-tf` (sRGB for colour, linear for normal and occlusion-roughness-metallic), because a PNG without colour chunks is otherwise taken as sRGB and linear data gets converted. The UASTC KTX2 stays in `generated/intermediate/` and never goes into an archive. `CookTextureProcessor` transcodes it once per platform (`Platform::ALL`) into a `.TEXTURE`: a `TextureLayout` header, a `MipLayout { offset, size }` per mip, then the block data of each mip as the GPU takes it, uncompressed and aligned to 16 bytes. The key is the same on every platform, so the materials name one texture; the engine reads the mips in place, with no transcoding.
+
+Final step: `pack_all()` calls `AlpacaWriter` once per asset type and platform to bundle the common outputs and that platform's textures into `distribution/<platform>/assets/*.alpaca`, then writes a typed key manifest per crate, `target/generated/<package>/resources.rs`, which the crate includes from `src/resource_manifest.rs`. A key is the package name plus the path inside `assets`: `amber_lume/shaders/main/main.spv`, `core/models/boxes/box_red.MESH`; keys the builder writes inside the data (a scene's meshes, a material's textures) carry the package too. Another crate uses these resources through the owner's manifest, e.g. `core::resource_manifest::meshes::FOX`.
 
 **Output layout**
 
@@ -107,12 +110,17 @@ generated/alpaca/<package>/
   models/**/*.ANIMATION
   models/**/*.MATERIAL
   models/**/*.PHYSICAL_BODY
-  models/**/*.ktx2
   shaders/**/*.spv
 
-distribution/assets/
+generated/intermediate/<package>/models/**/*.ktx2
+generated/cooked/<platform>/<package>/models/**/*.TEXTURE
+
+distribution/desktop/assets/
   meshes.alpaca
-  scenes.alpaca
+  textures.alpaca   (BC7)
+  ...
+distribution/android/assets/
+  textures.alpaca   (ASTC 4x4)
   ...
 ```
 
@@ -225,13 +233,13 @@ cargo run -p builder
 ```
 
 ```bash
-# Run on desktop (Wayland on Linux) — must run from target/distribution/
-cd target/distribution && cargo run -p desktop
+# Run on desktop (Wayland on Linux) — must run from target/distribution/desktop/
+cd target/distribution/desktop && cargo run -p desktop
 ```
 
 ```bash
 # Run on desktop with X11
-cd target/distribution && cargo run -p desktop --features x11
+cd target/distribution/desktop && cargo run -p desktop --features x11
 ```
 
 ```bash

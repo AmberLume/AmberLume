@@ -28,7 +28,7 @@ Default log: `target/ai_tools-smoke-run.log`.
 1. Pick a winit backend: `--x11` / `--wayland`, else auto-detect from
    `$WAYLAND_DISPLAY` / `$DISPLAY` (Wayland is the default build).
 2. `cargo build -p desktop` (compile time is kept **outside** the timed window).
-3. Run `target/build/debug/desktop` from `target/distribution` (required: assets
+3. Run `target/build/debug/desktop` from `target/distribution/desktop` (required: assets
    resolve relative to the current directory) under
    `timeout --signal=TERM <secs>`, redirecting stdout+stderr to the log.
 4. Print the last log lines, check for the `AmberLume created` signal, and report.
@@ -56,7 +56,7 @@ this chain plus the absence of a draw panic.
   instead `wmctrl -c AmberLume`.
 - **Binary path is `target/build/debug/desktop`** (target-dir override), not
   `target/debug`.
-- If `target/distribution/assets` is missing, run
+- If `target/distribution/desktop/assets` is missing, run
   [`build-assets.sh`](build-assets.md) first.
 - Log level and line format: see [`logger/README.md`](../../logger/README.md).
 

@@ -38,7 +38,7 @@ android {
 
     sourceSets {
         getByName("main") {
-            assets.directories.add("$workspaceRoot/target/distribution/assets")
+            assets.directories.add("$workspaceRoot/target/distribution/android/assets")
         }
     }
 
