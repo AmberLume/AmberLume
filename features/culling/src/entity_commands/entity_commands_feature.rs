@@ -48,7 +48,6 @@ impl<R: Rhi> EntityCommandsFeature<R> {
                 id: 0,
                 value: compute_group_size,
             }],
-            push_constants_size: size_of::<EntityCommandsPushConstants>() as u32,
         };
 
         let pipeline = R::ComputePipeline::create(device, description)?;
@@ -129,12 +128,14 @@ impl<R: Rhi> Feature<R, FrameSnapshot> for EntityCommandsFeature<R> {
 
             entity_count: records.len() as u32,
             draw_capacity: self.draws,
+
+            _pad0: [0; 14],
         };
 
         let pass = R::ComputePass::begin(context.command_buffer);
 
         pass.bind_pipeline(context.command_buffer, &self.pipeline);
-        pass.push_constants(context.command_buffer, &self.pipeline, &push_constants);
+        pass.push_constants(context.command_buffer, &push_constants);
         pass.dispatch(context.command_buffer, (records.len() as u32).div_ceil(self.compute_group_size), 1, 1);
         pass.end(context.command_buffer);
 

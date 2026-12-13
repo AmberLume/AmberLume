@@ -69,8 +69,6 @@ impl<R: Rhi> DepthPrepassFeature<R> {
                 blue: true,
                 alpha: true,
             },
-
-            push_constants_size: size_of::<DepthPrepassPushConstants>() as u32,
         };
 
         let pipeline = R::Pipeline::create(device, description)?;
@@ -117,6 +115,8 @@ impl<R: Rhi> Feature<R, FrameSnapshot> for DepthPrepassFeature<R> {
             entities: entities.buffer().address() + entities.offset(),
             draw_submeshes: draw_submeshes.buffer().address() + draw_submeshes.offset(),
             positions: positions.buffer().address() + positions.offset(),
+
+            _pad0: [0; 10],
         };
 
         let depth = DepthAttachment {
@@ -130,7 +130,7 @@ impl<R: Rhi> Feature<R, FrameSnapshot> for DepthPrepassFeature<R> {
         pass.set_viewport(context.command_buffer, Offset2D { x: 0, y: 0 }, size, 0.0, 1.0);
         pass.set_scissor(context.command_buffer, Offset2D { x: 0, y: 0 }, size);
         pass.bind_pipeline(context.command_buffer, &self.pipeline);
-        pass.push_constants(context.command_buffer, &self.pipeline, &push_constants);
+        pass.push_constants(context.command_buffer, &push_constants);
         pass.bind_index_buffer(context.command_buffer, indices.buffer(), indices.offset());
         pass.draw_indexed_indirect_count(
             context.command_buffer,

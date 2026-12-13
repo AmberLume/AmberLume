@@ -86,8 +86,6 @@ impl<R: Rhi> MainFeature<R> {
                 blue: true,
                 alpha: true,
             },
-
-            push_constants_size: size_of::<MainPushConstants>() as u32,
         };
 
         let pipeline = R::Pipeline::create(device, description)?;
@@ -184,10 +182,13 @@ impl<R: Rhi> Feature<R, FrameSnapshot> for MainFeature<R> {
             draw_submeshes: draw_submeshes.buffer().address() + draw_submeshes.offset(),
             positions: positions.buffer().address() + positions.offset(),
             normal_tangents: normal_tangents.buffer().address() + normal_tangents.offset(),
+
+            _pad0: [0; 8],
         };
 
         let colors = [ColorAttachment {
             image: target,
+            mip: 0,
             load: LoadOp::Load,
             store: StoreOp::Store,
         }];
@@ -209,7 +210,7 @@ impl<R: Rhi> Feature<R, FrameSnapshot> for MainFeature<R> {
         );
         pass.set_scissor(context.command_buffer, Offset2D { x: 0, y: 0 }, size);
         pass.bind_pipeline(context.command_buffer, &self.pipeline);
-        pass.push_constants(context.command_buffer, &self.pipeline, &push_constants);
+        pass.push_constants(context.command_buffer, &push_constants);
         pass.bind_index_buffer(context.command_buffer, indices.buffer(), indices.offset());
         pass.draw_indexed_indirect_count(
             context.command_buffer,

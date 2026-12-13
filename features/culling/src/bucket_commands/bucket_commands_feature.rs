@@ -53,7 +53,6 @@ impl<R: Rhi> BucketCommandsFeature<R> {
         draw_list: DrawList,
     ) -> Result<Self> {
         let code = reader.get_resource(shaders::BUCKET_COMMANDS.key)?;
-        let push_constants_size = size_of::<BucketCommandsPushConstants>() as u32;
 
         let count_instances = rollback!(
             R::ComputePipeline::create(
@@ -66,7 +65,6 @@ impl<R: Rhi> BucketCommandsFeature<R> {
                         id: 0,
                         value: compute_group_size,
                     }],
-                    push_constants_size,
                 },
             )?,
             count_instances.destroy(),
@@ -80,7 +78,6 @@ impl<R: Rhi> BucketCommandsFeature<R> {
                     code,
                     fn_name: "build_commands".to_string(),
                     specialization_constants: Vec::new(),
-                    push_constants_size,
                 },
             )?,
             build_commands.destroy(),
@@ -97,7 +94,6 @@ impl<R: Rhi> BucketCommandsFeature<R> {
                         id: 0,
                         value: compute_group_size,
                     }],
-                    push_constants_size,
                 },
             )?,
             write_draw_submeshes.destroy(),
@@ -217,7 +213,8 @@ impl<R: Rhi> Feature<R, FrameSnapshot> for BucketCommandsFeature<R> {
             entity_count: records.len() as u32,
             command_count: self.command_count,
             draw_capacity: self.draws,
-            _pad0: 0,
+
+            _pad0: [0; 11],
         };
 
         let pass = R::ComputePass::begin(context.command_buffer);
@@ -272,11 +269,7 @@ impl<R: Rhi> Feature<R, FrameSnapshot> for BucketCommandsFeature<R> {
         );
 
         pass.bind_pipeline(context.command_buffer, &self.count_instances);
-        pass.push_constants(
-            context.command_buffer,
-            &self.count_instances,
-            &push_constants,
-        );
+        pass.push_constants(context.command_buffer, &push_constants);
         pass.dispatch(context.command_buffer, groups, 1, 1);
 
         commands.buffer().access(
@@ -287,11 +280,7 @@ impl<R: Rhi> Feature<R, FrameSnapshot> for BucketCommandsFeature<R> {
         );
 
         pass.bind_pipeline(context.command_buffer, &self.build_commands);
-        pass.push_constants(
-            context.command_buffer,
-            &self.build_commands,
-            &push_constants,
-        );
+        pass.push_constants(context.command_buffer, &push_constants);
         pass.dispatch(context.command_buffer, 1, 1, 1);
 
         commands.buffer().access(
@@ -320,11 +309,7 @@ impl<R: Rhi> Feature<R, FrameSnapshot> for BucketCommandsFeature<R> {
         );
 
         pass.bind_pipeline(context.command_buffer, &self.write_draw_submeshes);
-        pass.push_constants(
-            context.command_buffer,
-            &self.write_draw_submeshes,
-            &push_constants,
-        );
+        pass.push_constants(context.command_buffer, &push_constants);
         pass.dispatch(context.command_buffer, visible_groups, 1, 1);
 
         pass.end(context.command_buffer);

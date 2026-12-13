@@ -1,4 +1,5 @@
 use crate::atomic_writes::atomic_writes::AtomicWrites;
+use crate::bindless::bindless::Bindless;
 use crate::buffer::buffer::Buffer;
 use crate::command::command_buffer::CommandBuffer;
 use crate::compute_pass::compute_pass::ComputePass;
@@ -14,6 +15,7 @@ use crate::pipeline::pipeline::Pipeline;
 use crate::render_surface::render_surface::RenderSurface;
 use crate::render_surface::render_surface_error::RenderSurfaceError;
 use crate::rhi_error::RhiError;
+use crate::sampler::sampler::Sampler;
 use crate::settings::rhi_settings::RhiSettings;
 use crate::target::target::Target;
 use crate::target::target_image::TargetImage;
@@ -26,9 +28,11 @@ pub trait Rhi: Sized + 'static {
     type Target: Target<Self>;
     type TargetImage: TargetImage<Self>;
     type Image: Image<Self>;
+    type Sampler: Sampler<Self>;
     type Buffer: Buffer<Self>;
     type DirectStorage: DirectStorage<Self>;
     type AtomicWrites: AtomicWrites<Self>;
+    type Bindless: Bindless<Self>;
     type FrameRing: FrameRing<Self>;
     type Frame: Frame<Self>;
     type CommandBuffer: CommandBuffer<Self>;

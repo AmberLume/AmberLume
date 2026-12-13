@@ -2,7 +2,7 @@ use crate::command::vulkan_command_buffer::VulkanCommandBuffer;
 use crate::compute_pipeline::vulkan_compute_pipeline::VulkanComputePipeline;
 use crate::vulkan_rhi::VulkanRhi;
 use ash::vk::{PipelineBindPoint, ShaderStageFlags};
-use bytemuck::{Pod, bytes_of};
+use bytemuck::{bytes_of, Pod};
 use rhi::ComputePass;
 
 pub struct VulkanComputePass;
@@ -12,7 +12,11 @@ impl ComputePass<VulkanRhi> for VulkanComputePass {
         Self
     }
 
-    fn bind_pipeline(&self, command_buffer: &mut VulkanCommandBuffer, pipeline: &VulkanComputePipeline) {
+    fn bind_pipeline(
+        &self,
+        command_buffer: &mut VulkanCommandBuffer,
+        pipeline: &VulkanComputePipeline,
+    ) {
         unsafe {
             command_buffer.device.handle.cmd_bind_pipeline(
                 command_buffer.handle,
@@ -22,12 +26,12 @@ impl ComputePass<VulkanRhi> for VulkanComputePass {
         };
     }
 
-    fn push_constants<T: Pod>(&self, command_buffer: &mut VulkanCommandBuffer, pipeline: &VulkanComputePipeline, data: &T) {
+    fn push_constants<T: Pod>(&self, command_buffer: &mut VulkanCommandBuffer, data: &T) {
         unsafe {
             command_buffer.device.handle.cmd_push_constants(
                 command_buffer.handle,
-                pipeline.layout.handle,
-                ShaderStageFlags::COMPUTE,
+                command_buffer.device.pipeline_layout.handle,
+                ShaderStageFlags::ALL,
                 0,
                 bytes_of(data),
             )
@@ -35,7 +39,10 @@ impl ComputePass<VulkanRhi> for VulkanComputePass {
     }
 
     fn dispatch(&self, command_buffer: &mut VulkanCommandBuffer, x: u32, y: u32, z: u32) {
-        command_buffer.device.resource_state_tracker.flush(command_buffer);
+        command_buffer
+            .device
+            .resource_state_tracker
+            .flush(command_buffer);
 
         unsafe {
             command_buffer

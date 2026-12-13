@@ -164,7 +164,7 @@ impl Buffer<VulkanRhi> for VulkanBuffer {
     ) {
         let tracker = &self.device.resource_state_tracker;
 
-        tracker.transition_image(command_buffer, destination, VulkanImageState::COPY_DESTINATION);
+        tracker.transition_image(command_buffer, destination, mip_level..mip_level + 1, VulkanImageState::COPY_DESTINATION);
         tracker.flush(command_buffer);
 
         let extent = destination.size();

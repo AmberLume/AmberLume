@@ -11,6 +11,7 @@ render = { path = "../../render" }
 render_graph = { path = "../../render_graph" }
 resources = { path = "../../resources" }
 rhi = { path = "../../rhi" }
+static_size = { path = "../../static_size" }
 utils = { path = "../../utils" }
 anyhow = { workspace = true }
 bytemuck = { workspace = true }

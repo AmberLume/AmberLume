@@ -12,7 +12,7 @@ use resource_backends::MeshBackend;
 use resource_buffers::ResourceBuffers;
 use resources::ResourceReader;
 use rhi::{
-    AtomicWrites, ColorSpace, CommandBuffer, Device, DirectStorage, Frame, FrameRing, Image,
+    AtomicWrites, Bindless, ColorSpace, CommandBuffer, Device, DirectStorage, Frame, FrameRing, Image,
     ImageUsage, PhysicalDevice, PhysicalDeviceKind, PresentFormat, PresentSettings, RenderSurface,
     Rhi, Target, TargetImage,
 };
@@ -31,6 +31,7 @@ pub struct Renderer<R: Rhi> {
 
     direct_storage: Original<R::DirectStorage>,
     atomic_writes: Original<R::AtomicWrites>,
+    bindless: Original<R::Bindless>,
     frame_ring: R::FrameRing,
     target: Option<R::Target>,
 
@@ -57,10 +58,15 @@ impl<R: Rhi> Renderer<R> {
         );
 
         let device = rollback!(
-            Original::create(R::Device::create(&physical_device)?),
+            Original::create(R::Device::create(&physical_device, settings.rhi)?),
             if let Err(destroy_error) = device.unwrap().destroy() {
                 warn!("Failed to destroy the device after a failed create: {}", destroy_error);
             }
+        );
+
+        let bindless = rollback!(
+            Original::create(R::Bindless::create(&device)?),
+            bindless.unwrap().destroy()
         );
 
         let direct_storage = rollback!(
@@ -128,6 +134,7 @@ impl<R: Rhi> Renderer<R> {
 
             direct_storage,
             atomic_writes,
+            bindless,
             frame_ring,
             target: None,
 
@@ -173,6 +180,8 @@ impl<R: Rhi> Renderer<R> {
                     color_attachment: false,
                     depth_attachment: true,
                     copy_destination: false,
+                    sampled: false,
+                    storage: false,
                 },
                 mip_levels: 1,
                 array_layers: 1,
@@ -347,6 +356,7 @@ impl<R: Rhi> Render for Renderer<R> {
 
         command_buffer.begin()?;
 
+        self.bindless.bind(command_buffer);
         self.atomic_writes.flush(command_buffer);
 
         self.graph.image_scope().set_target_size(&self.device, image.image().size())?;
@@ -370,6 +380,7 @@ impl<R: Rhi> Render for Renderer<R> {
             device,
             direct_storage,
             atomic_writes,
+            bindless,
             frame_ring,
             graph,
             resource_buffers,
@@ -381,6 +392,7 @@ impl<R: Rhi> Render for Renderer<R> {
         meshes.destroy();
         atomic_writes.unwrap().destroy();
         resource_buffers.destroy();
+        bindless.unwrap().destroy();
 
         let frame_ring = frame_ring.destroy().map_err(Error::from);
         let direct_storage = direct_storage.unwrap().destroy().map_err(Error::from);

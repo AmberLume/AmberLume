@@ -1,7 +1,9 @@
 use bytemuck::{Pod, Zeroable};
+use static_size::static_size;
 
 #[repr(C)]
 #[derive(Pod, Zeroable, Copy, Clone)]
+#[static_size(128)]
 pub(crate) struct EntityCommandsPushConstants {
     pub culling_view: u64,
     pub entities: u64,
@@ -14,4 +16,6 @@ pub(crate) struct EntityCommandsPushConstants {
 
     pub entity_count: u32,
     pub draw_capacity: u32,
+
+    pub _pad0: [u32; 14],
 }

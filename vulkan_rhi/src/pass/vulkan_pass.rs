@@ -22,11 +22,21 @@ impl Pass<VulkanRhi> for VulkanPass {
         let tracker = &command_buffer.device.resource_state_tracker;
 
         for color in colors {
-            tracker.transition_image(command_buffer, color.image, VulkanImageState::COLOR_ATTACHMENT);
+            tracker.transition_image(
+                command_buffer,
+                color.image,
+                color.mip..color.mip + 1,
+                VulkanImageState::COLOR_ATTACHMENT,
+            );
         }
 
         if let Some(depth) = &depth {
-            tracker.transition_image(command_buffer, depth.image, VulkanImageState::DEPTH_ATTACHMENT);
+            tracker.transition_image(
+                command_buffer,
+                depth.image,
+                0..depth.image.subresource_range.level_count,
+                VulkanImageState::DEPTH_ATTACHMENT,
+            );
         }
 
         tracker.flush(command_buffer);
@@ -44,7 +54,7 @@ impl Pass<VulkanRhi> for VulkanPass {
                 };
 
                 RenderingAttachmentInfo::default()
-                    .image_view(color.image.view)
+                    .image_view(color.image.mip_views[color.mip as usize])
                     .image_layout(VulkanImageState::COLOR_ATTACHMENT.layout)
                     .load_op(vulkan_load_op(&color.load))
                     .store_op(vulkan_store_op(color.store))
@@ -73,7 +83,10 @@ impl Pass<VulkanRhi> for VulkanPass {
 
         let size = colors
             .first()
-            .map(|color| color.image.size())
+            .map(|color| Extent2D {
+                width: (color.image.size().width >> color.mip).max(1),
+                height: (color.image.size().height >> color.mip).max(1),
+            })
             .or(depth.as_ref().map(|depth| depth.image.size()))
             .expect("A pass draws into at least one image");
         let render_area = Rect2D {
@@ -158,12 +171,12 @@ impl Pass<VulkanRhi> for VulkanPass {
         };
     }
 
-    fn push_constants<T: Pod>(&self, command_buffer: &mut VulkanCommandBuffer, pipeline: &VulkanPipeline, data: &T) {
+    fn push_constants<T: Pod>(&self, command_buffer: &mut VulkanCommandBuffer, data: &T) {
         unsafe {
             command_buffer.device.handle.cmd_push_constants(
                 command_buffer.handle,
-                pipeline.layout.handle,
-                ShaderStageFlags::ALL_GRAPHICS,
+                command_buffer.device.pipeline_layout.handle,
+                ShaderStageFlags::ALL,
                 0,
                 bytes_of(data),
             )

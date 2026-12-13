@@ -1,4 +1,5 @@
 mod atomic_writes;
+mod bindless;
 mod buffer;
 mod command;
 mod compute_pass;
@@ -13,6 +14,7 @@ mod pass;
 mod pipeline;
 mod queue;
 mod render_surface;
+mod sampler;
 mod semaphore;
 mod state;
 mod swapchain;

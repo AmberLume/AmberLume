@@ -16,5 +16,13 @@ pub(crate) fn vulkan_image_usage(usage: ImageUsage) -> ImageUsageFlags {
         flags |= ImageUsageFlags::TRANSFER_DST;
     }
 
+    if usage.sampled {
+        flags |= ImageUsageFlags::SAMPLED;
+    }
+
+    if usage.storage {
+        flags |= ImageUsageFlags::STORAGE;
+    }
+
     flags
 }

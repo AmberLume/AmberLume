@@ -5,6 +5,7 @@ use crate::rhi::Rhi;
 
 pub struct ColorAttachment<'a, R: Rhi> {
     pub image: &'a R::Image,
+    pub mip: u32,
     pub load: LoadOp<ClearColor>,
     pub store: StoreOp,
 }

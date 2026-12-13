@@ -1,8 +1,10 @@
+use crate::command::vulkan_command_buffer::VulkanCommandBuffer;
 use crate::device::vulkan_device::VulkanDevice;
 use crate::format::vulkan_aspect::vulkan_aspect;
 use crate::format::vulkan_format::vulkan_format;
 use crate::image::image_error::{allocation_image_error, image_error};
 use crate::image::image_view_description::ImageViewDescription;
+use crate::image::vulkan_image_access::vulkan_image_access;
 use crate::image::vulkan_image_usage::vulkan_image_usage;
 use crate::state::vulkan_image_state::VulkanImageState;
 use crate::vulkan_rhi::VulkanRhi;
@@ -15,7 +17,7 @@ use ash::vk::{
 use gpu_allocator::MemoryLocation;
 use gpu_allocator::vulkan::{Allocation, AllocationCreateDesc, AllocationScheme};
 use math::Extent2D;
-use rhi::{Format, Image, ImageDescription, ImageError};
+use rhi::{Format, Image, ImageAccess, ImageDescription, ImageError};
 use rollback::rollback;
 use utils::{Duplicate, Original};
 
@@ -26,12 +28,14 @@ pub struct VulkanImage {
 
     pub(crate) handle: vk::Image,
     pub(crate) view: ImageView,
+    pub(crate) mip_views: Vec<ImageView>,
     allocation: Option<Allocation>,
 
     pub(crate) subresource_range: ImageSubresourceRange,
 }
 
 impl VulkanImage {
+    #[rollback]
     pub(crate) fn create_from_handle(
         device: Duplicate<VulkanDevice>,
         handle: vk::Image,
@@ -55,9 +59,30 @@ impl VulkanImage {
             .format(vulkan_format(description.format))
             .subresource_range(subresource_range);
 
-        let view = unsafe { device.handle.create_image_view(&create_info, None) }?;
+        let view = rollback!(
+            unsafe { device.handle.create_image_view(&create_info, None) }?,
+            unsafe { device.handle.destroy_image_view(view, None) }
+        );
 
         device.name(view, &format!("{} view", label));
+
+        let mip_views: Vec<ImageView> = (0..description.mip_levels).map(|mip| {
+            let mip_range = ImageSubresourceRange {
+                base_mip_level: mip,
+                level_count: 1,
+                ..subresource_range
+            };
+            let mip_create_info = create_info.subresource_range(mip_range);
+
+            rollback!(
+                unsafe { device.handle.create_image_view(&mip_create_info, None) }?,
+                |mip_view| unsafe { device.handle.destroy_image_view(mip_view, None) },
+            )
+        }).collect();
+
+        for (mip, mip_view) in mip_views.iter().enumerate() {
+            device.name(*mip_view, &format!("{} mip {} view", label, mip));
+        }
 
         Ok(Self {
             device,
@@ -66,6 +91,7 @@ impl VulkanImage {
 
             handle,
             view,
+            mip_views,
             allocation: None,
 
             subresource_range,
@@ -152,6 +178,24 @@ impl Image<VulkanRhi> for VulkanImage {
         Ok(image)
     }
 
+    fn access(&self, command_buffer: &mut VulkanCommandBuffer, access: ImageAccess) {
+        self.device.resource_state_tracker.transition_image(
+            command_buffer,
+            self,
+            0..self.subresource_range.level_count,
+            vulkan_image_access(access),
+        );
+    }
+
+    fn access_mip(&self, command_buffer: &mut VulkanCommandBuffer, mip: u32, access: ImageAccess) {
+        self.device.resource_state_tracker.transition_image(
+            command_buffer,
+            self,
+            mip..mip + 1,
+            vulkan_image_access(access),
+        );
+    }
+
     fn size(&self) -> Extent2D {
         self.description.extent
     }
@@ -162,6 +206,10 @@ impl Image<VulkanRhi> for VulkanImage {
 
     fn destroy(self) {
         self.device.resource_state_tracker.forget_image(&self);
+
+        for mip_view in &self.mip_views {
+            unsafe { self.device.handle.destroy_image_view(*mip_view, None) };
+        }
 
         unsafe { self.device.handle.destroy_image_view(self.view, None) };
 
