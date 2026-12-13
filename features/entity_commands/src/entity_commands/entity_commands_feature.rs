@@ -1,6 +1,7 @@
 use crate::entity_commands::entity_commands_push_constants::EntityCommandsPushConstants;
 use crate::resource_manifest::shaders;
 use anyhow::Result;
+use bytemuck::cast_slice;
 use gpu_layout::{DrawIndexedIndirectCommand, DrawSubmesh, Entity};
 use logger::info;
 use render::FrameSnapshot;
@@ -78,7 +79,7 @@ impl<R: Rhi> Feature<R, FrameSnapshot> for EntityCommandsFeature<R> {
         let draw_count = context.buffer_slice_scope.get_physical(self.draw_list.draw_count);
         let draw_submeshes = context.buffer_slice_scope.get_physical(self.draw_list.draw_submeshes);
 
-        entities.write(&records);
+        entities.write(cast_slice(&records));
         commands.reserve(self.draws as u64 * size_of::<DrawIndexedIndirectCommand>() as u64);
         draw_count.reserve(size_of::<u32>() as u64);
         draw_submeshes.reserve(self.draws as u64 * size_of::<DrawSubmesh>() as u64);

@@ -5,9 +5,10 @@ use crate::direct_storage::direct_storage_copy::DirectStorageCopy;
 use crate::direct_storage::direct_storage_destination::DirectStorageDestination;
 use crate::direct_storage::direct_storage_request::DirectStorageRequest;
 use crate::direct_storage::vulkan_direct_storage::VulkanDirectStorage;
+use crate::format::vulkan_format_block::vulkan_format_block;
 use crate::queue::vulkan_queue::VulkanQueue;
 use crate::semaphore::timeline_semaphore::TimelineSemaphore;
-use rhi::{Buffer, CommandBuffer};
+use rhi::{Buffer, CommandBuffer, Image};
 use std::sync::mpsc::Receiver;
 use utils::Duplicate;
 
@@ -42,25 +43,96 @@ impl DirectStorageWorker {
     }
 
     fn handle(&mut self, request: DirectStorageRequest) {
-        let reserved_size = request
-            .size
-            .next_multiple_of(VulkanDirectStorage::STAGING_ALIGNMENT);
+        let data = (*request.data).as_ref();
 
-        if reserved_size > self.staging.size() - self.staging_offset {
-            self.submit();
+        match &request.destination {
+            DirectStorageDestination::Buffer { buffer, offset } => {
+                let size = data.len() as u64;
+                let mut start = 0;
+
+                while start < size {
+                    let room = self.staging.size().saturating_sub(self.staging_offset);
+
+                    if room == 0 {
+                        self.submit();
+
+                        continue;
+                    }
+
+                    let end = size.min(start + room);
+
+                    self.staging.write(self.staging_offset, &data[start as usize..end as usize]);
+
+                    self.copies.push(DirectStorageCopy {
+                        staging_offset: self.staging_offset,
+                        size: end - start,
+
+                        destination: DirectStorageDestination::Buffer {
+                            buffer: buffer.duplicate("direct storage"),
+                            offset: offset + start,
+                        },
+                    });
+
+                    self.staging_offset = (self.staging_offset + end - start)
+                        .next_multiple_of(VulkanDirectStorage::STAGING_ALIGNMENT);
+                    start = end;
+                }
+            }
+            DirectStorageDestination::Image { image, mip_level, rows } => {
+                let block = vulkan_format_block(image.format());
+                let width = (image.size().width >> mip_level).max(1);
+                let row_size = width.div_ceil(block.width) as u64 * block.size;
+                let layers = image.subresource_range.layer_count as u64;
+                let layer_size = (rows.end - rows.start).div_ceil(block.height) as u64 * row_size;
+
+                let mut row = rows.start;
+
+                while row < rows.end {
+                    let room = self.staging.size().saturating_sub(self.staging_offset);
+                    let left = (rows.end - row).div_ceil(block.height) as u64;
+                    let block_rows = left.min(room / (layers * row_size));
+
+                    if block_rows == 0 {
+                        assert!(
+                            self.staging_offset > 0,
+                            "A row of {} layers of {} bytes does not fit the staging buffer of {} bytes",
+                            layers,
+                            row_size,
+                            self.staging.size()
+                        );
+
+                        self.submit();
+
+                        continue;
+                    }
+
+                    let end = rows.end.min(row + block_rows as u32 * block.height);
+                    let start = (row - rows.start) as u64 / block.height as u64 * row_size;
+                    let size = block_rows * row_size;
+
+                    for layer in 0..layers {
+                        let source = (layer * layer_size + start) as usize;
+
+                        self.staging.write(self.staging_offset + layer * size, &data[source..source + size as usize]);
+                    }
+
+                    self.copies.push(DirectStorageCopy {
+                        staging_offset: self.staging_offset,
+                        size: layers * size,
+
+                        destination: DirectStorageDestination::Image {
+                            image: image.duplicate("direct storage"),
+                            mip_level: *mip_level,
+                            rows: row..end,
+                        },
+                    });
+
+                    self.staging_offset = (self.staging_offset + layers * size)
+                        .next_multiple_of(VulkanDirectStorage::STAGING_ALIGNMENT);
+                    row = end;
+                }
+            }
         }
-
-        let staging_offset = self.staging_offset;
-        self.staging_offset += reserved_size;
-
-        (request.write)(&self.staging, staging_offset);
-
-        self.copies.push(DirectStorageCopy {
-            staging_offset,
-            size: request.size,
-
-            destination: request.destination,
-        });
 
         self.batch_end = request.sequence;
     }
@@ -82,11 +154,12 @@ impl DirectStorageWorker {
                     buffer,
                     *offset,
                 ),
-                DirectStorageDestination::Image { image, mip_level } => self.staging.copy_to_image(
+                DirectStorageDestination::Image { image, mip_level, rows } => self.staging.copy_to_image(
                     &mut self.command_buffer,
                     copy.staging_offset,
                     image,
                     *mip_level,
+                    rows.clone(),
                 ),
             }
         }

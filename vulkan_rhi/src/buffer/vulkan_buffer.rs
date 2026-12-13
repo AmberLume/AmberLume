@@ -10,12 +10,12 @@ use crate::state::vulkan_image_state::VulkanImageState;
 use crate::vulkan_rhi::VulkanRhi;
 use ash::vk::{
     self, BufferCopy, BufferCreateInfo, BufferDeviceAddressInfo, BufferImageCopy, BufferUsageFlags, Extent3D,
-    ImageSubresourceLayers, SharingMode,
+    ImageSubresourceLayers, Offset3D, SharingMode,
 };
 use gpu_allocator::vulkan::{Allocation, AllocationCreateDesc, AllocationScheme};
 use rhi::{Buffer, BufferAccess, BufferDescription, BufferError, Image, MemoryLocation};
 use rollback::rollback;
-use std::mem::size_of_val;
+use std::ops::Range;
 use std::ptr::copy_nonoverlapping;
 use utils::{Duplicate, Original};
 
@@ -103,10 +103,10 @@ impl Buffer<VulkanRhi> for VulkanBuffer {
         Ok(buffer)
     }
 
-    fn write<T: Copy>(&self, offset: u64, data: &[T]) {
+    fn write(&self, offset: u64, data: &[u8]) {
         match self.description.location {
             MemoryLocation::CpuToGpu | MemoryLocation::GpuToCpu => {
-                let size = size_of_val(data);
+                let size = data.len();
 
                 assert!(
                     offset + size as u64 <= self.description.size,
@@ -124,7 +124,7 @@ impl Buffer<VulkanRhi> for VulkanBuffer {
                 unsafe {
                     let target = mapped.as_ptr().cast::<u8>().add(offset as usize);
 
-                    copy_nonoverlapping(data.as_ptr().cast::<u8>(), target, size)
+                    copy_nonoverlapping(data.as_ptr(), target, size)
                 };
             }
             MemoryLocation::GpuOnly => panic!("GpuOnly memory is written through DirectStorage"),
@@ -160,6 +160,7 @@ impl Buffer<VulkanRhi> for VulkanBuffer {
         source_offset: u64,
         destination: &VulkanImage,
         mip_level: u32,
+        rows: Range<u32>,
     ) {
         let tracker = &self.device.resource_state_tracker;
 
@@ -175,9 +176,14 @@ impl Buffer<VulkanRhi> for VulkanBuffer {
         let region = BufferImageCopy::default()
             .buffer_offset(source_offset)
             .image_subresource(subresource)
+            .image_offset(Offset3D {
+                x: 0,
+                y: rows.start as i32,
+                z: 0,
+            })
             .image_extent(Extent3D {
                 width: (extent.width >> mip_level).max(1),
-                height: (extent.height >> mip_level).max(1),
+                height: rows.end - rows.start,
                 depth: 1,
             });
 

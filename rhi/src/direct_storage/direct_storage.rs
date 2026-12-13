@@ -10,19 +10,19 @@ pub trait DirectStorage<R: Rhi>: Sized + Send + Sync {
         settings: RhiSettings,
     ) -> Result<Self, DirectStorageError>;
 
-    fn write_buffer<T: Copy + 'static, D: AsRef<[T]> + Send + 'static>(
+    fn write_buffer<D: AsRef<[u8]> + Send + 'static>(
         &self,
         data: D,
         destination: &Duplicate<R::Buffer>,
         offset: u64,
-    ) -> Result<WriteToken, DirectStorageError>;
+    ) -> WriteToken;
 
-    fn write_image<T: Copy + 'static, D: AsRef<[T]> + Send + 'static>(
+    fn write_image<D: AsRef<[u8]> + Send + 'static>(
         &self,
         data: D,
         destination: &Original<R::Image>,
         mip_level: u32,
-    ) -> Result<WriteToken, DirectStorageError>;
+    ) -> WriteToken;
 
     fn wait(&self, token: WriteToken) -> Result<(), DirectStorageError>;
 

@@ -1,7 +1,6 @@
 use crate::resource_scope::buffer_slice_allocation::BufferSliceAllocation;
 use crate::resource_scope::buffer_slice_source::BufferSliceSource;
 use rhi::{Buffer, Rhi};
-use std::mem::size_of_val;
 use std::sync::OnceLock;
 
 pub struct BufferSlice<R: Rhi> {
@@ -19,12 +18,12 @@ impl<R: Rhi> BufferSlice<R> {
         }
     }
 
-    pub fn write<T: Copy>(&self, data: &[T]) {
+    pub fn write(&self, data: &[u8]) {
         let BufferSliceSource::Transient { heap } = &self.source else {
             panic!("Slice '{}' is imported, it cannot be written", self.label);
         };
 
-        let size = size_of_val(data) as u64;
+        let size = data.len() as u64;
         let offset = heap.allocate(size);
 
         if self

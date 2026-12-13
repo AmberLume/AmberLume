@@ -109,7 +109,7 @@ impl<R: Rhi> Renderer<R> {
             atomic_writes.duplicate("mesh backend"),
             &settings.limits,
             &resource_buffers,
-        )?;
+        );
 
         let meshes = GpuStore::create(settings.rhi.frames_in_flight, 2, reader, meshes, mesh_backend);
 
