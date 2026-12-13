@@ -53,6 +53,7 @@ fn limits() -> AmberLumeLimits {
         render: RenderLimits {
             frames_in_flight: 3,
             compute_group_size: 256,
+            staging_size: 16 * 1024 * 1024,
             resource_limits: ResourceLimits {
                 upload_heap_block_size: 4 * 1024 * 1024,
                 device_heap_block_size: 4 * 1024 * 1024,

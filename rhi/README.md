@@ -24,7 +24,7 @@ The RHI: the traits every graphics API backend implements for the renderer. Targ
 ## How
 
 ```rust
-let settings = RhiSettings { validation: Validation::OFF, frames_in_flight: 2, staging_size: 64 << 20 };
+let settings = RhiSettings { validation: Validation::OFF, frames_in_flight: 2, staging_size: 16 << 20 };
 let rhi = R::create(settings)?;
 let physical_device = Original::create(rhi.physical_devices()?.remove(0));
 let device = Original::create(R::Device::create(&physical_device)?);
