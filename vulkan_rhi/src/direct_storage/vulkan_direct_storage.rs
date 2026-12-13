@@ -14,11 +14,10 @@ use crate::semaphore::timeline_semaphore::TimelineSemaphore;
 use crate::vulkan_rhi::VulkanRhi;
 use parking_lot::Mutex;
 use rhi::{
-    Buffer, BufferDescription, BufferUsage, CommandBuffer, DirectStorage, DirectStorageError,
+    Buffer, BufferDescription, BufferUsage, CommandBuffer, DirectStorage, DirectStorageError, Image,
     MemoryLocation, RhiSettings, WriteToken,
 };
 use rollback::rollback;
-use std::mem::size_of_val;
 use std::sync::mpsc::{Sender, channel};
 use std::thread::{Builder, JoinHandle};
 use utils::{Duplicate, Original};
@@ -38,32 +37,18 @@ pub struct VulkanDirectStorage {
 impl VulkanDirectStorage {
     pub const STAGING_ALIGNMENT: u64 = 16;
 
-    fn send<T: Copy + 'static, D: AsRef<[T]> + Send + 'static>(
+    fn send<D: AsRef<[u8]> + Send + 'static>(
         &self,
         data: D,
         destination: DirectStorageDestination,
-    ) -> Result<WriteToken, DirectStorageError> {
-        let size = size_of_val(data.as_ref()) as u64;
-
-        if size.next_multiple_of(Self::STAGING_ALIGNMENT) > self.staging.size() {
-            return Err(DirectStorageError::ExceedsStaging {
-                size,
-                staging_size: self.staging.size(),
-            });
-        }
-
-        let write = Box::new(move |staging: &VulkanBuffer, staging_offset: u64| {
-            staging.write(staging_offset, data.as_ref())
-        });
-
+    ) -> WriteToken {
         let mut issued = self.issued.lock();
 
         *issued += 1;
 
         self.requests
             .send(DirectStorageRequest {
-                write,
-                size,
+                data: Box::new(data),
 
                 destination,
 
@@ -71,7 +56,7 @@ impl VulkanDirectStorage {
             })
             .expect("The direct storage thread keeps its requests until it is destroyed");
 
-        Ok(WriteToken { sequence: *issued })
+        WriteToken { sequence: *issued }
     }
 }
 
@@ -166,12 +151,12 @@ impl DirectStorage<VulkanRhi> for VulkanDirectStorage {
         })
     }
 
-    fn write_buffer<T: Copy + 'static, D: AsRef<[T]> + Send + 'static>(
+    fn write_buffer<D: AsRef<[u8]> + Send + 'static>(
         &self,
         data: D,
         destination: &Duplicate<VulkanBuffer>,
         offset: u64,
-    ) -> Result<WriteToken, DirectStorageError> {
+    ) -> WriteToken {
         self.send(
             data,
             DirectStorageDestination::Buffer {
@@ -181,17 +166,18 @@ impl DirectStorage<VulkanRhi> for VulkanDirectStorage {
         )
     }
 
-    fn write_image<T: Copy + 'static, D: AsRef<[T]> + Send + 'static>(
+    fn write_image<D: AsRef<[u8]> + Send + 'static>(
         &self,
         data: D,
         destination: &Original<VulkanImage>,
         mip_level: u32,
-    ) -> Result<WriteToken, DirectStorageError> {
+    ) -> WriteToken {
         self.send(
             data,
             DirectStorageDestination::Image {
                 image: destination.duplicate("direct storage"),
                 mip_level,
+                rows: 0..(destination.size().height >> mip_level).max(1),
             },
         )
     }

@@ -1,7 +1,7 @@
 use crate::mesh::mesh_placement::MeshPlacement;
 use crate::range_allocator::range_allocator::RangeAllocator;
 use anyhow::{bail, Result};
-use bytemuck::from_bytes;
+use bytemuck::{bytes_of, cast_slice, from_bytes};
 use dashmap::DashMap;
 use gpu_layout::Mesh;
 use gpu_layout::SubmeshBounds;
@@ -49,10 +49,10 @@ impl<R: Rhi> MeshBackend<R> {
         atomic_writes: Duplicate<R::AtomicWrites>,
         limits: &ResourceBufferLimits,
         resource_buffers: &ResourceBuffers<R>,
-    ) -> Result<Self> {
+    ) -> Self {
         let meshes = resource_buffers.meshes.duplicate("mesh backend");
 
-        atomic_writes.write_buffer(vec![Mesh::EMPTY; limits.meshes as usize], &meshes, 0)?;
+        atomic_writes.write_buffer(bytes_of(&Mesh::EMPTY).repeat(limits.meshes as usize), &meshes, 0);
 
         let submesh_allocator = RangeAllocator::create(0, limits.submeshes);
         let submesh_bounds_allocator = RangeAllocator::create(0, limits.submesh_bounds);
@@ -60,7 +60,7 @@ impl<R: Rhi> MeshBackend<R> {
         let vertex_allocator = RangeAllocator::create(0, limits.vertices);
         let uv_allocator = RangeAllocator::create(0, limits.uvs);
 
-        Ok(Self {
+        Self {
             direct_storage,
             atomic_writes,
 
@@ -79,7 +79,7 @@ impl<R: Rhi> MeshBackend<R> {
             uv_allocator,
 
             placements: DashMap::new(),
-        })
+        }
     }
 }
 
@@ -145,35 +145,35 @@ impl<R: Rhi> ResourceBackend for MeshBackend<R> {
             .collect::<Vec<_>>();
 
         let index_token = self.direct_storage.write_buffer(
-            chunk::<u32>(bytes, layout.indices_offset, layout.index_count),
+            &bytes[layout.indices_offset as usize..][..layout.index_count as usize * size_of::<u32>()],
             &self.indices,
             indices.offset as u64 * size_of::<u32>() as u64,
-        )?;
+        );
         let vertex_position_token = self.direct_storage.write_buffer(
-            chunk::<VertexPosition>(bytes, layout.positions_offset, layout.vertex_count),
+            &bytes[layout.positions_offset as usize..][..layout.vertex_count as usize * size_of::<VertexPosition>()],
             &self.positions,
             vertices.offset as u64 * size_of::<VertexPosition>() as u64,
-        )?;
+        );
         let vertex_normal_tangent_token = self.direct_storage.write_buffer(
-            chunk::<VertexNormalTangent>(bytes, layout.normal_tangents_offset, layout.vertex_count),
+            &bytes[layout.normal_tangents_offset as usize..][..layout.vertex_count as usize * size_of::<VertexNormalTangent>()],
             &self.normal_tangents,
             vertices.offset as u64 * size_of::<VertexNormalTangent>() as u64,
-        )?;
+        );
         let vertex_uv_token = self.direct_storage.write_buffer(
-            chunk::<VertexUv>(bytes, layout.uvs_offset, layout.vertex_count),
+            &bytes[layout.uvs_offset as usize..][..layout.vertex_count as usize * size_of::<VertexUv>()],
             &self.uvs,
             uvs.offset as u64 * size_of::<VertexUv>() as u64,
-        )?;
+        );
         let submesh_bounds_token = self.direct_storage.write_buffer(
-            chunk::<SubmeshBounds>(bytes, layout.submesh_bounds_offset, layout.submesh_count),
+            &bytes[layout.submesh_bounds_offset as usize..][..layout.submesh_count as usize * size_of::<SubmeshBounds>()],
             &self.submesh_bounds,
             submesh_bounds.offset as u64 * size_of::<SubmeshBounds>() as u64,
-        )?;
+        );
         let submesh_token = self.direct_storage.write_buffer(
-            records,
+            cast_slice::<Submesh, u8>(&records).to_vec(),
             &self.submeshes,
             submeshes.offset as u64 * size_of::<Submesh>() as u64,
-        )?;
+        );
 
         self.direct_storage.wait(index_token)?;
         self.direct_storage.wait(vertex_position_token)?;
@@ -185,19 +185,17 @@ impl<R: Rhi> ResourceBackend for MeshBackend<R> {
         let record = Mesh::create(submeshes.offset, submeshes.size);
 
         self.atomic_writes.write_buffer(
-            [record],
+            bytes_of(&record).to_vec(),
             &self.meshes,
             id.index as u64 * size_of::<Mesh>() as u64,
-        )?;
+        );
         info!("Uploaded mesh: index: {}, data: {:?}", id.index, record);
 
         Ok(())
     }
 
     fn erase(&self, id: ResourceId) {
-        self.atomic_writes
-            .write_buffer([Mesh::EMPTY], &self.meshes, id.index as u64 * size_of::<Mesh>() as u64)
-            .unwrap_or_else(|error| panic!("Failed to erase mesh {}: {}", id.index, error));
+        self.atomic_writes.write_buffer(bytes_of(&Mesh::EMPTY), &self.meshes, id.index as u64 * size_of::<Mesh>() as u64);
 
         if let Some((_, placement)) = self.placements.remove(&id) {
             self.submesh_allocator.release(placement.submeshes);

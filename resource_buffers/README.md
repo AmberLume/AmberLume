@@ -25,7 +25,7 @@ let meshes = MeshBackend::create(
     atomic_writes.duplicate("mesh backend"),
     &limits,
     &resource_buffers,
-)?;
+);
 
 meshes.destroy();
 resource_buffers.destroy();

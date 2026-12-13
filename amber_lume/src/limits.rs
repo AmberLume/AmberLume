@@ -13,6 +13,7 @@ pub struct AmberLumeLimits {
 pub struct RenderLimits {
     pub frames_in_flight: u32,
     pub compute_group_size: u32,
+    pub staging_size: u64,
     pub resource_limits: ResourceLimits,
     pub shadow_map_limits: ShadowMapParams,
     pub hiz_limits: HiZParams,

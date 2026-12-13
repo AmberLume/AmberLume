@@ -5,12 +5,12 @@ use utils::{Duplicate, Original};
 pub trait AtomicWrites<R: Rhi>: Sized + Send + Sync {
     fn create(device: &Original<R::Device>) -> Result<Self, DirectStorageError>;
 
-    fn write_buffer<T: Copy + 'static, D: AsRef<[T]> + Send + 'static>(
+    fn write_buffer<D: AsRef<[u8]> + Send + 'static>(
         &self,
         data: D,
         destination: &Duplicate<R::Buffer>,
         offset: u64,
-    ) -> Result<(), DirectStorageError>;
+    );
 
     fn flush(&self, command_buffer: &mut R::CommandBuffer);
 

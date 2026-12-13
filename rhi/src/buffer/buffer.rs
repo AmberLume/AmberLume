@@ -2,6 +2,7 @@ use crate::buffer::buffer_access::BufferAccess;
 use crate::buffer::buffer_description::BufferDescription;
 use crate::buffer::buffer_error::BufferError;
 use crate::rhi::Rhi;
+use std::ops::Range;
 use utils::Original;
 
 pub trait Buffer<R: Rhi>: Sized + Send + Sync {
@@ -11,7 +12,7 @@ pub trait Buffer<R: Rhi>: Sized + Send + Sync {
         label: &str,
     ) -> Result<Self, BufferError>;
 
-    fn write<T: Copy>(&self, offset: u64, data: &[T]);
+    fn write(&self, offset: u64, data: &[u8]);
 
     fn copy(
         &self,
@@ -28,6 +29,7 @@ pub trait Buffer<R: Rhi>: Sized + Send + Sync {
         source_offset: u64,
         destination: &R::Image,
         mip_level: u32,
+        rows: Range<u32>,
     );
 
     fn fill(&self, command_buffer: &mut R::CommandBuffer, offset: u64, size: u64, value: u32);

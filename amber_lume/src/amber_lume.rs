@@ -116,7 +116,7 @@ impl AmberLume {
             &layers,
             &validation_features,
             limits.render.frames_in_flight,
-            limits.render.resource_limits.max_staging_size as u64,
+            limits.render.staging_size,
         );
         let graph_settings = GraphSettings {
             initial_cpu_to_gpu_heap_size: 4 * 1024 * 1024,
