@@ -27,7 +27,7 @@ pub fn write_image(
     let texture_bytes = read(&canonicalized).ok()?;
     let texture_hash = hash(&texture_bytes).to_string();
 
-    let resource_path = resource_path(&build_target, &texture_hash, "TEXTURE");
+    let resource_path = resource_path(build_target, &texture_hash, "TEXTURE");
     dispatcher
         .clone()
         .dispatch(BuildTask::ConvertKTX2(ConvertKTX2Task {

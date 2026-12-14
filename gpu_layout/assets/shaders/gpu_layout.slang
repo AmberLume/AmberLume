@@ -1,5 +1,16 @@
 struct Camera {
     float4x4 view_projection;
+
+    float3 position;
+    uint _pad0;
+};
+
+struct Scene {
+    float3 light_direction;
+    float light_intensity;
+
+    float3 light_color;
+    uint _pad0;
 };
 
 struct CullingView {

@@ -237,9 +237,11 @@ impl<R: Rhi> Renderer<R> {
         let indices = graph.buffer_slice_scope().import("indices", resource_buffers.indices.duplicate("graph"));
         let materials = graph.buffer_slice_scope().import("materials", resource_buffers.materials.duplicate("graph"));
         let positions = graph.buffer_slice_scope().import("positions", resource_buffers.positions.duplicate("graph"));
+        let normal_tangents = graph.buffer_slice_scope().import("normal tangents", resource_buffers.normal_tangents.duplicate("graph"));
         let uvs = graph.buffer_slice_scope().import("uvs", resource_buffers.uvs.duplicate("graph"));
 
         let camera = graph.buffer_slice_scope().get_cpu_to_gpu_placeholder("camera");
+        let scene = graph.buffer_slice_scope().get_cpu_to_gpu_placeholder("scene");
         let entities = graph.buffer_slice_scope().get_cpu_to_gpu_placeholder("entities");
         let commands = graph.buffer_slice_scope().get_gpu_only_placeholder("commands");
         let draw_count = graph.buffer_slice_scope().get_gpu_only_placeholder("draw count");
@@ -251,7 +253,7 @@ impl<R: Rhi> Renderer<R> {
             draw_submeshes,
         };
 
-        graph.add(FrameStagingFeature::create(depth, camera));
+        graph.add(FrameStagingFeature::create(depth, camera, scene));
         graph.add(EnvironmentFeature::create(target));
 
         if physical_device.supports_draw_indirect_count() {
@@ -311,10 +313,12 @@ impl<R: Rhi> Renderer<R> {
             depth,
             samplers.linear_clamp(),
             camera,
+            scene,
             entities,
             submeshes,
             materials,
             positions,
+            normal_tangents,
             uvs,
             indices,
             draw_list,

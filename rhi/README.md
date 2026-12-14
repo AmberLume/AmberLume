@@ -25,7 +25,7 @@ The RHI: the traits every graphics API backend implements for the renderer. Targ
 
 ```rust
 let bindless = BindlessLimits { samplers: 64, sampled_images: 4096, storage_images: 512 };
-let settings = RhiSettings { validation: Validation::OFF, frames_in_flight: 2, staging_size: 16 << 20, push_constants_size: 128, bindless };
+let settings = RhiSettings { validation: Validation::OFF, frames_in_flight: 2, staging_size: 16 << 20, bindless };
 let rhi = R::create(settings)?;
 let physical_device = Original::create(rhi.physical_devices()?.remove(0));
 let device = Original::create(R::Device::create(&physical_device, settings)?);
@@ -91,7 +91,7 @@ rhi.destroy();
 |---|---|---|
 | `Rhi` | The API itself: instance, validation, settings | `Rhi::create(settings)` |
 | `PhysicalDevice` | A card: its name, its kind, whether it can show frames on a render surface, whether it stops indirect draws at a count the GPU wrote (`supports_draw_indirect_count`) | `rhi.physical_devices()` |
-| `Device` | The logical device on a card with its queues and the one pipeline layout every pipeline uses: the bindless set and `push_constants_size` bytes of push constants from the settings | `Device::create(&physical_device, settings)` |
+| `Device` | The logical device on a card with its queues and the one pipeline layout every pipeline uses: the bindless set and 128 bytes of push constants | `Device::create(&physical_device, settings)` |
 | `RenderSurface` | The API's own surface for one kind of `Surface`; its size is read with `size` and changed with `resize` | `rhi.render_surface(surface)`: the backend matches the `Surface` and builds the render surface of that kind |
 | `Target` | Where frames are drawn and shown: a window through its render surface now, headless images later | `Target::create(&device, render_surface, settings)` |
 | `TargetImage` | The target's image for one frame; it gives the image as `&Original<Image>`, and whoever keeps the image takes a `Duplicate` | `target.acquire_next_image()` |
@@ -130,14 +130,14 @@ rhi.destroy();
 - **Where a buffer's memory lives is said by its description.** `MemoryLocation` is `CpuToGpu` (data written by the CPU and read by the GPU), `GpuOnly` or `GpuToCpu` (read back). `Buffer::write` copies bytes straight into memory the CPU sees, and typed data is turned into bytes by the caller, as for direct storage; `GpuOnly` memory is written only through `DirectStorage`, and `Buffer::write` into it panics. `write` takes the buffer by `&`, as WebGPU's `writeBuffer` does: several parts of one buffer are written while others are held, each into its own range. A shader reaches the buffer by its address: `address` gives it, push constants carry it.
 - **A pipeline is built before it is drawn with, and `create` blocks.** The caller reads the compiled shader code itself and hands it over in `PipelineStage`; there is no pipeline cache yet.
 - **A pass draws into the images it was begun with.** A color attachment names the mip it draws into; the depth is drawn whole. The render area is the size of the first color image at its mip, or of the depth image when there are no colors; a pass with no images panics. `begin` sets no viewport and no scissor: `set_viewport` (an area and a depth range) and `set_scissor` (an area) are called before drawing, and each draw can have its own, as the interface needs.
-- **Draw commands are methods of the pass,** so they exist only between `begin` and `end`. `push_constants` writes a `Pod` value of `push_constants_size` bytes from offset 0; `bind_index_buffer` takes 32-bit indices from an offset in the buffer, as legacy does.
+- **Draw commands are methods of the pass,** so they exist only between `begin` and `end`. `push_constants` writes a `Pod` value of 128 bytes from offset 0; `bind_index_buffer` takes 32-bit indices from an offset in the buffer, as legacy does.
 - **Compute is its own pass.** `ComputePass::begin` and `end` wrap `bind_pipeline`, `push_constants` and `dispatch`, as Metal's compute encoder and WebGPU's compute pass do; where the API has no compute scope, as Vulkan, they record nothing. A compute pipeline is its own type, built from its own description.
 - **A value known when the pipeline is made reaches the shader as a specialization constant.** `SpecializationConstant { id, value }` sets the shader's `[vk::constant_id(id)]`, as legacy `specialization_entries` did. The group size of a compute shader comes from the limits this way, so it changes without rebuilding the shader. Metal has function constants for it and WebGPU pipeline-overridable constants (`override`); DirectX 12 has none and compiles a variant.
 - **Buffers state how commands use them.** `access(command_buffer, offset, size, BufferAccess)` says how the next commands use a range of the buffer: read or written by compute, read by graphics shaders, read as indirect commands or as indices. It is a command of its own, called before the command that uses the range: before `dispatch`, and before `Pass::begin` for what the pass's draws read, since nothing can wait inside a pass. The backend keeps the state of every range it was told about, as legacy does, and writes the barriers before the next command, only over the parts of the range that have to wait. `fill` states its own write over its range.
-- **Every pipeline has the same layout.** The size of push constants is one setting, `RhiSettings::push_constants_size`: 128 bytes is the minimum every Vulkan device has, and legacy lived with it. With one size every pipeline layout is the same, so the bindless set is bound once per command buffer and stays bound across pipelines. A block of push constants ends with a `_pad0: [u32; N]` tail up to that size, so how much room is left can be seen, and carries `#[static_size(128)]` from [`static_size`](../static_size/README.md): the size is a setting, not a constant of the contract, so it is checked at the struct, and a wrong size does not build.
+- **Every pipeline has the same layout.** Push constants are 128 bytes, the minimum every Vulkan device has, and legacy lived with it. With one size every pipeline layout is the same, so the bindless set is bound once per command buffer and stays bound across pipelines. A block of push constants ends with a `_pad0: [u32; N]` tail up to that size, so how much room is left can be seen, and carries `#[static_size(128)]` from [`static_size`](../static_size/README.md): the size is checked at the struct, and a wrong size does not build.
 - **The bindless set only writes.** It hands out no indices and keeps none: each `bind_*` writes a descriptor at the index the caller gives, and whoever owns the images owns their indices and when they are used again. The texture store's ids are the places of textures; the images of the renderer get places from their own numbering, after the store's. A place written again replaces the descriptor; a place nobody reads may point at a destroyed image.
 - **Images state how commands use them.** `access(command_buffer, ImageAccess)` covers all mips, `access_mip(command_buffer, mip, access)` one: read by graphics shaders or by compute (`GraphicsRead`, `ComputeRead`, the image sampled), or written by compute (`ComputeWrite`, a storage image, read and written). It is called before the command, as `Buffer::access` is. The backend keeps a state per mip and writes barriers only for the mips whose state changes.
-- **Shaders reach images and samplers through the bindless set.** It has three arrays: samplers, sampled images and storage images, with sizes from `RhiSettings::bindless`. `bind_sampled` puts the whole image into the sampled array, `bind_sampled_mip` one mip of it, `bind_storage` one mip into the storage array (a storage access has no choice of mip), `bind_sampler` a sampler; each gives the index a shader reads, as a `SampledImageIndex`, `StorageImageIndex` or `SamplerIndex`, so an index of one array cannot be given back to another. Writing a new index never waits for frames in flight. An index is given back by its owner with `release_*` only once the frames that read it are done, as allocations of meshes are; a full array is `BindlessError::OutOfIndices`. `bind` binds the set to a command buffer; the renderer calls it once, right after `begin`.
+- **Shaders reach images and samplers through the bindless set.** It has three arrays: samplers, sampled images and storage images, with sizes from `RhiSettings::bindless`. `bind_sampled` puts the whole image into the sampled array, `bind_sampled_mip` one mip of it, `bind_storage` one mip into the storage array (a storage access has no choice of mip), `bind_sampler` a sampler; each writes at the index the caller gives, a `SampledImageIndex`, `StorageImageIndex` or `SamplerIndex`, so an index of one array cannot be given to another. Writing never waits for frames in flight. `bind` binds the set to a command buffer; the renderer calls it once, right after `begin`.
 - **`fill` writes a 32-bit value into a range of a buffer** outside passes; the range is a multiple of 4 bytes and the buffer needs `copy_destination`.
 - **`draw_indexed_indirect_count` draws up to `max_draw_count` commands.** The commands are tightly packed `{ index_count, instance_count, first_index, vertex_offset, first_instance }` from an offset in `commands`; the count is a `u32` at an offset in `count`. Commands from the count up to `max_draw_count` must be empty (zero indices or instances): whoever writes them clears the range with `fill` first. An API with an indirect count stops at the count; one without it, such as MoltenVK on Metal, draws all `max_draw_count` commands and the empty ones draw nothing, one call each, so `max_draw_count` should be a tight bound. `PhysicalDevice::supports_draw_indirect_count` tells which: the renderer picks its features by it, as it would by support for ray tracing. The buffers need `indirect` in their usage and are stated with `IndirectRead` before the pass.
 
@@ -157,14 +157,14 @@ rhi.destroy();
 | `PipelineError` | `OutOfMemory`, `Unexpected`; the graphics and the compute pipeline share it |
 | `DirectStorageError` | `DeviceLost`, `OutOfMemory`, `Unexpected`; atomic writes share it and never return `DeviceLost` |
 | `SamplerError` | `OutOfMemory`, `Unexpected` |
-| `BindlessError` | `OutOfIndices` with the array that is full, `OutOfMemory`, `Unexpected` |
+| `BindlessError` | `OutOfMemory`, `Unexpected` |
 
 `Unexpected` carries what the API returned when it fits no other case.
 
 ### Types
 
 ```rust
-RhiSettings { validation: Validation, frames_in_flight, staging_size, push_constants_size, bindless: BindlessLimits }
+RhiSettings { validation: Validation, frames_in_flight, staging_size, bindless: BindlessLimits }
 BindlessLimits { samplers, sampled_images, storage_images }
 Validation { api, synchronization, best_practices, gpu_assisted }
 PhysicalDeviceKind { Discrete, Integrated, Virtual, Software, Other }
@@ -172,7 +172,7 @@ PresentSettings { formats: Vec<PresentFormat>, present_modes: Vec<PresentMode>, 
 PresentFormat { format: Format, color_space: ColorSpace }
 PresentMode { Fifo, Mailbox, Immediate }
 CompositeAlpha { Opaque, PreMultiplied, PostMultiplied, Inherit }
-Format { Bgra8UnormSrgb, Rgba8UnormSrgb, D32Float }
+Format { Bgra8UnormSrgb, Rgba8UnormSrgb, D32Float, Bc7Unorm, Bc7Srgb, Astc4x4Unorm, Astc4x4Srgb }
 ColorSpace { SrgbNonlinear }
 ImageUsage { color_attachment, depth_attachment, copy_destination, upload, sampled, storage }
 ImageAccess { GraphicsRead, ComputeRead, ComputeWrite }
@@ -215,7 +215,6 @@ SamplerIndex { index }
 - `Validation::OFF` turns everything off. Any flag turns API validation on. Each backend maps the flags to its own tools and ignores a flag its API has no tool for.
 - `frames_in_flight` is how many frames are prepared ahead; the target's image count is how many drawn images can wait to be shown. More frames than free images do not go further: a frame waits on acquire.
 - `staging_size` is the size in bytes of the buffer `DirectStorage` copies through, a batch at a time; a larger write goes through it in pieces. A backend that writes without a staging buffer ignores it.
-- `push_constants_size` is the size in bytes of the push constant range of the device's layout; every block pushed is that large.
 - `Format` names formats the way DXGI, Metal and WebGPU do. `Format`, `ColorSpace`, `ImageUsage` and `BufferUsage` hold only what is in use; `MemoryLocation` has all three places, two of them not used yet.
 - `upload` marks an image `DirectStorage` writes, such as a texture of a material: it is written on the queue of direct storage and read by frames, so the backend shares it between the two queues from its creation, and no ownership moves between them. `copy_destination` is a copy inside a frame. What a frame makes and writes, such as the images of the graph, leaves `upload` off and stays the frame's queue's alone. Sharing does not slow sampling; it can cost an image the lossless compression a driver keeps for itself (DCC on AMD), which block-compressed formats never have. Readers do not know which kind an image is: descriptors, samplers and shaders are the same for both.
 - `D32Float` is the depth format, for reverse-z as in legacy.

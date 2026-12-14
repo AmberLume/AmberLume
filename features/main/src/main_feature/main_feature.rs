@@ -22,10 +22,12 @@ pub struct MainFeature<R: Rhi> {
     sampler: SamplerIndex,
 
     camera: VirtualSlice,
+    scene: VirtualSlice,
     entities: VirtualSlice,
     submeshes: VirtualSlice,
     materials: VirtualSlice,
     positions: VirtualSlice,
+    normal_tangents: VirtualSlice,
     uvs: VirtualSlice,
     indices: VirtualSlice,
     draw_list: DrawList,
@@ -40,10 +42,12 @@ impl<R: Rhi> MainFeature<R> {
         depth: VirtualImage,
         sampler: SamplerIndex,
         camera: VirtualSlice,
+        scene: VirtualSlice,
         entities: VirtualSlice,
         submeshes: VirtualSlice,
         materials: VirtualSlice,
         positions: VirtualSlice,
+        normal_tangents: VirtualSlice,
         uvs: VirtualSlice,
         indices: VirtualSlice,
         draw_list: DrawList,
@@ -108,10 +112,12 @@ impl<R: Rhi> MainFeature<R> {
             sampler,
 
             camera,
+            scene,
             entities,
             submeshes,
             materials,
             positions,
+            normal_tangents,
             uvs,
             indices,
             draw_list,
@@ -126,6 +132,7 @@ impl<R: Rhi> Feature<R, FrameSnapshot> for MainFeature<R> {
         let size = target.size();
 
         let camera = context.buffer_slice_scope.get_physical(self.camera);
+        let scene = context.buffer_slice_scope.get_physical(self.scene);
         let entities = context.buffer_slice_scope.get_physical(self.entities);
         let draw_submeshes = context
             .buffer_slice_scope
@@ -133,6 +140,7 @@ impl<R: Rhi> Feature<R, FrameSnapshot> for MainFeature<R> {
         let submeshes = context.buffer_slice_scope.get_physical(self.submeshes);
         let materials = context.buffer_slice_scope.get_physical(self.materials);
         let positions = context.buffer_slice_scope.get_physical(self.positions);
+        let normal_tangents = context.buffer_slice_scope.get_physical(self.normal_tangents);
         let uvs = context.buffer_slice_scope.get_physical(self.uvs);
         let indices = context.buffer_slice_scope.get_physical(self.indices);
         let commands = context
@@ -161,6 +169,12 @@ impl<R: Rhi> Feature<R, FrameSnapshot> for MainFeature<R> {
             context.command_buffer,
             camera.offset(),
             camera.size(),
+            BufferAccess::GraphicsRead,
+        );
+        scene.buffer().access(
+            context.command_buffer,
+            scene.offset(),
+            scene.size(),
             BufferAccess::GraphicsRead,
         );
         draw_submeshes.buffer().access(
@@ -193,6 +207,12 @@ impl<R: Rhi> Feature<R, FrameSnapshot> for MainFeature<R> {
             positions.size(),
             BufferAccess::GraphicsRead,
         );
+        normal_tangents.buffer().access(
+            context.command_buffer,
+            normal_tangents.offset(),
+            normal_tangents.size(),
+            BufferAccess::GraphicsRead,
+        );
         uvs.buffer().access(
             context.command_buffer,
             uvs.offset(),
@@ -208,17 +228,19 @@ impl<R: Rhi> Feature<R, FrameSnapshot> for MainFeature<R> {
 
         let push_constants = MainPushConstants {
             camera: camera.buffer().address() + camera.offset(),
+            scene: scene.buffer().address() + scene.offset(),
 
             entities: entities.buffer().address() + entities.offset(),
             draw_submeshes: draw_submeshes.buffer().address() + draw_submeshes.offset(),
             submeshes: submeshes.buffer().address() + submeshes.offset(),
             materials: materials.buffer().address() + materials.offset(),
             positions: positions.buffer().address() + positions.offset(),
+            normal_tangents: normal_tangents.buffer().address() + normal_tangents.offset(),
             uvs: uvs.buffer().address() + uvs.offset(),
 
             sampler: self.sampler.index,
 
-            _pad0: [0; 17],
+            _pad0: [0; 13],
         };
 
         let colors = [ColorAttachment {

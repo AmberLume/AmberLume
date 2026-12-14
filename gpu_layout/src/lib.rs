@@ -8,6 +8,7 @@ mod draw;
 mod entity;
 mod material;
 mod mesh;
+mod scene;
 mod skeleton;
 mod vertex;
 
@@ -23,6 +24,7 @@ pub use mesh::mesh::Mesh;
 pub use mesh::mesh_binding::MeshBinding;
 pub use mesh::submesh::Submesh;
 pub use mesh::submesh_bounds::SubmeshBounds;
+pub use scene::scene::Scene;
 pub use skeleton::skeleton::Skeleton;
 pub use skeleton::skeleton_bone::SkeletonBone;
 pub use vertex::mesh_vertex_skin::MeshVertexSkin;
