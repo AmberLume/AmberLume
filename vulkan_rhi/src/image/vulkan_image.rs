@@ -106,7 +106,13 @@ impl Image<VulkanRhi> for VulkanImage {
         description: ImageDescription,
         label: &str,
     ) -> Result<Self, ImageError> {
-        let create_info = ImageCreateInfo::default()
+        let queue_families = device.physical_device.queue_families;
+        let concurrent_families = queue_families
+            .transfer
+            .filter(|_| description.usage.upload)
+            .map(|transfer| [queue_families.graphics, transfer]);
+
+        let mut create_info = ImageCreateInfo::default()
             .image_type(ImageType::TYPE_2D)
             .format(vulkan_format(description.format))
             .extent(Extent3D {
@@ -121,6 +127,12 @@ impl Image<VulkanRhi> for VulkanImage {
             .usage(vulkan_image_usage(description.usage))
             .sharing_mode(SharingMode::EXCLUSIVE)
             .initial_layout(ImageLayout::UNDEFINED);
+
+        if let Some(families) = &concurrent_families {
+            create_info = create_info
+                .sharing_mode(SharingMode::CONCURRENT)
+                .queue_family_indices(families);
+        }
 
         let handle = rollback!(
             unsafe { device.handle.create_image(&create_info, None) }.map_err(image_error)?,

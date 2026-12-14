@@ -211,6 +211,7 @@ impl<R: Rhi> Renderer<R> {
                     color_attachment: false,
                     depth_attachment: true,
                     copy_destination: false,
+                    upload: false,
                     sampled: false,
                     storage: false,
                 },

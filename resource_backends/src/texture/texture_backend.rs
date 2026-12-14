@@ -60,7 +60,8 @@ impl<R: Rhi> ResourceBackend for TextureBackend<R> {
             usage: ImageUsage {
                 color_attachment: false,
                 depth_attachment: false,
-                copy_destination: true,
+                copy_destination: false,
+                upload: true,
                 sampled: true,
                 storage: false,
             },
