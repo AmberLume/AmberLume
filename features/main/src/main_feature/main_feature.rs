@@ -4,7 +4,7 @@ use anyhow::Result;
 use gpu_layout::DrawIndexedIndirectCommand;
 use logger::info;
 use math::Offset2D;
-use render::{view_projection, FrameSnapshot, RenderFormats};
+use render::{FrameSnapshot, RenderFormats};
 use render_graph::{Context, DrawList, Feature, VirtualImage, VirtualSlice};
 use resources::ResourceReader;
 use rhi::{
@@ -20,6 +20,7 @@ pub struct MainFeature<R: Rhi> {
     target: VirtualImage,
     depth: VirtualImage,
 
+    camera: VirtualSlice,
     entities: VirtualSlice,
     positions: VirtualSlice,
     normal_tangents: VirtualSlice,
@@ -34,6 +35,7 @@ impl<R: Rhi> MainFeature<R> {
         reader: &dyn ResourceReader,
         target: VirtualImage,
         depth: VirtualImage,
+        camera: VirtualSlice,
         entities: VirtualSlice,
         positions: VirtualSlice,
         normal_tangents: VirtualSlice,
@@ -98,6 +100,7 @@ impl<R: Rhi> MainFeature<R> {
             target,
             depth,
 
+            camera,
             entities,
             positions,
             normal_tangents,
@@ -113,6 +116,7 @@ impl<R: Rhi> Feature<R, FrameSnapshot> for MainFeature<R> {
         let depth = context.image_scope.get_physical(self.depth);
         let size = target.size();
 
+        let camera = context.buffer_slice_scope.get_physical(self.camera);
         let entities = context.buffer_slice_scope.get_physical(self.entities);
         let draw_submeshes = context
             .buffer_slice_scope
@@ -143,6 +147,12 @@ impl<R: Rhi> Feature<R, FrameSnapshot> for MainFeature<R> {
             draw_count.offset(),
             draw_count.size(),
             BufferAccess::IndirectRead,
+        );
+        camera.buffer().access(
+            context.command_buffer,
+            camera.offset(),
+            camera.size(),
+            BufferAccess::GraphicsRead,
         );
         draw_submeshes.buffer().access(
             context.command_buffer,
@@ -176,14 +186,14 @@ impl<R: Rhi> Feature<R, FrameSnapshot> for MainFeature<R> {
         );
 
         let push_constants = MainPushConstants {
-            view_projection: view_projection(&context.snapshot.snapshot.camera, size),
+            camera: camera.buffer().address() + camera.offset(),
 
             entities: entities.buffer().address() + entities.offset(),
             draw_submeshes: draw_submeshes.buffer().address() + draw_submeshes.offset(),
             positions: positions.buffer().address() + positions.offset(),
             normal_tangents: normal_tangents.buffer().address() + normal_tangents.offset(),
 
-            _pad0: [0; 8],
+            _pad0: [0; 22],
         };
 
         let colors = [ColorAttachment {

@@ -1,7 +1,7 @@
 import "../../../../gpu_layout/assets/shaders/gpu_layout.slang";
 
 struct PushConstants {
-    float4x4 view_projection;
+    Ptr<Camera, Access.Read> camera;
 
     Ptr<Entity, Access.Read> entities;
     Ptr<DrawSubmesh, Access.Read> draw_submeshes;
@@ -25,7 +25,7 @@ VertexOutput main(uint vertex_index : SV_VulkanVertexID, uint instance_index : S
     float3 normal = push_constants.normal_tangents[vertex_index].normal;
 
     VertexOutput output;
-    output.position = mul(push_constants.view_projection, mul(entity.transform, float4(position, 1.0)));
+    output.position = mul(push_constants.camera.view_projection, mul(entity.transform, float4(position, 1.0)));
     output.normal = normalize(mul((float3x3)entity.transform, normal));
 
     return output;

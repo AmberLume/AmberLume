@@ -871,6 +871,19 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "aa9a19cbb55df58761df49b23516a86d432839add4af60fc256da840f66ed35b"
 
 [[package]]
+name = "frame_staging_feature"
+version = "0.0.1"
+dependencies = [
+ "anyhow",
+ "bytemuck",
+ "gpu_layout",
+ "logger",
+ "render",
+ "render_graph",
+ "rhi",
+]
+
+[[package]]
 name = "futures-core"
 version = "0.3.33"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2428,6 +2441,7 @@ dependencies = [
  "culling_feature",
  "depth_prepass_feature",
  "environment_feature",
+ "frame_staging_feature",
  "gpu_stores",
  "logger",
  "main_feature",

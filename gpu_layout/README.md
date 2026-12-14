@@ -26,6 +26,7 @@ Resource data as it lies in GPU memory: plain `#[repr(C)]` + `Pod` types, one pe
 | `skeleton` | `Skeleton`, `SkeletonBone` |
 | `animation` | `Animation`, `AnimationFrame` |
 | `entity` | `Entity` |
+| `camera` | `Camera`: the view-projection of the frame's camera |
 | `culling` | `CullingView`: the six planes of a view's frustum |
 | `draw` | `DrawIndexedIndirectCommand`, `DrawSubmesh`: one draw of one submesh by one entity |
 

@@ -24,6 +24,8 @@ pub struct VulkanPhysicalDevice {
     pub(crate) queue_families: QueueFamilies,
     pub(crate) extensions: Vec<&'static CStr>,
     pub(crate) draw_indirect_count: bool,
+    pub(crate) texture_compression_bc: bool,
+    pub(crate) texture_compression_astc_ldr: bool,
 }
 
 impl VulkanPhysicalDevice {
@@ -65,6 +67,9 @@ impl VulkanPhysicalDevice {
             let mut features = PhysicalDeviceFeatures2::default().push_next(&mut features_1_2);
             unsafe { instance.instance.handle.get_physical_device_features2(handle, &mut features) };
 
+            let texture_compression_bc = features.features.texture_compression_bc == vk::TRUE;
+            let texture_compression_astc_ldr = features.features.texture_compression_astc_ldr == vk::TRUE;
+
             info!("Physical device {} is suitable: {:?}, {:?}", name, kind, queue_families);
 
             physical_devices.push(Self {
@@ -77,6 +82,8 @@ impl VulkanPhysicalDevice {
                 queue_families,
                 extensions,
                 draw_indirect_count: features_1_2.draw_indirect_count == vk::TRUE,
+                texture_compression_bc,
+                texture_compression_astc_ldr,
             });
         }
 

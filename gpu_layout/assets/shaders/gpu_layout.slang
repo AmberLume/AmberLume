@@ -1,3 +1,7 @@
+struct Camera {
+    float4x4 view_projection;
+};
+
 struct CullingView {
     float4 frustum_planes[6];
 };

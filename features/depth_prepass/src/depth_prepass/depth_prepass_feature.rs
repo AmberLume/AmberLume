@@ -4,7 +4,7 @@ use anyhow::Result;
 use gpu_layout::DrawIndexedIndirectCommand;
 use logger::info;
 use math::Offset2D;
-use render::{FrameSnapshot, RenderFormats, view_projection};
+use render::{FrameSnapshot, RenderFormats};
 use render_graph::{Context, DrawList, Feature, VirtualImage, VirtualSlice};
 use resources::ResourceReader;
 use rhi::{Buffer, BufferAccess, ColorWriteMask, CompareOp, CullMode, DepthAttachment, FrontFace, Image, LoadOp, Pass, Pipeline, PipelineDescription, PipelineStage, PolygonMode, PrimitiveTopology, Rhi, SampleCount, ShaderStage, StoreOp};
@@ -15,6 +15,7 @@ pub struct DepthPrepassFeature<R: Rhi> {
 
     depth: VirtualImage,
 
+    camera: VirtualSlice,
     entities: VirtualSlice,
     positions: VirtualSlice,
     indices: VirtualSlice,
@@ -27,6 +28,7 @@ impl<R: Rhi> DepthPrepassFeature<R> {
         formats: &RenderFormats,
         reader: &dyn ResourceReader,
         depth: VirtualImage,
+        camera: VirtualSlice,
         entities: VirtualSlice,
         positions: VirtualSlice,
         indices: VirtualSlice,
@@ -80,6 +82,7 @@ impl<R: Rhi> DepthPrepassFeature<R> {
 
             depth,
 
+            camera,
             entities,
             positions,
             indices,
@@ -93,6 +96,7 @@ impl<R: Rhi> Feature<R, FrameSnapshot> for DepthPrepassFeature<R> {
         let depth = context.image_scope.get_physical(self.depth);
         let size = depth.size();
 
+        let camera = context.buffer_slice_scope.get_physical(self.camera);
         let entities = context.buffer_slice_scope.get_physical(self.entities);
         let draw_submeshes = context.buffer_slice_scope.get_physical(self.draw_list.draw_submeshes);
         let positions = context.buffer_slice_scope.get_physical(self.positions);
@@ -104,19 +108,20 @@ impl<R: Rhi> Feature<R, FrameSnapshot> for DepthPrepassFeature<R> {
 
         commands.buffer().access(context.command_buffer, commands.offset(), commands.size(), BufferAccess::IndirectRead);
         draw_count.buffer().access(context.command_buffer, draw_count.offset(), draw_count.size(), BufferAccess::IndirectRead);
+        camera.buffer().access(context.command_buffer, camera.offset(), camera.size(), BufferAccess::GraphicsRead);
         draw_submeshes.buffer().access(context.command_buffer, draw_submeshes.offset(), draw_submeshes.size(), BufferAccess::GraphicsRead);
         entities.buffer().access(context.command_buffer, entities.offset(), entities.size(), BufferAccess::GraphicsRead);
         positions.buffer().access(context.command_buffer, positions.offset(), positions.size(), BufferAccess::GraphicsRead);
         indices.buffer().access(context.command_buffer, indices.offset(), indices.size(), BufferAccess::IndexRead);
 
         let push_constants = DepthPrepassPushConstants {
-            view_projection: view_projection(&context.snapshot.snapshot.camera, size),
+            camera: camera.buffer().address() + camera.offset(),
 
             entities: entities.buffer().address() + entities.offset(),
             draw_submeshes: draw_submeshes.buffer().address() + draw_submeshes.offset(),
             positions: positions.buffer().address() + positions.offset(),
 
-            _pad0: [0; 10],
+            _pad0: [0; 24],
         };
 
         let depth = DepthAttachment {
