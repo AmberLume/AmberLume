@@ -10,6 +10,7 @@ pub(crate) struct EntityCommandsPushConstants {
     pub meshes: u64,
     pub submeshes: u64,
     pub submesh_bounds: u64,
+    pub materials: u64,
     pub commands: u64,
     pub draw_count: u64,
     pub draw_submeshes: u64,
@@ -17,5 +18,5 @@ pub(crate) struct EntityCommandsPushConstants {
     pub entity_count: u32,
     pub draw_capacity: u32,
 
-    pub _pad0: [u32; 14],
+    pub _pad0: [u32; 12],
 }

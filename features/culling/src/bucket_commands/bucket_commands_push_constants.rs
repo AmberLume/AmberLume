@@ -10,6 +10,7 @@ pub(crate) struct BucketCommandsPushConstants {
     pub meshes: u64,
     pub submeshes: u64,
     pub submesh_bounds: u64,
+    pub materials: u64,
     pub commands: u64,
     pub visible_submeshes: u64,
     pub visible_count: u64,
@@ -19,5 +20,5 @@ pub(crate) struct BucketCommandsPushConstants {
     pub command_count: u32,
     pub draw_capacity: u32,
 
-    pub _pad0: [u32; 11],
+    pub _pad0: [u32; 9],
 }

@@ -49,12 +49,12 @@ Three kinds of change, each with its own method and its own amount of work:
 ### Types
 
 ```rust
-RenderSettings { present_mode, hdr, render_scale, draws, compute_group_size, rhi, graph, limits, formats }
+RenderSettings { present_mode, hdr, render_scale, anisotropy, draws, compute_group_size, rhi, graph, limits, formats }
 RenderFormats { target, depth }
 ```
 
 - `attach` takes `&Surface` from [`surface`](../surface/README.md), `resize` takes an `Extent2D` from `math`. The renderer hands the surface to its backend as is.
-- `RenderSettings` is all the settings of the renderer, one object: what every backend understands (`present_mode`, `hdr`, `render_scale`) and the settings of the crates the renderer is made of, each type from the crate that uses it: `rhi: RhiSettings` from `rhi`, `graph: GraphSettings` from `render_graph`, `limits: ResourceBufferLimits` from `resource_buffers`. Feature settings join when the features do: `draws` is how many draws, an entity with one of its submeshes each, a frame holds; the features that build the indirect commands size their buffers by it. `compute_group_size` is how many threads a compute group of those features takes; it reaches their shaders as a specialization constant.
+- `RenderSettings` is all the settings of the renderer, one object: what every backend understands (`present_mode`, `hdr`, `render_scale`, `anisotropy`: the most anisotropic samples of the material sampler, a setting of graphics) and the settings of the crates the renderer is made of, each type from the crate that uses it: `rhi: RhiSettings` from `rhi`, `graph: GraphSettings` from `render_graph`, `limits: ResourceBufferLimits` from `resource_buffers`. Feature settings join when the features do: `draws` is how many draws, an entity with one of its submeshes each, a frame holds; the features that build the indirect commands size their buffers by it. `compute_group_size` is how many threads a compute group of those features takes; it reaches their shaders as a specialization constant.
 - `formats: RenderFormats` is this crate's own type: the renderer and the features that read it all depend on it. It holds the formats of the images the renderer describes, written once, by the engine: `target`, the image the frame is shown in, and `depth`, the depth of the scene. The renderer describes its images with them and asks the target for `target`; a feature that builds a pipeline gets the whole object and takes the format of its image's role. The pipelines are built before the target's size is known, when there is no physical image to ask, so the format comes from here, as the pipelines of UE take theirs from `FSceneTexturesConfig`.
 - `PresentMode`: `Fifo` (vsync), `Mailbox`, `Immediate`.
 

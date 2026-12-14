@@ -13,6 +13,7 @@ struct PushConstants {
     Ptr<Mesh, Access.Read> meshes;
     Ptr<Submesh, Access.Read> submeshes;
     Ptr<SubmeshBounds, Access.Read> submesh_bounds;
+    Ptr<Material, Access.Read> materials;
     Ptr<DrawIndexedIndirectCommand> commands;
     Ptr<VisibleSubmesh> visible_submeshes;
     Ptr<uint> visible_count;
@@ -41,6 +42,11 @@ void count_instances(uint3 id : SV_DispatchThreadID) {
     for (uint local = 0; local < mesh.submesh_count; local++) {
         uint slot = mesh.submesh_offset + local;
         Submesh submesh = push_constants.submeshes[slot];
+
+        if (!is_opaque(push_constants.materials[submesh.material_index])) {
+            continue;
+        }
+
         SubmeshBounds bounds = push_constants.submesh_bounds[submesh.bounds_index];
 
         float3 world_min;

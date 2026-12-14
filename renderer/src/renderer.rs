@@ -1,3 +1,4 @@
+use crate::samplers::samplers::Samplers;
 use anyhow::{Error, Result, anyhow};
 use culling_feature::{BucketCommandsFeature, EntityCommandsFeature};
 use depth_prepass_feature::DepthPrepassFeature;
@@ -33,6 +34,7 @@ pub struct Renderer<R: Rhi> {
     direct_storage: Original<R::DirectStorage>,
     atomic_writes: Original<R::AtomicWrites>,
     bindless: Original<R::Bindless>,
+    samplers: Samplers<R>,
     frame_ring: R::FrameRing,
     target: Option<R::Target>,
 
@@ -74,6 +76,11 @@ impl<R: Rhi> Renderer<R> {
             bindless.unwrap().destroy()
         );
 
+        let samplers = rollback!(
+            Samplers::<R>::create(&device, &bindless, settings.anisotropy)?,
+            samplers.destroy()
+        );
+
         let direct_storage = rollback!(
             Original::create(R::DirectStorage::create(&device, settings.rhi)?),
             if let Err(destroy_error) = direct_storage.unwrap().destroy() {
@@ -106,6 +113,7 @@ impl<R: Rhi> Renderer<R> {
             &settings,
             reader.as_ref(),
             &resource_buffers,
+            &samplers,
             target_image,
             &mut graph,
         )?;
@@ -165,6 +173,7 @@ impl<R: Rhi> Renderer<R> {
             direct_storage,
             atomic_writes,
             bindless,
+            samplers,
             frame_ring,
             target: None,
 
@@ -200,6 +209,7 @@ impl<R: Rhi> Renderer<R> {
         settings: &RenderSettings,
         reader: &dyn ResourceReader,
         resource_buffers: &ResourceBuffers<R>,
+        samplers: &Samplers<R>,
         target: VirtualImage,
         graph: &mut Graph<R, FrameSnapshot>,
     ) -> Result<()> {
@@ -225,8 +235,9 @@ impl<R: Rhi> Renderer<R> {
         let submeshes = graph.buffer_slice_scope().import("submeshes", resource_buffers.submeshes.duplicate("graph"));
         let submesh_bounds = graph.buffer_slice_scope().import("submesh bounds", resource_buffers.submesh_bounds.duplicate("graph"));
         let indices = graph.buffer_slice_scope().import("indices", resource_buffers.indices.duplicate("graph"));
+        let materials = graph.buffer_slice_scope().import("materials", resource_buffers.materials.duplicate("graph"));
         let positions = graph.buffer_slice_scope().import("positions", resource_buffers.positions.duplicate("graph"));
-        let normal_tangents = graph.buffer_slice_scope().import("normal tangents", resource_buffers.normal_tangents.duplicate("graph"));
+        let uvs = graph.buffer_slice_scope().import("uvs", resource_buffers.uvs.duplicate("graph"));
 
         let camera = graph.buffer_slice_scope().get_cpu_to_gpu_placeholder("camera");
         let entities = graph.buffer_slice_scope().get_cpu_to_gpu_placeholder("entities");
@@ -255,6 +266,7 @@ impl<R: Rhi> Renderer<R> {
                 mesh_table,
                 submeshes,
                 submesh_bounds,
+                materials,
                 draw_list,
             )?;
 
@@ -272,6 +284,7 @@ impl<R: Rhi> Renderer<R> {
                 mesh_table,
                 submeshes,
                 submesh_bounds,
+                materials,
                 draw_list,
             )?;
 
@@ -296,10 +309,13 @@ impl<R: Rhi> Renderer<R> {
             reader,
             target,
             depth,
+            samplers.linear_clamp(),
             camera,
             entities,
+            submeshes,
+            materials,
             positions,
-            normal_tangents,
+            uvs,
             indices,
             draw_list,
         )?);
@@ -420,6 +436,7 @@ impl<R: Rhi> Render for Renderer<R> {
             direct_storage,
             atomic_writes,
             bindless,
+            samplers,
             frame_ring,
             graph,
             resource_buffers,
@@ -435,6 +452,7 @@ impl<R: Rhi> Render for Renderer<R> {
         textures.destroy();
         atomic_writes.unwrap().destroy();
         resource_buffers.destroy();
+        samplers.destroy();
         bindless.unwrap().destroy();
 
         let frame_ring = frame_ring.destroy().map_err(Error::from);

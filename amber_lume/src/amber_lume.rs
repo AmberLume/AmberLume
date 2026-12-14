@@ -143,6 +143,7 @@ impl AmberLume {
             present_mode: PresentMode::Fifo,
             hdr: false,
             render_scale: 1.0,
+            anisotropy: 16.0,
             draws: limits.render.resource_limits.max_draw_calls,
             compute_group_size: limits.render.compute_group_size,
 

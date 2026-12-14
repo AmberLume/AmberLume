@@ -26,6 +26,25 @@ struct Submesh {
     uint bounds_index;
 };
 
+struct Material {
+    float4 base_color_factor;
+    float roughness_factor;
+    float metallic_factor;
+
+    uint color_texture_index;
+    uint normal_texture_index;
+    uint occlusion_roughness_metallic_texture_index;
+
+    uint flags;
+    float alpha_cutoff;
+
+    uint _pad0;
+};
+
+static const uint MATERIAL_FLAG_ALPHA_OPAQUE = 1 << 0;
+static const uint MATERIAL_FLAG_ALPHA_MASK = 1 << 1;
+static const uint MATERIAL_FLAG_ALPHA_BLEND = 1 << 2;
+
 struct SubmeshBounds {
     float3 min;
     float3 max;
@@ -33,6 +52,10 @@ struct SubmeshBounds {
 
 struct VertexPosition {
     float3 position;
+};
+
+struct VertexUv {
+    float2 uv;
 };
 
 struct VertexNormalTangent {

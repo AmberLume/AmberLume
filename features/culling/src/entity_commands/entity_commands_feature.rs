@@ -23,6 +23,7 @@ pub struct EntityCommandsFeature<R: Rhi> {
     meshes: VirtualSlice,
     submeshes: VirtualSlice,
     submesh_bounds: VirtualSlice,
+    materials: VirtualSlice,
     draw_list: DrawList,
 }
 
@@ -38,6 +39,7 @@ impl<R: Rhi> EntityCommandsFeature<R> {
         meshes: VirtualSlice,
         submeshes: VirtualSlice,
         submesh_bounds: VirtualSlice,
+        materials: VirtualSlice,
         draw_list: DrawList,
     ) -> Result<Self> {
         let description = ComputePipelineDescription {
@@ -69,6 +71,7 @@ impl<R: Rhi> EntityCommandsFeature<R> {
             meshes,
             submeshes,
             submesh_bounds,
+            materials,
             draw_list,
         })
     }
@@ -93,6 +96,7 @@ impl<R: Rhi> Feature<R, FrameSnapshot> for EntityCommandsFeature<R> {
         let meshes = context.buffer_slice_scope.get_physical(self.meshes);
         let submeshes = context.buffer_slice_scope.get_physical(self.submeshes);
         let submesh_bounds = context.buffer_slice_scope.get_physical(self.submesh_bounds);
+        let materials = context.buffer_slice_scope.get_physical(self.materials);
         let commands = context.buffer_slice_scope.get_physical(self.draw_list.commands);
         let draw_count = context.buffer_slice_scope.get_physical(self.draw_list.draw_count);
         let draw_submeshes = context.buffer_slice_scope.get_physical(self.draw_list.draw_submeshes);
@@ -112,6 +116,7 @@ impl<R: Rhi> Feature<R, FrameSnapshot> for EntityCommandsFeature<R> {
         meshes.buffer().access(context.command_buffer, meshes.offset(), meshes.size(), BufferAccess::ComputeRead);
         submeshes.buffer().access(context.command_buffer, submeshes.offset(), submeshes.size(), BufferAccess::ComputeRead);
         submesh_bounds.buffer().access(context.command_buffer, submesh_bounds.offset(), submesh_bounds.size(), BufferAccess::ComputeRead);
+        materials.buffer().access(context.command_buffer, materials.offset(), materials.size(), BufferAccess::ComputeRead);
         commands.buffer().access(context.command_buffer, commands.offset(), commands.size(), BufferAccess::ComputeWrite);
         draw_count.buffer().access(context.command_buffer, draw_count.offset(), draw_count.size(), BufferAccess::ComputeWrite);
         draw_submeshes.buffer().access(context.command_buffer, draw_submeshes.offset(), draw_submeshes.size(), BufferAccess::ComputeWrite);
@@ -122,6 +127,7 @@ impl<R: Rhi> Feature<R, FrameSnapshot> for EntityCommandsFeature<R> {
             meshes: meshes.buffer().address() + meshes.offset(),
             submeshes: submeshes.buffer().address() + submeshes.offset(),
             submesh_bounds: submesh_bounds.buffer().address() + submesh_bounds.offset(),
+            materials: materials.buffer().address() + materials.offset(),
             commands: commands.buffer().address() + commands.offset(),
             draw_count: draw_count.buffer().address() + draw_count.offset(),
             draw_submeshes: draw_submeshes.buffer().address() + draw_submeshes.offset(),
@@ -129,7 +135,7 @@ impl<R: Rhi> Feature<R, FrameSnapshot> for EntityCommandsFeature<R> {
             entity_count: records.len() as u32,
             draw_capacity: self.draws,
 
-            _pad0: [0; 14],
+            _pad0: [0; 12],
         };
 
         let pass = R::ComputePass::begin(context.command_buffer);

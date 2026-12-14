@@ -31,6 +31,7 @@ pub struct BucketCommandsFeature<R: Rhi> {
     meshes: VirtualSlice,
     submeshes: VirtualSlice,
     submesh_bounds: VirtualSlice,
+    materials: VirtualSlice,
     draw_list: DrawList,
     visible_submeshes: VirtualSlice,
     visible_count: VirtualSlice,
@@ -50,6 +51,7 @@ impl<R: Rhi> BucketCommandsFeature<R> {
         meshes: VirtualSlice,
         submeshes: VirtualSlice,
         submesh_bounds: VirtualSlice,
+        materials: VirtualSlice,
         draw_list: DrawList,
     ) -> Result<Self> {
         let code = reader.get_resource(shaders::BUCKET_COMMANDS.key)?;
@@ -127,6 +129,7 @@ impl<R: Rhi> BucketCommandsFeature<R> {
             meshes,
             submeshes,
             submesh_bounds,
+            materials,
             draw_list,
             visible_submeshes,
             visible_count,
@@ -158,6 +161,7 @@ impl<R: Rhi> Feature<R, FrameSnapshot> for BucketCommandsFeature<R> {
         let meshes = context.buffer_slice_scope.get_physical(self.meshes);
         let submeshes = context.buffer_slice_scope.get_physical(self.submeshes);
         let submesh_bounds = context.buffer_slice_scope.get_physical(self.submesh_bounds);
+        let materials = context.buffer_slice_scope.get_physical(self.materials);
         let commands = context
             .buffer_slice_scope
             .get_physical(self.draw_list.commands);
@@ -205,6 +209,7 @@ impl<R: Rhi> Feature<R, FrameSnapshot> for BucketCommandsFeature<R> {
             meshes: meshes.buffer().address() + meshes.offset(),
             submeshes: submeshes.buffer().address() + submeshes.offset(),
             submesh_bounds: submesh_bounds.buffer().address() + submesh_bounds.offset(),
+            materials: materials.buffer().address() + materials.offset(),
             commands: commands.buffer().address() + commands.offset(),
             visible_submeshes: visible_submeshes.buffer().address() + visible_submeshes.offset(),
             visible_count: visible_count.buffer().address() + visible_count.offset(),
@@ -214,7 +219,7 @@ impl<R: Rhi> Feature<R, FrameSnapshot> for BucketCommandsFeature<R> {
             command_count: self.command_count,
             draw_capacity: self.draws,
 
-            _pad0: [0; 11],
+            _pad0: [0; 9],
         };
 
         let pass = R::ComputePass::begin(context.command_buffer);
@@ -247,6 +252,12 @@ impl<R: Rhi> Feature<R, FrameSnapshot> for BucketCommandsFeature<R> {
             context.command_buffer,
             submesh_bounds.offset(),
             submesh_bounds.size(),
+            BufferAccess::ComputeRead,
+        );
+        materials.buffer().access(
+            context.command_buffer,
+            materials.offset(),
+            materials.size(),
             BufferAccess::ComputeRead,
         );
         commands.buffer().access(

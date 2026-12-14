@@ -11,6 +11,10 @@ void transform_aabb(float4x4 transform, float3 local_min, float3 local_max, out 
     transformed_max = center + extents;
 }
 
+bool is_opaque(Material material) {
+    return (material.flags & (MATERIAL_FLAG_ALPHA_OPAQUE | MATERIAL_FLAG_ALPHA_MASK)) != 0;
+}
+
 bool is_visible(CullingView view, float3 bounds_min, float3 bounds_max) {
     for (int i = 0; i < 6; i++) {
         float3 normal = view.frustum_planes[i].xyz;

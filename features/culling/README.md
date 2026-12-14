@@ -29,14 +29,14 @@ Culls the submeshes of a frame by the camera's frustum and builds the indirect c
 ## How
 
 ```rust
-let entity_commands = EntityCommandsFeature::<R>::create(&device, graph, settings.compute_group_size, settings.draws, reader, depth, entities, meshes, submeshes, submesh_bounds, draw_list)?;
+let entity_commands = EntityCommandsFeature::<R>::create(&device, graph, settings.compute_group_size, settings.draws, reader, depth, entities, meshes, submeshes, submesh_bounds, materials, draw_list)?;
 graph.add(entity_commands);
 
-let bucket_commands = BucketCommandsFeature::<R>::create(&device, graph, settings.compute_group_size, limits.submeshes, settings.draws, reader, depth, entities, meshes, submeshes, submesh_bounds, draw_list)?;
+let bucket_commands = BucketCommandsFeature::<R>::create(&device, graph, settings.compute_group_size, limits.submeshes, settings.draws, reader, depth, entities, meshes, submeshes, submesh_bounds, materials, draw_list)?;
 graph.add(bucket_commands);
 ```
 
-- The shaders lie in `assets/shaders/`: `entity_commands.shader`, `bucket_commands.shader` and the module they share, `culling.slang`. In it `transform_aabb` moves a box by a transform, and `is_visible` tests a box against a `CullingView` by its corner farthest along each plane's normal.
+- The shaders lie in `assets/shaders/`: `entity_commands.shader`, `bucket_commands.shader` and the module they share, `culling.slang`. In it `is_opaque` takes the submeshes of the main list by their material's alpha mode, `OPAQUE` and `MASK`, as legacy's main `CullRequest` accepts them, `transform_aabb` moves a box by a transform, and `is_visible` tests a box against a `CullingView` by its corner farthest along each plane's normal. A submesh of a `BLEND` material is skipped before its bounds are read: it will go through the transparent list.
 - `execute` of both builds a `CullingView` from the view-projection of the snapshot's camera for the size of `depth`, the one the drawing features use, and writes it into `culling_view`. Then it writes an `Entity` per entity of the snapshot into `entities` (the CPU-to-GPU heap).
 
 ### EntityCommandsFeature
@@ -44,7 +44,7 @@ graph.add(bucket_commands);
 - `create` reads `shaders/entity_commands.shader` and builds its compute pipeline, entry point `main`, with `compute_group_size` as specialization constant 0, the shader's `GROUP_SIZE`. Then it makes `culling_view` in the CPU-to-GPU heap from the buffer slice scope of the graph it gets.
 - `execute` reserves `commands`, `draw_count` and `draw_submeshes` in the GPU-only heap for `draws` draws and zeroes the commands and the draw count with `fill`, so the commands past the draw count are empty.
 - One dispatch, a thread per entity, `compute_group_size` to a group: the feature divides the entities by it. For each submesh of its mesh that passes the test it takes a slot from the draw count and writes there a command (`instance_count` 1, `first_instance` the slot) and a `DrawSubmesh` with the entity and the submesh. A slot past the capacity stops the thread.
-- Barriers are stated with `access` before the dispatch: the culling view, the entities, the mesh table, the submeshes and their bounds are read, the commands, the draw count and the draw submeshes are written.
+- Barriers are stated with `access` before the dispatch: the culling view, the entities, the mesh table, the submeshes, their bounds and the materials are read, the commands, the draw count and the draw submeshes are written.
 - `destroy` destroys the pipeline.
 
 ### BucketCommandsFeature
@@ -54,5 +54,5 @@ graph.add(bucket_commands);
 - `count_instances`, a thread per entity: for every submesh of its mesh that passes the test it takes a place in the list from `visible_count`; past `draws` the list is full and the thread stops. Then `InterlockedAdd` of 1 to `instance_count` of its command gives the count before it, its number in the slot, and the list gets `{entity, submesh, number}`. Only listed submeshes are counted, so the counts never add up past `draws`.
 - `build_commands`, one thread: walks the slots in order. A slot's `first_instance` is the sum of the counts before it; a slot with instances takes the index range and the vertex offset of its submesh, an empty one gets zeros.
 - `write_draw_submeshes`, a thread per place of the list: only the GPU knows the list's length, so it is dispatched for all `draws` places, and the threads past `visible_count` stop. Each writes a `DrawSubmesh` with the entity and the submesh at its slot's `first_instance` plus its number. It runs no test and reads no entities or meshes.
-- Barriers are stated with `access` before every dispatch: the first pass reads the culling view, the entities, the mesh table, the submeshes and their bounds and writes the commands and the list; the second waits for the counts of the first; the third reads the commands and the list and writes the draw submeshes.
+- Barriers are stated with `access` before every dispatch: the first pass reads the culling view, the entities, the mesh table, the submeshes, their bounds and the materials and writes the commands and the list; the second waits for the counts of the first; the third reads the commands and the list and writes the draw submeshes.
 - `destroy` destroys the three pipelines.

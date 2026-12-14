@@ -10,7 +10,7 @@ use resources::ResourceReader;
 use rhi::{
     Buffer, BufferAccess, ColorAttachment, ColorWriteMask, CompareOp, CullMode, DepthAttachment,
     FrontFace, Image, LoadOp, Pass, Pipeline, PipelineDescription, PipelineStage,
-    PolygonMode, PrimitiveTopology, Rhi, SampleCount, ShaderStage, StoreOp,
+    PolygonMode, PrimitiveTopology, Rhi, SampleCount, SamplerIndex, ShaderStage, StoreOp,
 };
 use utils::Original;
 
@@ -19,11 +19,14 @@ pub struct MainFeature<R: Rhi> {
 
     target: VirtualImage,
     depth: VirtualImage,
+    sampler: SamplerIndex,
 
     camera: VirtualSlice,
     entities: VirtualSlice,
+    submeshes: VirtualSlice,
+    materials: VirtualSlice,
     positions: VirtualSlice,
-    normal_tangents: VirtualSlice,
+    uvs: VirtualSlice,
     indices: VirtualSlice,
     draw_list: DrawList,
 }
@@ -35,10 +38,13 @@ impl<R: Rhi> MainFeature<R> {
         reader: &dyn ResourceReader,
         target: VirtualImage,
         depth: VirtualImage,
+        sampler: SamplerIndex,
         camera: VirtualSlice,
         entities: VirtualSlice,
+        submeshes: VirtualSlice,
+        materials: VirtualSlice,
         positions: VirtualSlice,
-        normal_tangents: VirtualSlice,
+        uvs: VirtualSlice,
         indices: VirtualSlice,
         draw_list: DrawList,
     ) -> Result<Self> {
@@ -99,11 +105,14 @@ impl<R: Rhi> MainFeature<R> {
 
             target,
             depth,
+            sampler,
 
             camera,
             entities,
+            submeshes,
+            materials,
             positions,
-            normal_tangents,
+            uvs,
             indices,
             draw_list,
         })
@@ -121,10 +130,10 @@ impl<R: Rhi> Feature<R, FrameSnapshot> for MainFeature<R> {
         let draw_submeshes = context
             .buffer_slice_scope
             .get_physical(self.draw_list.draw_submeshes);
+        let submeshes = context.buffer_slice_scope.get_physical(self.submeshes);
+        let materials = context.buffer_slice_scope.get_physical(self.materials);
         let positions = context.buffer_slice_scope.get_physical(self.positions);
-        let normal_tangents = context
-            .buffer_slice_scope
-            .get_physical(self.normal_tangents);
+        let uvs = context.buffer_slice_scope.get_physical(self.uvs);
         let indices = context.buffer_slice_scope.get_physical(self.indices);
         let commands = context
             .buffer_slice_scope
@@ -166,16 +175,28 @@ impl<R: Rhi> Feature<R, FrameSnapshot> for MainFeature<R> {
             entities.size(),
             BufferAccess::GraphicsRead,
         );
+        submeshes.buffer().access(
+            context.command_buffer,
+            submeshes.offset(),
+            submeshes.size(),
+            BufferAccess::GraphicsRead,
+        );
+        materials.buffer().access(
+            context.command_buffer,
+            materials.offset(),
+            materials.size(),
+            BufferAccess::GraphicsRead,
+        );
         positions.buffer().access(
             context.command_buffer,
             positions.offset(),
             positions.size(),
             BufferAccess::GraphicsRead,
         );
-        normal_tangents.buffer().access(
+        uvs.buffer().access(
             context.command_buffer,
-            normal_tangents.offset(),
-            normal_tangents.size(),
+            uvs.offset(),
+            uvs.size(),
             BufferAccess::GraphicsRead,
         );
         indices.buffer().access(
@@ -190,10 +211,14 @@ impl<R: Rhi> Feature<R, FrameSnapshot> for MainFeature<R> {
 
             entities: entities.buffer().address() + entities.offset(),
             draw_submeshes: draw_submeshes.buffer().address() + draw_submeshes.offset(),
+            submeshes: submeshes.buffer().address() + submeshes.offset(),
+            materials: materials.buffer().address() + materials.offset(),
             positions: positions.buffer().address() + positions.offset(),
-            normal_tangents: normal_tangents.buffer().address() + normal_tangents.offset(),
+            uvs: uvs.buffer().address() + uvs.offset(),
 
-            _pad0: [0; 22],
+            sampler: self.sampler.index,
+
+            _pad0: [0; 17],
         };
 
         let colors = [ColorAttachment {
