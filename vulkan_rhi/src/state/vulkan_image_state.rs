@@ -56,6 +56,12 @@ impl VulkanImageState {
         stage: PipelineStageFlags2::COPY,
     };
 
+    pub const UPLOADED: Self = Self {
+        layout: ImageLayout::SHADER_READ_ONLY_OPTIMAL,
+        access: AccessFlags2::NONE,
+        stage: PipelineStageFlags2::NONE,
+    };
+
     pub const GRAPHICS_SAMPLED: Self = Self {
         layout: ImageLayout::SHADER_READ_ONLY_OPTIMAL,
         access: AccessFlags2::SHADER_SAMPLED_READ,

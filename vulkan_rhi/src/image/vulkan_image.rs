@@ -19,7 +19,7 @@ use gpu_allocator::vulkan::{Allocation, AllocationCreateDesc, AllocationScheme};
 use math::Extent2D;
 use rhi::{Format, Image, ImageAccess, ImageDescription, ImageError};
 use rollback::rollback;
-use utils::{Duplicate, Original};
+use utils::Duplicate;
 
 pub struct VulkanImage {
     pub(crate) device: Duplicate<VulkanDevice>,
@@ -102,7 +102,7 @@ impl VulkanImage {
 impl Image<VulkanRhi> for VulkanImage {
     #[rollback]
     fn create(
-        device: &Original<VulkanDevice>,
+        device: &Duplicate<VulkanDevice>,
         description: ImageDescription,
         label: &str,
     ) -> Result<Self, ImageError> {

@@ -8,7 +8,7 @@ use main_feature::MainFeature;
 use math::Extent2D;
 use render::{FrameSnapshot, Render, RenderFormats, RenderSettings};
 use render_graph::{DrawList, Graph, ImageBlueprint, ImageSize, VirtualImage};
-use resource_backends::MeshBackend;
+use resource_backends::{MaterialBackend, MeshBackend, TextureBackend};
 use resource_buffers::ResourceBuffers;
 use resources::ResourceReader;
 use rhi::{
@@ -40,6 +40,8 @@ pub struct Renderer<R: Rhi> {
     target_image: VirtualImage,
 
     resource_buffers: ResourceBuffers<R>,
+    textures: GpuStore<TextureBackend<R>>,
+    materials: GpuStore<MaterialBackend<R>>,
     meshes: GpuStore<MeshBackend<R>>,
 }
 
@@ -49,6 +51,8 @@ impl<R: Rhi> Renderer<R> {
         settings: RenderSettings,
         reader: Arc<dyn ResourceReader>,
         meshes: Duplicate<Store>,
+        materials: Duplicate<Store>,
+        textures: Duplicate<Store>,
     ) -> Result<Self> {
         let rhi = rollback!(R::create(settings.rhi)?, rhi.destroy());
 
@@ -110,14 +114,39 @@ impl<R: Rhi> Renderer<R> {
             atomic_writes.unwrap().destroy()
         );
 
+        let texture_backend = TextureBackend::create(
+            device.duplicate("texture backend"),
+            direct_storage.duplicate("texture backend"),
+            bindless.duplicate("texture backend"),
+        );
+
+        let material_backend = MaterialBackend::create(
+            atomic_writes.duplicate("material backend"),
+            &settings.limits,
+            textures.duplicate("material backend"),
+            &resource_buffers,
+        );
+
         let mesh_backend = MeshBackend::create(
             direct_storage.duplicate("mesh backend"),
             atomic_writes.duplicate("mesh backend"),
             &settings.limits,
+            materials.duplicate("mesh backend"),
             &resource_buffers,
         );
 
-        let meshes = GpuStore::create(settings.rhi.frames_in_flight, 2, reader, meshes, mesh_backend);
+        let textures = rollback!(
+            GpuStore::create(settings.rhi.frames_in_flight, 2, reader.clone(), textures, texture_backend),
+            textures.destroy()
+        );
+        let materials = rollback!(
+            GpuStore::create(settings.rhi.frames_in_flight, 2, reader.clone(), materials, material_backend),
+            materials.destroy()
+        );
+        let meshes = rollback!(
+            GpuStore::create(settings.rhi.frames_in_flight, 2, reader, meshes, mesh_backend),
+            meshes.destroy()
+        );
 
         info!(
             "Renderer created: {} ({:?})",
@@ -143,6 +172,8 @@ impl<R: Rhi> Renderer<R> {
             target_image,
 
             resource_buffers,
+            textures,
+            materials,
             meshes,
         })
     }
@@ -345,6 +376,8 @@ impl<R: Rhi> Render for Renderer<R> {
         let frame = self.frame_ring.acquire(snapshot.frame_number)?;
 
         self.meshes.update(snapshot.frame_number);
+        self.materials.update(snapshot.frame_number);
+        self.textures.update(snapshot.frame_number);
 
         let Some(image) = target.acquire_next_image()? else {
             return Ok(());
@@ -359,7 +392,7 @@ impl<R: Rhi> Render for Renderer<R> {
         self.bindless.bind(command_buffer);
         self.atomic_writes.flush(command_buffer);
 
-        self.graph.image_scope().set_target_size(&self.device, image.image().size())?;
+        self.graph.image_scope().set_target_size(image.image().size())?;
         self.graph.image_scope().bind(self.target_image, image.image().duplicate("image scope"));
 
         self.graph.execute(command_buffer, &snapshot)?;
@@ -384,12 +417,16 @@ impl<R: Rhi> Render for Renderer<R> {
             frame_ring,
             graph,
             resource_buffers,
+            textures,
+            materials,
             meshes,
             ..
         } = *self;
 
         graph.destroy();
         meshes.destroy();
+        materials.destroy();
+        textures.destroy();
         atomic_writes.unwrap().destroy();
         resource_buffers.destroy();
         bindless.unwrap().destroy();

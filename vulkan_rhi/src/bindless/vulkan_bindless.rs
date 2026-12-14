@@ -1,7 +1,5 @@
 use crate::bindless::bindless_error::bindless_error;
-use crate::bindless::bindless_indices::BindlessIndices;
 use crate::bindless::bindless_layout_handle::BindlessLayoutHandle;
-use crate::bindless::index_allocator::IndexAllocator;
 use crate::command::vulkan_command_buffer::VulkanCommandBuffer;
 use crate::device::vulkan_device::VulkanDevice;
 use crate::image::vulkan_image::VulkanImage;
@@ -23,9 +21,7 @@ pub struct VulkanBindless {
     device: Duplicate<VulkanDevice>,
 
     pool: DescriptorPool,
-    set: DescriptorSet,
-
-    indices: Mutex<BindlessIndices>,
+    descriptor_set: Mutex<DescriptorSet>,
 }
 
 impl Bindless<VulkanRhi> for VulkanBindless {
@@ -73,12 +69,6 @@ impl Bindless<VulkanRhi> for VulkanBindless {
         device.name(pool, "bindless pool");
         device.name(set, "bindless set");
 
-        let indices = BindlessIndices {
-            samplers: IndexAllocator::create(limits.samplers),
-            sampled_images: IndexAllocator::create(limits.sampled_images),
-            storage_images: IndexAllocator::create(limits.storage_images),
-        };
-
         info!(
             "Bindless created: {} samplers, {} sampled images, {} storage images",
             limits.samplers, limits.sampled_images, limits.storage_images
@@ -88,123 +78,75 @@ impl Bindless<VulkanRhi> for VulkanBindless {
             device: device.duplicate("bindless"),
 
             pool,
-            set,
-
-            indices: Mutex::new(indices),
+            descriptor_set: Mutex::new(set),
         })
     }
 
-    fn bind_sampled(&self, image: &VulkanImage) -> Result<SampledImageIndex, BindlessError> {
-        let mut indices = self.indices.lock();
-
-        let index = indices
-            .sampled_images
-            .acquire()
-            .ok_or(BindlessError::OutOfIndices("sampled images"))?;
+    fn bind_sampled(&self, image: &VulkanImage, index: SampledImageIndex) {
+        let set = self.descriptor_set.lock();
 
         let image_infos = [DescriptorImageInfo::default()
             .image_view(image.view)
             .image_layout(VulkanImageState::GRAPHICS_SAMPLED.layout)];
         let write = WriteDescriptorSet::default()
-            .dst_set(self.set)
+            .dst_set(*set)
             .dst_binding(BindlessLayoutHandle::SAMPLED_IMAGES)
-            .dst_array_element(index)
+            .dst_array_element(index.index)
             .descriptor_type(DescriptorType::SAMPLED_IMAGE)
             .image_info(&image_infos);
 
         unsafe { self.device.handle.update_descriptor_sets(&[write], &[]) };
-
-        Ok(SampledImageIndex { index })
     }
 
-    fn bind_sampled_mip(
-        &self,
-        image: &VulkanImage,
-        mip: u32,
-    ) -> Result<SampledImageIndex, BindlessError> {
-        let mut indices = self.indices.lock();
-
-        let index = indices
-            .sampled_images
-            .acquire()
-            .ok_or(BindlessError::OutOfIndices("sampled images"))?;
+    fn bind_sampled_mip(&self, image: &VulkanImage, mip: u32, index: SampledImageIndex) {
+        let descriptor_set = self.descriptor_set.lock();
 
         let image_infos = [DescriptorImageInfo::default()
             .image_view(image.mip_views[mip as usize])
             .image_layout(VulkanImageState::GRAPHICS_SAMPLED.layout)];
         let write = WriteDescriptorSet::default()
-            .dst_set(self.set)
+            .dst_set(*descriptor_set)
             .dst_binding(BindlessLayoutHandle::SAMPLED_IMAGES)
-            .dst_array_element(index)
+            .dst_array_element(index.index)
             .descriptor_type(DescriptorType::SAMPLED_IMAGE)
             .image_info(&image_infos);
 
         unsafe { self.device.handle.update_descriptor_sets(&[write], &[]) };
-
-        Ok(SampledImageIndex { index })
     }
 
-    fn bind_storage(
-        &self,
-        image: &VulkanImage,
-        mip: u32,
-    ) -> Result<StorageImageIndex, BindlessError> {
-        let mut indices = self.indices.lock();
-
-        let index = indices
-            .storage_images
-            .acquire()
-            .ok_or(BindlessError::OutOfIndices("storage images"))?;
+    fn bind_storage(&self, image: &VulkanImage, mip: u32, index: StorageImageIndex) {
+        let descriptor_set = self.descriptor_set.lock();
 
         let image_infos = [DescriptorImageInfo::default()
             .image_view(image.mip_views[mip as usize])
             .image_layout(VulkanImageState::COMPUTE_STORAGE.layout)];
         let write = WriteDescriptorSet::default()
-            .dst_set(self.set)
+            .dst_set(*descriptor_set)
             .dst_binding(BindlessLayoutHandle::STORAGE_IMAGES)
-            .dst_array_element(index)
+            .dst_array_element(index.index)
             .descriptor_type(DescriptorType::STORAGE_IMAGE)
             .image_info(&image_infos);
 
         unsafe { self.device.handle.update_descriptor_sets(&[write], &[]) };
-
-        Ok(StorageImageIndex { index })
     }
 
-    fn bind_sampler(&self, sampler: &VulkanSampler) -> Result<SamplerIndex, BindlessError> {
-        let mut indices = self.indices.lock();
-
-        let index = indices
-            .samplers
-            .acquire()
-            .ok_or(BindlessError::OutOfIndices("samplers"))?;
+    fn bind_sampler(&self, sampler: &VulkanSampler, index: SamplerIndex) {
+        let descriptor_set = self.descriptor_set.lock();
 
         let image_infos = [DescriptorImageInfo::default().sampler(sampler.handle)];
         let write = WriteDescriptorSet::default()
-            .dst_set(self.set)
+            .dst_set(*descriptor_set)
             .dst_binding(BindlessLayoutHandle::SAMPLERS)
-            .dst_array_element(index)
+            .dst_array_element(index.index)
             .descriptor_type(DescriptorType::SAMPLER)
             .image_info(&image_infos);
 
         unsafe { self.device.handle.update_descriptor_sets(&[write], &[]) };
-
-        Ok(SamplerIndex { index })
-    }
-
-    fn release_sampled(&self, index: SampledImageIndex) {
-        self.indices.lock().sampled_images.release(index.index);
-    }
-
-    fn release_storage(&self, index: StorageImageIndex) {
-        self.indices.lock().storage_images.release(index.index);
-    }
-
-    fn release_sampler(&self, index: SamplerIndex) {
-        self.indices.lock().samplers.release(index.index);
     }
 
     fn bind(&self, command_buffer: &mut VulkanCommandBuffer) {
+        let descriptor_set = *self.descriptor_set.lock();
+
         for bind_point in [PipelineBindPoint::GRAPHICS, PipelineBindPoint::COMPUTE] {
             unsafe {
                 self.device.handle.cmd_bind_descriptor_sets(
@@ -212,7 +154,7 @@ impl Bindless<VulkanRhi> for VulkanBindless {
                     bind_point,
                     self.device.pipeline_layout.handle,
                     0,
-                    &[self.set],
+                    &[descriptor_set],
                     &[],
                 )
             };

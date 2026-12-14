@@ -1,6 +1,6 @@
 use crate::mesh::mesh_placement::MeshPlacement;
 use crate::range_allocator::range_allocator::RangeAllocator;
-use anyhow::{bail, Result};
+use anyhow::Result;
 use bytemuck::{bytes_of, cast_slice, from_bytes};
 use dashmap::DashMap;
 use gpu_layout::Mesh;
@@ -16,15 +16,18 @@ use resource_buffers::ResourceBuffers;
 use resource_data::chunk::chunk;
 use resource_data::mesh_layout::MeshLayout;
 use resource_data::submesh_layout::SubmeshLayout;
+use rollback::rollback;
 use rhi::AtomicWrites;
 use rhi::DirectStorage;
 use rhi::Rhi;
-use stores::ResourceId;
+use stores::{ResourceId, Store};
 use utils::Duplicate;
 
 pub struct MeshBackend<R: Rhi> {
     direct_storage: Duplicate<R::DirectStorage>,
     atomic_writes: Duplicate<R::AtomicWrites>,
+
+    materials: Duplicate<Store>,
 
     meshes: Duplicate<R::Buffer>,
     submeshes: Duplicate<R::Buffer>,
@@ -48,6 +51,7 @@ impl<R: Rhi> MeshBackend<R> {
         direct_storage: Duplicate<R::DirectStorage>,
         atomic_writes: Duplicate<R::AtomicWrites>,
         limits: &ResourceBufferLimits,
+        materials: Duplicate<Store>,
         resource_buffers: &ResourceBuffers<R>,
     ) -> Self {
         let meshes = resource_buffers.meshes.duplicate("mesh backend");
@@ -63,6 +67,8 @@ impl<R: Rhi> MeshBackend<R> {
         Self {
             direct_storage,
             atomic_writes,
+
+            materials,
 
             meshes,
             submeshes: resource_buffers.submeshes.duplicate("mesh backend"),
@@ -84,103 +90,92 @@ impl<R: Rhi> MeshBackend<R> {
 }
 
 impl<R: Rhi> ResourceBackend for MeshBackend<R> {
+    #[rollback]
     fn write(&self, id: ResourceId, bytes: &'static [u8]) -> Result<()> {
         let layout = from_bytes::<MeshLayout>(&bytes[..size_of::<MeshLayout>()]);
         let table = chunk::<SubmeshLayout>(bytes, layout.submeshes_offset, layout.submesh_count);
 
-        let submeshes = self.submesh_allocator.allocate(layout.submesh_count);
-        let submesh_bounds = self.submesh_bounds_allocator.allocate(layout.submesh_count);
-        let indices = self.index_allocator.allocate(layout.index_count);
-        let vertices = self.vertex_allocator.allocate(layout.vertex_count);
-        let uvs = self.uv_allocator.allocate(layout.vertex_count);
+        let materials = table
+            .iter()
+            .map(|submesh| self.materials.load(submesh.material.value))
+            .collect::<Result<Vec<_>, _>>()?;
 
-        let (submeshes, submesh_bounds, indices, vertices, uvs) = match (submeshes, submesh_bounds, indices, vertices, uvs) {
-            (Ok(submeshes), Ok(submesh_bounds), Ok(indices), Ok(vertices), Ok(uvs)) => (submeshes, submesh_bounds, indices, vertices, uvs),
-            (submeshes, submesh_bounds, indices, vertices, uvs) => {
-                if let Ok(submeshes) = submeshes {
-                    self.submesh_allocator.release(submeshes);
-                }
-                if let Ok(submesh_bounds) = submesh_bounds {
-                    self.submesh_bounds_allocator.release(submesh_bounds);
-                }
-                if let Ok(indices) = indices {
-                    self.index_allocator.release(indices);
-                }
-                if let Ok(vertices) = vertices {
-                    self.vertex_allocator.release(vertices);
-                }
-                if let Ok(uvs) = uvs {
-                    self.uv_allocator.release(uvs);
-                }
-
-                bail!(
-                    "Failed to allocate mesh: {} submeshes, {} indices, {} vertices",
-                    layout.submesh_count, layout.index_count, layout.vertex_count,
-                );
-            }
-        };
-
-        let placement = MeshPlacement {
-            submeshes,
-            submesh_bounds,
-            indices,
-            vertices,
-            uvs,
-        };
-
-        self.placements.insert(id, placement);
+        let submeshes = rollback!(
+            self.submesh_allocator.allocate(layout.submesh_count)?,
+            self.submesh_allocator.release(submeshes)
+        );
+        let submesh_bounds = rollback!(
+            self.submesh_bounds_allocator.allocate(layout.submesh_count)?,
+            self.submesh_bounds_allocator.release(submesh_bounds)
+        );
+        let indices = rollback!(
+            self.index_allocator.allocate(layout.index_count)?,
+            self.index_allocator.release(indices)
+        );
+        let vertices = rollback!(
+            self.vertex_allocator.allocate(layout.vertex_count)?,
+            self.vertex_allocator.release(vertices)
+        );
+        let uvs = rollback!(
+            self.uv_allocator.allocate(layout.vertex_count)?,
+            self.uv_allocator.release(uvs)
+        );
 
         let records = (submesh_bounds.offset..)
             .zip(table)
-            .map(|(bounds_index, submesh)| {
+            .zip(&materials)
+            .map(|((bounds_index, submesh), material)| {
                 Submesh::create(
                     submesh.index_count,
                     indices.offset + submesh.index_offset,
                     vertices.offset + submesh.vertex_offset,
                     uvs.offset + submesh.vertex_offset,
-                    0,
+                    material.id.index,
                     bounds_index,
                 )
             })
             .collect::<Vec<_>>();
 
-        let index_token = self.direct_storage.write_buffer(
-            &bytes[layout.indices_offset as usize..][..layout.index_count as usize * size_of::<u32>()],
-            &self.indices,
-            indices.offset as u64 * size_of::<u32>() as u64,
-        );
-        let vertex_position_token = self.direct_storage.write_buffer(
-            &bytes[layout.positions_offset as usize..][..layout.vertex_count as usize * size_of::<VertexPosition>()],
-            &self.positions,
-            vertices.offset as u64 * size_of::<VertexPosition>() as u64,
-        );
-        let vertex_normal_tangent_token = self.direct_storage.write_buffer(
-            &bytes[layout.normal_tangents_offset as usize..][..layout.vertex_count as usize * size_of::<VertexNormalTangent>()],
-            &self.normal_tangents,
-            vertices.offset as u64 * size_of::<VertexNormalTangent>() as u64,
-        );
-        let vertex_uv_token = self.direct_storage.write_buffer(
-            &bytes[layout.uvs_offset as usize..][..layout.vertex_count as usize * size_of::<VertexUv>()],
-            &self.uvs,
-            uvs.offset as u64 * size_of::<VertexUv>() as u64,
-        );
-        let submesh_bounds_token = self.direct_storage.write_buffer(
-            &bytes[layout.submesh_bounds_offset as usize..][..layout.submesh_count as usize * size_of::<SubmeshBounds>()],
-            &self.submesh_bounds,
-            submesh_bounds.offset as u64 * size_of::<SubmeshBounds>() as u64,
-        );
-        let submesh_token = self.direct_storage.write_buffer(
-            cast_slice::<Submesh, u8>(&records).to_vec(),
-            &self.submeshes,
-            submeshes.offset as u64 * size_of::<Submesh>() as u64,
-        );
+        let tokens = [
+            self.direct_storage.write_buffer(
+                &bytes[layout.indices_offset as usize..][..layout.index_count as usize * size_of::<u32>()],
+                &self.indices,
+                indices.offset as u64 * size_of::<u32>() as u64,
+            ),
+            self.direct_storage.write_buffer(
+                &bytes[layout.positions_offset as usize..][..layout.vertex_count as usize * size_of::<VertexPosition>()],
+                &self.positions,
+                vertices.offset as u64 * size_of::<VertexPosition>() as u64,
+            ),
+            self.direct_storage.write_buffer(
+                &bytes[layout.normal_tangents_offset as usize..][..layout.vertex_count as usize * size_of::<VertexNormalTangent>()],
+                &self.normal_tangents,
+                vertices.offset as u64 * size_of::<VertexNormalTangent>() as u64,
+            ),
+            self.direct_storage.write_buffer(
+                &bytes[layout.uvs_offset as usize..][..layout.vertex_count as usize * size_of::<VertexUv>()],
+                &self.uvs,
+                uvs.offset as u64 * size_of::<VertexUv>() as u64,
+            ),
+            self.direct_storage.write_buffer(
+                &bytes[layout.submesh_bounds_offset as usize..][..layout.submesh_count as usize * size_of::<SubmeshBounds>()],
+                &self.submesh_bounds,
+                submesh_bounds.offset as u64 * size_of::<SubmeshBounds>() as u64,
+            ),
+            self.direct_storage.write_buffer(
+                cast_slice::<Submesh, u8>(&records).to_vec(),
+                &self.submeshes,
+                submeshes.offset as u64 * size_of::<Submesh>() as u64,
+            ),
+        ];
 
-        self.direct_storage.wait(index_token)?;
-        self.direct_storage.wait(vertex_position_token)?;
-        self.direct_storage.wait(vertex_normal_tangent_token)?;
-        self.direct_storage.wait(vertex_uv_token)?;
-        self.direct_storage.wait(submesh_bounds_token)?;
-        self.direct_storage.wait(submesh_token)?;
+        for token in tokens {
+            self.direct_storage.wait(token)?;
+        }
+
+        for material in &materials {
+            material.wait()?;
+        }
 
         let record = Mesh::create(submeshes.offset, submeshes.size);
 
@@ -189,6 +184,17 @@ impl<R: Rhi> ResourceBackend for MeshBackend<R> {
             &self.meshes,
             id.index as u64 * size_of::<Mesh>() as u64,
         );
+
+        self.placements.insert(id, MeshPlacement {
+            submeshes,
+            submesh_bounds,
+            indices,
+            vertices,
+            uvs,
+
+            materials,
+        });
+
         info!("Uploaded mesh: index: {}, data: {:?}", id.index, record);
 
         Ok(())
@@ -204,7 +210,11 @@ impl<R: Rhi> ResourceBackend for MeshBackend<R> {
             self.vertex_allocator.release(placement.vertices);
             self.uv_allocator.release(placement.uvs);
 
-            info!("Destroyed mesh: index: {}", id.index);
+            info!(
+                "Destroyed mesh: index: {}, materials: {:?}",
+                id.index,
+                placement.materials.iter().map(|material| material.id.index).collect::<Vec<_>>(),
+            );
         }
     }
 

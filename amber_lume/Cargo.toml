@@ -24,6 +24,7 @@ render = { path = "../render" }
 renderer = { path = "../renderer" }
 render_graph = { path = "../render_graph" }
 rhi = { path = "../rhi" }
+rollback = { path = "../rollback" }
 vulkan_rhi = { path = "../vulkan_rhi" }
 stores = { path = "../stores" }
 resource_buffers = { path = "../resource_buffers" }
