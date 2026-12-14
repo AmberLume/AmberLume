@@ -22,7 +22,7 @@ use gpu::ResourceContext;
 use crate::legacy_render::state::render_state::RenderState;
 use gpu::RenderTarget;
 use gpu::SurfaceRenderTarget;
-use resources::AlpacaLibrary;
+use resources::{AlpacaLibrary, ResourceReader};
 use gpu::BindingLayout;
 use resources::SceneLoader;
 use pipeline_store::PipelineStore;
@@ -52,8 +52,10 @@ use crate::world::unique::world_time_unique::WorldTimeUnique;
 use crate::rhi::rhi_settings::rhi_settings;
 use renderer::Renderer;
 use render_graph::GraphSettings;
-use render::{FrameSnapshot, PresentMode, Render, RenderSettings};
+use render::{FrameSnapshot, PresentMode, Render, RenderFormats, RenderSettings};
 use resource_buffers::ResourceBufferLimits;
+use rhi::Format;
+use rollback::rollback;
 use settings::RenderKind;
 use stores::Store;
 use gpu_layout::Mesh;
@@ -81,6 +83,8 @@ pub struct AmberLume {
     renderer: Option<LegacyRender>,
     render: Option<Box<dyn Render>>,
     meshes: Option<Original<Store>>,
+    materials: Option<Original<Store>>,
+    textures: Option<Original<Store>>,
 
     binding_layout: Arc<BindingLayout>,
 
@@ -125,21 +129,28 @@ impl AmberLume {
         let resource_buffer_limits = ResourceBufferLimits {
             meshes: limits.render.resource_limits.max_meshes,
             submeshes: limits.render.resource_limits.max_submeshes,
+            materials: limits.render.resource_limits.max_materials,
             submesh_bounds: limits.render.resource_limits.max_submesh_bounds,
             indices: limits.render.resource_limits.max_indices,
             vertices: limits.render.resource_limits.max_vertices,
             uvs: limits.render.resource_limits.max_vertex_uvs,
         };
+        let render_formats = RenderFormats {
+            target: Format::Bgra8UnormSrgb,
+            depth: Format::D32Float,
+        };
         let render_settings = RenderSettings {
             present_mode: PresentMode::Fifo,
             hdr: false,
             render_scale: 1.0,
+            anisotropy: 16.0,
             draws: limits.render.resource_limits.max_draw_calls,
             compute_group_size: limits.render.compute_group_size,
 
             rhi: rhi_settings,
             graph: graph_settings,
             limits: resource_buffer_limits,
+            formats: render_formats,
         };
 
         let context_profile = ContextProfile::from(display_handle, layers, validation_features)?;
@@ -238,22 +249,22 @@ impl AmberLume {
             limits.render.profiler_limits.max_gpu_zones,
         )?);
 
-        let (render, meshes): (Option<Box<dyn Render>>, Option<Original<Store>>) = match engine_settings.render_kind {
+        let (render, meshes, materials, textures): (
+            Option<Box<dyn Render>>,
+            Option<Original<Store>>,
+            Option<Original<Store>>,
+            Option<Original<Store>>,
+        ) = match engine_settings.render_kind {
             RenderKind::Vulkan => {
-                let meshes = Original::create(Store::create(Mesh::DEFAULT_INDEX + 1, render_settings.limits.meshes - 1));
+                let (renderer, meshes, materials, textures) = Self::create_vulkan_render(
+                    render_settings,
+                    resource_reader,
+                    limits.render.resource_limits.max_texture_descriptors,
+                )?;
 
-                let renderer = match Renderer::<VulkanRhi>::create(render_settings, resource_reader, meshes.duplicate("renderer")) {
-                    Ok(renderer) => renderer,
-                    Err(error) => {
-                        meshes.unwrap().destroy();
-
-                        return Err(error);
-                    }
-                };
-                
-                (Some(Box::new(renderer)), Some(meshes))
+                (Some(renderer), Some(meshes), Some(materials), Some(textures))
             },
-            RenderKind::Legacy => (None, None),
+            RenderKind::Legacy => (None, None, None, None),
         };
 
         world.add_unique(ResourceResolverUnique::new(
@@ -285,6 +296,8 @@ impl AmberLume {
             renderer: None,
             render,
             meshes,
+            materials,
+            textures,
 
             binding_layout,
 
@@ -301,6 +314,36 @@ impl AmberLume {
             deferred_destroy,
             is_paused: AtomicBool::new(false),
         })
+    }
+
+    #[rollback]
+    fn create_vulkan_render(
+        render_settings: RenderSettings,
+        resource_reader: Arc<dyn ResourceReader>,
+        max_textures: u32,
+    ) -> Result<(Box<dyn Render>, Original<Store>, Original<Store>, Original<Store>)> {
+        let meshes = rollback!(
+            Original::create(Store::create(Mesh::DEFAULT_INDEX + 1, render_settings.limits.meshes - 1)),
+            meshes.unwrap().destroy()
+        );
+        let materials = rollback!(
+            Original::create(Store::create(0, render_settings.limits.materials)),
+            materials.unwrap().destroy()
+        );
+        let textures = rollback!(
+            Original::create(Store::create(0, max_textures)),
+            textures.unwrap().destroy()
+        );
+
+        let renderer = Renderer::<VulkanRhi>::create(
+            render_settings,
+            resource_reader,
+            meshes.duplicate("renderer"),
+            materials.duplicate("renderer"),
+            textures.duplicate("renderer"),
+        )?;
+
+        Ok((Box::new(renderer), meshes, materials, textures))
     }
 
     pub fn settings_handler(&self) -> &EngineSettingsHandler {
@@ -558,6 +601,14 @@ impl AmberLume {
 
         if let Some(meshes) = self.meshes.take() {
             meshes.unwrap().destroy();
+        }
+
+        if let Some(materials) = self.materials.take() {
+            materials.unwrap().destroy();
+        }
+
+        if let Some(textures) = self.textures.take() {
+            textures.unwrap().destroy();
         }
 
         if let Some(render_state) = self.render_state {

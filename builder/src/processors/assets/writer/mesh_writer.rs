@@ -6,7 +6,7 @@ use resource_data::submesh_layout::SubmeshLayout;
 use crate::dispatcher::Dispatcher;
 use crate::processors::assets::writer::material_writer::write_material_data;
 use std::sync::Arc;
-use anyhow::{bail, Context, Result};
+use anyhow::{bail, Result};
 use bytemuck::{bytes_of, cast_slice, Pod, Zeroable};
 use gpu_layout::MeshBinding;
 use gpu_layout::MeshVertexSkin;
@@ -65,8 +65,7 @@ pub fn write_mesh_data_flat(
     let mut vertex_skins = Vec::new();
 
     for submesh in &submeshes {
-        let material = write_material_data(dispatcher.clone(), build_target, &submesh.material)
-            .with_context(|| format!("Failed to write a material of {}", name))?;
+        let material = write_material_data(dispatcher.clone(), build_target, &submesh.material);
 
         submesh_layouts.push(SubmeshLayout {
             material,

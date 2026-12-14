@@ -36,7 +36,7 @@ This is useful when Wayland compositing adds unwanted frame latency.
 
 ## Building
 
-The launcher must be started from `target/distribution/` — `DesktopFileReader` walks `assets/` relative to the working directory, and `builder` writes all `.alpaca` archives to `target/distribution/assets/`.
+The launcher must be started from `target/distribution/desktop/` — `DesktopFileReader` walks `assets/` relative to the working directory, and `builder` writes the desktop `.alpaca` archives (textures in BC7) to `target/distribution/desktop/assets/`.
 
 ```bash
 # Compile assets first (required once, or after changing source assets)
@@ -45,12 +45,12 @@ cargo run -p builder
 
 ```bash
 # Run on the default backend (Wayland on Linux)
-cd target/distribution && cargo run -p desktop
+cd target/distribution/desktop && cargo run -p desktop
 ```
 
 ```bash
 # Run with X11 backend
-cd target/distribution && cargo run -p desktop --features x11
+cd target/distribution/desktop && cargo run -p desktop --features x11
 ```
 
 ---

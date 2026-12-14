@@ -4,12 +4,13 @@ use crate::image::vulkan_image::VulkanImage;
 use crate::state::vulkan_buffer_region_state::VulkanBufferRegionState;
 use crate::state::vulkan_buffer_state::VulkanBufferState;
 use crate::state::vulkan_image_state::VulkanImageState;
-use ash::vk::{Buffer, BufferMemoryBarrier2, DependencyInfo, DeviceSize, Image, ImageMemoryBarrier2};
+use ash::vk::{Buffer, BufferMemoryBarrier2, DependencyInfo, DeviceSize, Image, ImageMemoryBarrier2, ImageSubresourceRange};
 use parking_lot::Mutex;
 use std::collections::HashMap;
+use std::ops::Range;
 
 pub(crate) struct VulkanResourceStateTracker {
-    images: Mutex<HashMap<Image, VulkanImageState>>,
+    images: Mutex<HashMap<Image, Vec<VulkanImageState>>>,
     buffers: Mutex<HashMap<Buffer, Vec<VulkanBufferRegionState>>>,
 }
 
@@ -118,7 +119,9 @@ impl VulkanResourceStateTracker {
     }
 
     pub fn register_image(&self, image: &VulkanImage, state: VulkanImageState) {
-        if self.images.lock().insert(image.handle, state).is_some() {
+        let states = vec![state; image.subresource_range.level_count as usize];
+
+        if self.images.lock().insert(image.handle, states).is_some() {
             panic!("Image {:?} is already registered", image.handle);
         }
     }
@@ -127,34 +130,58 @@ impl VulkanResourceStateTracker {
         &self,
         command_buffer: &VulkanCommandBuffer,
         image: &VulkanImage,
+        mips: Range<u32>,
         state: VulkanImageState,
     ) {
         let mut images = self.images.lock();
 
-        let Some(current) = images.get_mut(&image.handle) else {
+        let Some(states) = images.get_mut(&image.handle) else {
             panic!("Image {:?} is not registered", image.handle);
         };
 
-        let writes = current.access.intersects(VulkanImageState::WRITE_ACCESS)
-            || state.access.intersects(VulkanImageState::WRITE_ACCESS);
+        let redundant = |current: VulkanImageState| {
+            let writes = current.access.intersects(VulkanImageState::WRITE_ACCESS)
+                || state.access.intersects(VulkanImageState::WRITE_ACCESS);
 
-        if current.layout == state.layout && !writes && current.access.contains(state.access) && current.stage.contains(state.stage) {
-            return;
+            current.layout == state.layout 
+                && !writes 
+                && current.access.contains(state.access) 
+                && current.stage.contains(state.stage)
+        };
+
+        let mut pending = command_buffer.pending_images.lock();
+        let mut mip = mips.start;
+
+        while mip < mips.end {
+            let current = states[mip as usize];
+            let mut end = mip + 1;
+
+            while end < mips.end && states[end as usize] == current {
+                end += 1;
+            }
+
+            if !redundant(current) {
+                pending.push(
+                    ImageMemoryBarrier2::default()
+                        .src_stage_mask(current.stage)
+                        .src_access_mask(current.access)
+                        .dst_stage_mask(state.stage)
+                        .dst_access_mask(state.access)
+                        .old_layout(current.layout)
+                        .new_layout(state.layout)
+                        .image(image.handle)
+                        .subresource_range(ImageSubresourceRange {
+                            base_mip_level: mip,
+                            level_count: end - mip,
+                            ..image.subresource_range
+                        }),
+                );
+
+                states[mip as usize..end as usize].fill(state);
+            }
+
+            mip = end;
         }
-
-        command_buffer.pending_images.lock().push(
-            ImageMemoryBarrier2::default()
-                .src_stage_mask(current.stage)
-                .src_access_mask(current.access)
-                .dst_stage_mask(state.stage)
-                .dst_access_mask(state.access)
-                .old_layout(current.layout)
-                .new_layout(state.layout)
-                .image(image.handle)
-                .subresource_range(image.subresource_range),
-        );
-
-        *current = state;
     }
 
     pub fn flush(&self, command_buffer: &VulkanCommandBuffer) {

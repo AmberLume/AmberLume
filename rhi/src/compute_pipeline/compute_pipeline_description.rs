@@ -7,6 +7,4 @@ pub struct ComputePipelineDescription {
     pub code: &'static [u8],
     pub fn_name: String,
     pub specialization_constants: Vec<SpecializationConstant>,
-
-    pub push_constants_size: u32,
 }

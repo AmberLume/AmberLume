@@ -1,5 +1,6 @@
 pub(crate) mod assets;
 pub(crate) mod convert_ktx2;
+pub(crate) mod cook_texture;
 pub(crate) mod processor;
 pub(crate) mod route_target;
 pub(crate) mod shader;

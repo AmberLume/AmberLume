@@ -93,6 +93,7 @@ dependencies = [
  "resources",
  "rhi",
  "rkyv",
+ "rollback",
  "settings",
  "shipyard",
  "statistics",
@@ -331,27 +332,12 @@ dependencies = [
 ]
 
 [[package]]
-name = "bucket_commands_feature"
-version = "0.0.1"
-dependencies = [
- "anyhow",
- "bytemuck",
- "gpu_layout",
- "logger",
- "render",
- "render_graph",
- "resources",
- "rhi",
- "rollback",
- "utils",
-]
-
-[[package]]
 name = "builder"
 version = "0.5.0"
 dependencies = [
  "alpaca",
  "anyhow",
+ "asset_codec",
  "blake3",
  "bytemuck",
  "dashmap",
@@ -657,6 +643,23 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "61803da095bee82a81bb1a452ecc25d3b2f1416d1897eb86430c6159ef717c17"
 
 [[package]]
+name = "culling_feature"
+version = "0.0.1"
+dependencies = [
+ "anyhow",
+ "bytemuck",
+ "gpu_layout",
+ "logger",
+ "render",
+ "render_graph",
+ "resources",
+ "rhi",
+ "rollback",
+ "static_size",
+ "utils",
+]
+
+[[package]]
 name = "cursor-icon"
 version = "1.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -674,6 +677,23 @@ dependencies = [
  "hashbrown 0.15.5",
  "lock_api",
  "parking_lot_core",
+]
+
+[[package]]
+name = "depth_prepass_feature"
+version = "0.0.1"
+dependencies = [
+ "anyhow",
+ "bytemuck",
+ "gpu_layout",
+ "logger",
+ "math",
+ "render",
+ "render_graph",
+ "resources",
+ "rhi",
+ "static_size",
+ "utils",
 ]
 
 [[package]]
@@ -747,21 +767,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "eabffdaee24bd1bf95c5ef7cec31260444317e72ea56c4c91750e8b7ee58d5f1"
 dependencies = [
  "log",
-]
-
-[[package]]
-name = "entity_commands_feature"
-version = "0.0.1"
-dependencies = [
- "anyhow",
- "bytemuck",
- "gpu_layout",
- "logger",
- "render",
- "render_graph",
- "resources",
- "rhi",
- "utils",
 ]
 
 [[package]]
@@ -864,6 +869,19 @@ name = "foreign-types-shared"
 version = "0.3.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "aa9a19cbb55df58761df49b23516a86d432839add4af60fc256da840f66ed35b"
+
+[[package]]
+name = "frame_staging_feature"
+version = "0.0.1"
+dependencies = [
+ "anyhow",
+ "bytemuck",
+ "gpu_layout",
+ "logger",
+ "render",
+ "render_graph",
+ "rhi",
+]
 
 [[package]]
 name = "futures-core"
@@ -1449,9 +1467,9 @@ dependencies = [
  "math",
  "render",
  "render_graph",
- "render_snapshot",
  "resources",
  "rhi",
+ "static_size",
  "utils",
 ]
 
@@ -2420,9 +2438,10 @@ name = "renderer"
 version = "0.0.1"
 dependencies = [
  "anyhow",
- "bucket_commands_feature",
- "entity_commands_feature",
+ "culling_feature",
+ "depth_prepass_feature",
  "environment_feature",
+ "frame_staging_feature",
  "gpu_stores",
  "logger",
  "main_feature",
@@ -2449,10 +2468,12 @@ dependencies = [
  "gpu_layout",
  "gpu_stores",
  "logger",
+ "math",
  "parking_lot",
  "resource_buffers",
  "resource_data",
  "rhi",
+ "rollback",
  "stores",
  "utils",
 ]
@@ -2494,7 +2515,6 @@ version = "0.0.1"
 dependencies = [
  "anyhow",
  "ash",
- "asset_codec",
  "bytemuck",
  "dashmap",
  "gpu",
@@ -2876,6 +2896,15 @@ name = "static_assertions"
 version = "1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a2eb9349b6444b326872e140eb1cf5e7c522154d69e7a0ffb0fb81c06b37543f"
+
+[[package]]
+name = "static_size"
+version = "0.0.1"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
+]
 
 [[package]]
 name = "statistics"

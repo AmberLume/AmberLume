@@ -38,6 +38,4 @@ pub struct PipelineDescription {
     pub color_blend: Option<BlendConfig>,
     pub alpha_blend: Option<BlendConfig>,
     pub color_write_mask: ColorWriteMask,
-
-    pub push_constants_size: u32,
 }

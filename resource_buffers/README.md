@@ -24,6 +24,7 @@ let meshes = MeshBackend::create(
     direct_storage.duplicate("mesh backend"),
     atomic_writes.duplicate("mesh backend"),
     &limits,
+    materials.duplicate("mesh backend"),
     &resource_buffers,
 );
 
@@ -32,4 +33,4 @@ resource_buffers.destroy();
 ```
 
 - `create(device, limits)` makes every buffer in GPU-only memory, for storage reads and copies in; `indices` also as an index buffer. If one fails, the ones already made are destroyed.
-- Right now it holds the buffers of meshes: `meshes`, `submeshes`, `submesh_bounds`, `indices`, `positions`, `normal_tangents`, `uvs`.
+- Right now it holds the buffers of meshes: `meshes`, `submeshes`, `submesh_bounds`, `indices`, `positions`, `normal_tangents`, `uvs`, and the table of `materials`, sized by `ResourceBufferLimits::materials`.

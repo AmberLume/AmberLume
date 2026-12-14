@@ -29,7 +29,7 @@ let commands = graph.buffer_slice_scope().get_gpu_only_placeholder("commands");
 graph.add(EnvironmentFeature::create(target_image));
 
 graph.buffer_slice_scope().begin_frame(snapshot.frame_number);
-graph.image_scope().set_target_size(&device, image.image().size())?;
+graph.image_scope().set_target_size(image.image().size())?;
 graph.image_scope().bind(target_image, image.image().duplicate("image scope"));
 graph.execute(command_buffer, &snapshot)?;
 
@@ -66,8 +66,8 @@ parameters.write(&[values]);
 - `get_placeholder(label)` gives a handle for an image whose physical image comes every frame, as the legacy graph does for the target: an `Imported` one with no image. The renderer imports one now: its target.
 - `create_from_description(label, blueprint)` gives a handle for an image the scope creates itself, as legacy `create_image`: a `Transient` one with no image.
 - `bind(handle, duplicate)` puts the duplicate into an imported image. Binding a transient image panics: its image is the scope's.
-- The scope creates its images in `set_target_size`, which the renderer calls every frame with the device and the target's size. It goes over the transient images: one with no image, or whose size is not its blueprint's size for this target, is made again. No last size is kept: the image's own size is compared, so an absolute image is made once and a failed one is tried again the next frame. The old image is destroyed at once: the size changes only after a swapchain rebuild, which has waited for the queue to be idle.
-- Creating an image takes the device's `Original`, as every part's `create` does, so the scope gets it in `set_target_size` and keeps no duplicate of it.
+- The scope creates its images in `set_target_size`, which the renderer calls every frame with the target's size. It goes over the transient images: one with no image, or whose size is not its blueprint's size for this target, is made again. No last size is kept: the image's own size is compared, so an absolute image is made once and a failed one is tried again the next frame. The old image is destroyed at once: the size changes only after a swapchain rebuild, which has waited for the queue to be idle.
+- Creating an image takes a duplicate of the device, so the scope keeps one, taken in `Graph::create`.
 - `get_physical` gives a reference to the physical image; an image with none panics with its label.
 - An imported image is bound for one `execute`: at its end `release` clears the image of every `Imported` one, dropping the duplicates, so the owner can destroy or rebuild the image between frames (the swapchain does on resize). Transient images keep theirs.
 - A pool by label, to keep the images across a rebuild of the graph, comes with the rebuild.

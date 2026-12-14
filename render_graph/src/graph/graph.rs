@@ -23,7 +23,7 @@ impl<R: Rhi, S> Graph<R, S> {
         Ok(Self {
             features: Vec::new(),
             
-            image_scope: ImageScope::create(),
+            image_scope: ImageScope::create(device.duplicate("image scope")),
             buffer_slice_scope: BufferSliceScope::create(device, frames_in_flight, settings)?,
         })
     }

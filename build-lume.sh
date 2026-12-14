@@ -16,7 +16,7 @@ if [[ "$OSTYPE" == "msys" || "$OSTYPE" == "win32" ]]; then
 else
     EXE="$MODULE_NAME"
 fi
-cp "./target/build/debug/$EXE" "./target/distribution/$EXE"
+cp "./target/build/debug/$EXE" "./target/distribution/desktop/$EXE"
 
 echo ""
 echo "Build completed"

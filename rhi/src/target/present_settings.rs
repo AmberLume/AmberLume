@@ -40,6 +40,9 @@ impl Default for PresentSettings {
             color_attachment: true,
             depth_attachment: false,
             copy_destination: false,
+            upload: false,
+            sampled: false,
+            storage: false,
         };
 
         Self {

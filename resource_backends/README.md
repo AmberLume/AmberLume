@@ -2,7 +2,7 @@
 
 # resource_backends
 
-The backends of resources and the parts they share. Right now: `MeshBackend`, which puts meshes into the GPU buffers, and `RangeAllocator`, which places data of any length in a piece of a buffer.
+The backends of resources and the parts they share. Right now: `MeshBackend`, which puts meshes into the GPU buffers, `MaterialBackend`, which writes the table of materials, `TextureBackend`, which makes the images of textures, and `RangeAllocator`, which places data of any length in a piece of a buffer.
 
 ---
 
@@ -10,8 +10,12 @@ The backends of resources and the parts they share. Right now: `MeshBackend`, wh
 
 - **A backend reads its bytes in place.** `write` gets a mesh as it lies in the pack: the `MeshLayout` header, the table of submeshes, the streams in GPU layout. Every stream goes to `DirectStorage` as a slice of the pack's bytes, without a copy. Only what depends on where the data landed is built on the CPU: a `Submesh` for every entry of the table and the `Mesh` record. They go as their bytes, copied once out of the typed records (`cast_slice(..).to_vec()`, `bytes_of(..).to_vec()`); `Mesh::EMPTY` is a constant and goes as its own bytes.
 - **The record goes last, through the frame.** The streams and submeshes are sent together, so `DirectStorage` copies them in as few batches as its staging buffer allows, and only then waited for. The `Mesh` record at `id.index` goes to `AtomicWrites` after the wait: within a batch the copies have no order, so a record sent with the data could land before it, and `DirectStorage` knows no frames, so a frame could see the table change in the middle. The frame flushes the atomic writes before anything of it reads the table, so the record changes between two frames. `create` queues `Mesh::EMPTY` for the whole table the same way, before any record. `erase` queues `Mesh::EMPTY` and frees the ranges at once: the GPU store erases an id `F` frames after it fell out of use, so no frame in flight reads it, and the id goes back to the store only after `erase`, so a new record for it is queued after the `EMPTY`.
+- **A failed write gives its ranges back.** `write` is `#[rollback]`: every range it allocates is registered with `rollback!`, so any `?` after it releases the ranges taken so far. The writes to `DirectStorage` cannot fail: they are all sent, then waited for, and a wait fails only when the device is lost, so no late copy lands in a range a neighbour has taken in the meantime. The placement goes into the map last, after the `Mesh` record: a range is either rolled back or kept by the placement, never both.
 - **Buffers come in, allocators live inside.** The original buffers are in [`ResourceBuffers`](../resource_buffers/README.md), because terrain shares vertices and indices with models; the backend takes the holder whole and keeps duplicates of the buffers it needs. Its allocators are made from `ResourceBufferLimits`, the same numbers that size the buffers, and nobody else sees them. The table of meshes needs no allocator: a record sits at `id.index`.
-- **For now a mesh is its geometry.** Every submesh takes material 0, the default; skins and bindings are not uploaded, and `Mesh` has no `binding_offset` until they are.
+- **A resource waits for what it names.** A submesh names its material, a material its three textures, by key. The backend loads them from their stores, which the engine made and the renderer gave it as duplicates, and keeps the returned resources for as long as it keeps its own: a texture is erased only once no material holds it, a material once no mesh does. The record that opens a resource goes out only after what it names is loaded: the `Mesh` record after the materials of its submeshes, a `Material` after its textures, so a frame never reads a material or a texture that is not there.
+- **A place is an id.** `Submesh::material_index` is the id the material store gave, `Material`'s texture indices are the ids the texture store gave: the material sits at that index of the table, the texture at that place of the bindless set. Nothing translates them.
+- **Textures are made where they load.** `TextureBackend` keeps a duplicate of the device and creates the image of a texture on the thread of its GPU store: the format and the size come from the `TextureLayout`, the usage is sampled and `upload`: direct storage writes it on its own queue, and the image is shared with the frames' queue from its creation. Every mip goes to `DirectStorage` as a slice of the pack's bytes; the writes cannot fail, so they are all sent first and waited for after. Then `bind_sampled` writes it at the place of its id. `erase` destroys it.
+- **For now a mesh has no skin.** Skins and bindings are not uploaded, and `Mesh` has no `binding_offset` until they are.
 - **The allocator only counts.** It knows which ranges of its piece are taken, and nothing else: no buffer, no data, no ids. A backend keeps its buffers and writes into the ranges it got, so one allocator serves vertices, indices, bones or anything else.
 - **A piece, not a whole buffer.** `create(base, capacity)` covers `[base, base + capacity)`. Buffers are shared, such as the vertices of models and of terrain, and each user gets its own piece; allocations never leave it.
 - **First fit over a free list.** Free ranges are kept by offset. `allocate` takes the first one large enough and splits it; `release` merges the range back with its free neighbours, so freed space joins into one range again.
@@ -22,15 +26,29 @@ The backends of resources and the parts they share. Right now: `MeshBackend`, wh
 ## How
 
 ```rust
+let textures = TextureBackend::create(
+    device.duplicate("texture backend"),
+    direct_storage.duplicate("texture backend"),
+    bindless.duplicate("texture backend"),
+);
+
+let materials = MaterialBackend::create(
+    atomic_writes.duplicate("material backend"),
+    &limits,
+    texture_store.duplicate("material backend"),
+    &resource_buffers,
+);
+
 let meshes = MeshBackend::create(
     direct_storage.duplicate("mesh backend"),
     atomic_writes.duplicate("mesh backend"),
     &limits,
+    material_store.duplicate("mesh backend"),
     &resource_buffers,
 );
 ```
 
-- `create(direct_storage, atomic_writes, limits, resource_buffers)` queues the empty table and returns a backend for a [`GpuStore`](../gpu_stores/README.md#a-backend), which calls `write`, `erase` and `destroy`.
+- `MeshBackend::create(direct_storage, atomic_writes, limits, materials, resource_buffers)` queues the empty table of meshes, `MaterialBackend::create(atomic_writes, limits, textures, resource_buffers)` fills the table of materials with `Material::DEFAULT`, and `TextureBackend::create(device, direct_storage, bindless)` makes nothing yet. Each is a backend for a [`GpuStore`](../gpu_stores/README.md#a-backend), which calls `write`, `erase` and `destroy`.
 
 ```rust
 let bones = RangeAllocator::create(1000, 100);

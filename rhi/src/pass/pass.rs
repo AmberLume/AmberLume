@@ -24,7 +24,7 @@ pub trait Pass<R: Rhi>: Sized {
 
     fn bind_pipeline(&self, command_buffer: &mut R::CommandBuffer, pipeline: &R::Pipeline);
 
-    fn push_constants<T: Pod>(&self, command_buffer: &mut R::CommandBuffer, pipeline: &R::Pipeline, data: &T);
+    fn push_constants<T: Pod>(&self, command_buffer: &mut R::CommandBuffer, data: &T);
 
     fn bind_index_buffer(&self, command_buffer: &mut R::CommandBuffer, buffer: &R::Buffer, offset: u64);
 

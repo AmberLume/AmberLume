@@ -1,9 +1,10 @@
 use blake3::Hasher;
 use bytemuck::bytes_of;
-use gltf::material::AlphaMode as GltfAlphaMode;
+use gltf::json::material::AlphaCutoff;
 use gltf::Material as GltfMaterial;
 use gltf::Texture as GltfTexture;
 use resource_data::alpha_mode::AlphaMode;
+use crate::processors::assets::adapter::alpha_mode::alpha_mode;
 use crate::processors::assets::adapter::texture_adapter::Texture;
 
 #[derive(Debug, PartialEq, Clone)]
@@ -33,12 +34,8 @@ impl Material {
             roughness_factor: pbr_metallic_roughness.roughness_factor(),
             metallic_factor: pbr_metallic_roughness.metallic_factor(),
 
-            alpha_mode: match material.alpha_mode() {
-                GltfAlphaMode::Opaque => AlphaMode::Opaque,
-                GltfAlphaMode::Mask => AlphaMode::Mask,
-                GltfAlphaMode::Blend => AlphaMode::Blend,
-            },
-            alpha_cutoff: material.alpha_cutoff().unwrap_or(AlphaMode::DEFAULT_CUTOFF),
+            alpha_mode: alpha_mode(material.alpha_mode()),
+            alpha_cutoff: material.alpha_cutoff().unwrap_or(AlphaCutoff::default().0),
 
             base: pbr_metallic_roughness
                 .base_color_texture()
@@ -65,7 +62,7 @@ fn hash_material(material: &GltfMaterial) -> String {
         offset(&mut hasher);
     }
 
-    hasher.update(bytes_of(&material.alpha_cutoff().unwrap_or(AlphaMode::DEFAULT_CUTOFF)));
+    hasher.update(bytes_of(&material.alpha_cutoff().unwrap_or(AlphaCutoff::default().0)));
     hasher.update(&[material.alpha_mode() as u8]);
 
     hasher.update(&[material.double_sided() as u8]);

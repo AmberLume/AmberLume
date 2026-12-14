@@ -33,7 +33,8 @@ ai_tools/build-assets.sh occlusion       # build, then grep the manifest for "oc
 |--------|------|-----|
 | Typed manifest of a crate | `target/generated/<crate>/resources.rs` | **Read this** to find a symbol: `shaders::MAIN` in `amber_lume/resources.rs`, `meshes::FOX` in `core/resources.rs`. The crate includes it from `src/resource_manifest.rs`; other crates use it through the owner, e.g. `core::resource_manifest`. |
 | SPIR-V / intermediates | `target/generated/alpaca/**` | Compiled shader/asset blobs. |
-| Packed archives | `target/distribution/assets/*.alpaca` | What the engine loads at runtime. |
+| Texture intermediates | `target/generated/intermediate/**/*.ktx2`, `target/generated/cooked/<platform>/**/*.TEXTURE` | UASTC KTX2 from `ktx create`, then the textures cooked for each platform. |
+| Packed archives | `target/distribution/<platform>/assets/*.alpaca` | What the engine loads at runtime: `desktop` (BC7) and `android` (ASTC 4x4). |
 | Incremental cache | `target/generated/.builder_cache.bin` | blake3 content hashes + shader `import` deps (from `slangc -depfile`). |
 
 Constant naming: file stem, uppercased, non-alphanumerics → `_`, duplicates

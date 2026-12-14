@@ -30,6 +30,7 @@ impl EnvironmentFeature {
 
         let attachment = ColorAttachment {
             image,
+            mip: 0,
             load: LoadOp::Clear(color),
             store: StoreOp::Store,
         };

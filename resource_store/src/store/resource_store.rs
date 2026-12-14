@@ -28,7 +28,6 @@ use index_allocator::DeferredDestroy;
 use index_allocator::IndexManager;
 use index_allocator::ResourceId;
 use resources::ResourceReader;
-use crate::store::image::loaders::texture_format::TextureFormat;
 
 pub struct ResourceStore {
     resource_factories: Arc<ResourceFactories>,
@@ -138,7 +137,6 @@ impl ResourceStore {
 
         let image_loader = Arc::new(ImageLoader::new(
             resource_reader.clone(),
-            TextureFormat::pick_for_device(&device_context.physical_device_info.features),
             image_provider.clone(),
         ));
 
@@ -146,7 +144,6 @@ impl ResourceStore {
             resource_reader.clone(),
             material_provider.clone(),
             image_loader.clone(),
-            &persistent_images,
         ));
 
         let skeleton_loader = Arc::new(SkeletonLoader::new(

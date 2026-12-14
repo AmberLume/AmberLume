@@ -6,6 +6,7 @@ pub enum BuildTask {
     CompileShader(ShaderTask),
     ExtractScenes(ExtractAssetsTask),
     ConvertKTX2(ConvertKTX2Task),
+    CookTexture(CookTextureTask),
     WriteFile(WriteFileTask),
 }
 
@@ -34,6 +35,7 @@ pub enum BuildTaskKey {
     CompileShader { build_target: BuildTarget },
     ExtractScenes { build_target: BuildTarget },
     ConvertKTX2 { build_target: BuildTarget, resource_path: PathBuf, source: PathBuf },
+    CookTexture { build_target: BuildTarget, resource_path: PathBuf, source: PathBuf },
     WriteFile { target_path: PathBuf },
 }
 
@@ -50,6 +52,11 @@ impl BuildTaskKey {
                 build_target: task.build_target.clone(),
             },
             BuildTask::ConvertKTX2(task) => BuildTaskKey::ConvertKTX2 {
+                build_target: task.build_target.clone(),
+                resource_path: task.resource_path.clone(),
+                source: task.source.clone(),
+            },
+            BuildTask::CookTexture(task) => BuildTaskKey::CookTexture {
                 build_target: task.build_target.clone(),
                 resource_path: task.resource_path.clone(),
                 source: task.source.clone(),
@@ -94,6 +101,14 @@ pub struct ConvertKTX2Task {
     pub source: PathBuf,
 
     pub texture_type: TextureType,
+}
+
+pub struct CookTextureTask {
+    pub build_target: BuildTarget,
+
+    pub resource_path: PathBuf,
+
+    pub source: PathBuf,
 }
 
 pub struct WriteFileTask {

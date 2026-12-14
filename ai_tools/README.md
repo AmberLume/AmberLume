@@ -37,7 +37,7 @@ ai_tools/vk-run.sh
   uppercased, non-alphanumerics → `_`, duplicates suffixed `_0/_1`.
 - **Build output dir is `target/build`** (overridden in `.cargo/config.toml`), so
   the desktop binary is `target/build/debug/desktop`, **not** `target/debug`.
-- **Run from `target/distribution`.** The desktop I/O provider resolves assets
+- **Run from `target/distribution/desktop`.** The desktop I/O provider resolves assets
   relative to the current directory (`current_dir()/assets`); running from
   anywhere else fails to load assets.
 - **No timed/headless exit exists.** The window only closes on user request, so

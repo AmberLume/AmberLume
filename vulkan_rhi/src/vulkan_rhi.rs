@@ -1,4 +1,5 @@
 use crate::atomic_writes::vulkan_atomic_writes::VulkanAtomicWrites;
+use crate::bindless::vulkan_bindless::VulkanBindless;
 use crate::buffer::vulkan_buffer::VulkanBuffer;
 use crate::command::vulkan_command_buffer::VulkanCommandBuffer;
 use crate::compute_pass::vulkan_compute_pass::VulkanComputePass;
@@ -13,6 +14,7 @@ use crate::instance::vulkan_instance::VulkanInstance;
 use crate::pass::vulkan_pass::VulkanPass;
 use crate::pipeline::vulkan_pipeline::VulkanPipeline;
 use crate::render_surface::vulkan_window_render_surface::VulkanWindowRenderSurface;
+use crate::sampler::vulkan_sampler::VulkanSampler;
 use crate::target::vulkan_target::VulkanTarget;
 use crate::target::vulkan_target_image::VulkanTargetImage;
 use rhi::{RenderSurfaceError, Rhi, RhiError, RhiSettings};
@@ -30,9 +32,11 @@ impl Rhi for VulkanRhi {
     type Target = VulkanTarget;
     type TargetImage = VulkanTargetImage;
     type Image = VulkanImage;
+    type Sampler = VulkanSampler;
     type Buffer = VulkanBuffer;
     type DirectStorage = VulkanDirectStorage;
     type AtomicWrites = VulkanAtomicWrites;
+    type Bindless = VulkanBindless;
     type FrameRing = VulkanFrameRing;
     type Frame = VulkanFrame;
     type CommandBuffer = VulkanCommandBuffer;

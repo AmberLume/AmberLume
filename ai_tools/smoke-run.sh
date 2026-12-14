@@ -49,7 +49,7 @@ echo ">> building desktop (backend: $BACKEND)"
 cargo build -p desktop "${FEATURES[@]}"
 
 BIN="$ROOT/target/build/debug/desktop"
-DIST="$ROOT/target/distribution"
+DIST="$ROOT/target/distribution/desktop"
 [ -x "$BIN" ] || { echo "binary not found: $BIN" >&2; exit 1; }
 [ -d "$DIST/assets" ] || echo "WARN: $DIST/assets missing — run ai_tools/build-assets.sh first" >&2
 

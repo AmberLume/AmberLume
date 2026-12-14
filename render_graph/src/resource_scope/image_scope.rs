@@ -5,17 +5,21 @@ use crate::virtual_image::virtual_image::VirtualImage;
 use math::Extent2D;
 use rhi::{Image, ImageDescription, ImageError, Rhi};
 use std::collections::HashMap;
-use utils::{Duplicate, Original};
+use utils::Duplicate;
 
 pub struct ImageScope<R: Rhi> {
+    device: Duplicate<R::Device>,
+
     images: HashMap<VirtualImage, ImageResource<R>>,
 
     next_image_id: u32,
 }
 
 impl<R: Rhi> ImageScope<R> {
-    pub fn create() -> Self {
+    pub fn create(device: Duplicate<R::Device>) -> Self {
         Self {
+            device,
+
             images: HashMap::new(),
 
             next_image_id: 0,
@@ -77,11 +81,7 @@ impl<R: Rhi> ImageScope<R> {
         *bound = Some(image);
     }
 
-    pub fn set_target_size(
-        &mut self,
-        device: &Original<R::Device>,
-        size: Extent2D,
-    ) -> Result<(), ImageError> {
+    pub fn set_target_size(&mut self, size: Extent2D) -> Result<(), ImageError> {
         for resource in self.images.values_mut() {
             let ImageResourceSource::Transient { blueprint, image } = &mut resource.source else {
                 continue;
@@ -107,7 +107,7 @@ impl<R: Rhi> ImageScope<R> {
                 array_layers: blueprint.array_layers,
             };
 
-            *image = Some(R::Image::create(device, description, resource.label)?);
+            *image = Some(R::Image::create(&self.device, description, resource.label)?);
         }
 
         Ok(())

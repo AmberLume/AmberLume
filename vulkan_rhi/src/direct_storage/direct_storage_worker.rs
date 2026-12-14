@@ -8,6 +8,7 @@ use crate::direct_storage::vulkan_direct_storage::VulkanDirectStorage;
 use crate::format::vulkan_format_block::vulkan_format_block;
 use crate::queue::vulkan_queue::VulkanQueue;
 use crate::semaphore::timeline_semaphore::TimelineSemaphore;
+use crate::state::vulkan_image_state::VulkanImageState;
 use rhi::{Buffer, CommandBuffer, Image};
 use std::sync::mpsc::Receiver;
 use utils::Duplicate;
@@ -154,15 +155,28 @@ impl DirectStorageWorker {
                     buffer,
                     *offset,
                 ),
-                DirectStorageDestination::Image { image, mip_level, rows } => self.staging.copy_to_image(
-                    &mut self.command_buffer,
-                    copy.staging_offset,
-                    image,
-                    *mip_level,
-                    rows.clone(),
-                ),
+                DirectStorageDestination::Image { image, mip_level, rows } => {
+                    self.staging.copy_to_image(
+                        &mut self.command_buffer,
+                        copy.staging_offset,
+                        image,
+                        *mip_level,
+                        rows.clone(),
+                    );
+
+                    if rows.end == (image.size().height >> mip_level).max(1) {
+                        self.device.resource_state_tracker.transition_image(
+                            &self.command_buffer,
+                            image,
+                            *mip_level..*mip_level + 1,
+                            VulkanImageState::UPLOADED,
+                        );
+                    }
+                }
             }
         }
+
+        self.device.resource_state_tracker.flush(&self.command_buffer);
 
         self.command_buffer
             .end()
