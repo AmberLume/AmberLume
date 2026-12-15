@@ -1,16 +1,17 @@
 import "../../../../gpu_layout/assets/shaders/gpu_layout.slang";
+import "../../../../gpu_layout/assets/shaders/buffers.slang";
 
 struct PushConstants {
-    Ptr<Camera, Access.Read> camera;
-    Ptr<Scene, Access.Read> scene;
+    ReadBuffer<Camera> camera;
+    ReadBuffer<Scene> scene;
 
-    Ptr<Entity, Access.Read> entities;
-    Ptr<DrawSubmesh, Access.Read> draw_submeshes;
-    Ptr<Submesh, Access.Read> submeshes;
-    Ptr<Material, Access.Read> materials;
-    Ptr<VertexPosition, Access.Read> positions;
-    Ptr<VertexNormalTangent, Access.Read> normal_tangents;
-    Ptr<VertexUv, Access.Read> uvs;
+    ReadBuffer<Entity> entities;
+    ReadBuffer<DrawSubmesh> draw_submeshes;
+    ReadBuffer<Submesh> submeshes;
+    ReadBuffer<Material> materials;
+    ReadBuffer<VertexPosition> positions;
+    ReadBuffer<VertexNormalTangent> normal_tangents;
+    ReadBuffer<VertexUv> uvs;
 
     uint sampler;
 };

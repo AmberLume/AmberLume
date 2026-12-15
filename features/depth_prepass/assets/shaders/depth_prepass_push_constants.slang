@@ -1,11 +1,12 @@
 import "../../../../gpu_layout/assets/shaders/gpu_layout.slang";
+import "../../../../gpu_layout/assets/shaders/buffers.slang";
 
 struct PushConstants {
-    Ptr<Camera, Access.Read> camera;
+    ReadBuffer<Camera> camera;
 
-    Ptr<Entity, Access.Read> entities;
-    Ptr<DrawSubmesh, Access.Read> draw_submeshes;
-    Ptr<VertexPosition, Access.Read> positions;
+    ReadBuffer<Entity> entities;
+    ReadBuffer<DrawSubmesh> draw_submeshes;
+    ReadBuffer<VertexPosition> positions;
 };
 
 [[vk::push_constant]] ConstantBuffer<PushConstants> push_constants;
