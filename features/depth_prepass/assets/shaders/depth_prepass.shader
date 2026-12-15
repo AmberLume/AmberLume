@@ -1,14 +1,5 @@
 import "../../../../gpu_layout/assets/shaders/gpu_layout.slang";
-
-struct PushConstants {
-    Ptr<Camera, Access.Read> camera;
-
-    Ptr<Entity, Access.Read> entities;
-    Ptr<DrawSubmesh, Access.Read> draw_submeshes;
-    Ptr<VertexPosition, Access.Read> positions;
-};
-
-[[vk::push_constant]] ConstantBuffer<PushConstants> push_constants;
+import "depth_prepass_push_constants.slang";
 
 [shader("vertex")]
 float4 main(uint vertex_index : SV_VulkanVertexID, uint instance_index : SV_VulkanInstanceID) : SV_Position {
