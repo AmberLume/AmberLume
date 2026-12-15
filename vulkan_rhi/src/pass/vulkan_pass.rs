@@ -6,19 +6,23 @@ use crate::pipeline::vulkan_pipeline::VulkanPipeline;
 use crate::state::vulkan_image_state::VulkanImageState;
 use crate::vulkan_rhi::VulkanRhi;
 use ash::vk::{self, ClearColorValue, ClearDepthStencilValue, ClearValue, DrawIndexedIndirectCommand, IndexType, PipelineBindPoint, Rect2D, RenderingAttachmentInfo, RenderingInfo, ShaderStageFlags, Viewport};
-use bytemuck::{Pod, bytes_of};
 use math::{Extent2D, Offset2D};
-use rhi::{ColorAttachment, DepthAttachment, Image, LoadOp, Pass};
+use rhi::{ColorAttachment, DepthAttachment, Image, LoadOp, Pass, PushConstants};
 use std::mem::size_of;
 
 pub struct VulkanPass;
 
 impl Pass<VulkanRhi> for VulkanPass {
+    fn create() -> Self {
+        Self
+    }
+
     fn begin(
+        &self,
         command_buffer: &mut VulkanCommandBuffer,
         colors: &[ColorAttachment<VulkanRhi>],
         depth: Option<DepthAttachment<VulkanRhi>>,
-    ) -> Self {
+    ) {
         let tracker = &command_buffer.device.resource_state_tracker;
 
         for color in colors {
@@ -112,8 +116,6 @@ impl Pass<VulkanRhi> for VulkanPass {
                 .handle
                 .cmd_begin_rendering(command_buffer.handle, &rendering_info)
         };
-
-        Self
     }
 
     fn set_viewport(
@@ -171,14 +173,20 @@ impl Pass<VulkanRhi> for VulkanPass {
         };
     }
 
-    fn push_constants<T: Pod>(&self, command_buffer: &mut VulkanCommandBuffer, data: &T) {
+    fn push_constants<P: PushConstants<VulkanRhi>>(
+        &self,
+        command_buffer: &mut VulkanCommandBuffer,
+        push_constants: &P,
+    ) {
+        push_constants.access(command_buffer);
+
         unsafe {
             command_buffer.device.handle.cmd_push_constants(
                 command_buffer.handle,
                 command_buffer.device.pipeline_layout.handle,
                 ShaderStageFlags::ALL,
                 0,
-                bytes_of(data),
+                push_constants.data().as_ref(),
             )
         };
     }

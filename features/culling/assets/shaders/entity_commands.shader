@@ -1,22 +1,6 @@
 import "../../../../gpu_layout/assets/shaders/gpu_layout.slang";
 import "culling.slang";
-
-struct PushConstants {
-    Ptr<CullingView, Access.Read> culling_view;
-    Ptr<Entity, Access.Read> entities;
-    Ptr<Mesh, Access.Read> meshes;
-    Ptr<Submesh, Access.Read> submeshes;
-    Ptr<SubmeshBounds, Access.Read> submesh_bounds;
-    Ptr<Material, Access.Read> materials;
-    Ptr<DrawIndexedIndirectCommand> commands;
-    Ptr<uint> draw_count;
-    Ptr<DrawSubmesh> draw_submeshes;
-
-    uint entity_count;
-    uint draw_capacity;
-};
-
-[[vk::push_constant]] ConstantBuffer<PushConstants> push_constants;
+import "entity_commands_push_constants.slang";
 
 [vk::constant_id(0)] const uint GROUP_SIZE = 256;
 
@@ -27,19 +11,19 @@ void main(uint3 id : SV_DispatchThreadID) {
         return;
     }
 
-    CullingView view = push_constants.culling_view[0];
-    Entity entity = push_constants.entities[id.x];
-    Mesh mesh = push_constants.meshes[entity.mesh_index];
+    CullingView view = *push_constants.culling_view.value;
+    Entity entity = push_constants.entities.value[id.x];
+    Mesh mesh = push_constants.meshes.value[entity.mesh_index];
 
     for (uint local = 0; local < mesh.submesh_count; local++) {
         uint submesh_index = mesh.submesh_offset + local;
-        Submesh submesh = push_constants.submeshes[submesh_index];
+        Submesh submesh = push_constants.submeshes.value[submesh_index];
 
-        if (!is_opaque(push_constants.materials[submesh.material_index])) {
+        if (!is_opaque(push_constants.materials.value[submesh.material_index])) {
             continue;
         }
 
-        SubmeshBounds bounds = push_constants.submesh_bounds[submesh.bounds_index];
+        SubmeshBounds bounds = push_constants.submesh_bounds.value[submesh.bounds_index];
 
         float3 world_min;
         float3 world_max;
@@ -50,7 +34,7 @@ void main(uint3 id : SV_DispatchThreadID) {
         }
 
         uint slot;
-        InterlockedAdd(push_constants.draw_count[0], 1, slot);
+        InterlockedAdd(*push_constants.draw_count.value, 1, slot);
 
         if (slot >= push_constants.draw_capacity) {
             return;
@@ -67,7 +51,7 @@ void main(uint3 id : SV_DispatchThreadID) {
         draw_submesh.entity_index = id.x;
         draw_submesh.submesh_index = submesh_index;
 
-        push_constants.commands[slot] = command;
-        push_constants.draw_submeshes[slot] = draw_submesh;
+        push_constants.commands.value[slot] = command;
+        push_constants.draw_submeshes.value[slot] = draw_submesh;
     }
 }

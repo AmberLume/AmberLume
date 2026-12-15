@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 pub struct BuildPaths {
     pub root: PathBuf,
     pub defaults: PathBuf,
+    pub generated: PathBuf,
     pub prebuild: PathBuf,
     pub alpaca: PathBuf,
     pub intermediate: PathBuf,
@@ -47,6 +48,7 @@ impl BuildPaths {
         let paths = Self {
             root,
             defaults,
+            generated,
             prebuild,
             alpaca,
             intermediate,
@@ -63,6 +65,10 @@ impl BuildPaths {
 
     pub fn intermediate_texture(&self, resource_path: &Path) -> PathBuf {
         self.intermediate.join(resource_path).with_extension("ktx2")
+    }
+
+    pub fn intermediate_reflection(&self, resource_path: &Path) -> PathBuf {
+        self.intermediate.join(resource_path).with_extension("json")
     }
 
     pub fn cooked_platform(&self, platform: &Platform) -> PathBuf {

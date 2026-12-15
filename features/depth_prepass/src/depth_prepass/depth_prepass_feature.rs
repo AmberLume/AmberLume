@@ -1,4 +1,4 @@
-use crate::depth_prepass::depth_prepass_push_constants::DepthPrepassPushConstants;
+use crate::push_constants::DepthPrepassPushConstants;
 use crate::resource_manifest::shaders;
 use anyhow::Result;
 use gpu_layout::DrawIndexedIndirectCommand;
@@ -108,20 +108,14 @@ impl<R: Rhi> Feature<R, FrameSnapshot> for DepthPrepassFeature<R> {
 
         commands.buffer().access(context.command_buffer, commands.offset(), commands.size(), BufferAccess::IndirectRead);
         draw_count.buffer().access(context.command_buffer, draw_count.offset(), draw_count.size(), BufferAccess::IndirectRead);
-        camera.buffer().access(context.command_buffer, camera.offset(), camera.size(), BufferAccess::GraphicsRead);
-        draw_submeshes.buffer().access(context.command_buffer, draw_submeshes.offset(), draw_submeshes.size(), BufferAccess::GraphicsRead);
-        entities.buffer().access(context.command_buffer, entities.offset(), entities.size(), BufferAccess::GraphicsRead);
-        positions.buffer().access(context.command_buffer, positions.offset(), positions.size(), BufferAccess::GraphicsRead);
         indices.buffer().access(context.command_buffer, indices.offset(), indices.size(), BufferAccess::IndexRead);
 
         let push_constants = DepthPrepassPushConstants {
-            camera: camera.buffer().address() + camera.offset(),
+            camera,
 
-            entities: entities.buffer().address() + entities.offset(),
-            draw_submeshes: draw_submeshes.buffer().address() + draw_submeshes.offset(),
-            positions: positions.buffer().address() + positions.offset(),
-
-            _pad0: [0; 24],
+            entities,
+            draw_submeshes,
+            positions,
         };
 
         let depth = DepthAttachment {
@@ -130,12 +124,14 @@ impl<R: Rhi> Feature<R, FrameSnapshot> for DepthPrepassFeature<R> {
             store: StoreOp::Store,
         };
 
-        let pass = R::Pass::begin(context.command_buffer, &[], Some(depth));
+        let pass = R::Pass::create();
+
+        pass.push_constants(context.command_buffer, &push_constants);
+        pass.begin(context.command_buffer, &[], Some(depth));
 
         pass.set_viewport(context.command_buffer, Offset2D { x: 0, y: 0 }, size, 0.0, 1.0);
         pass.set_scissor(context.command_buffer, Offset2D { x: 0, y: 0 }, size);
         pass.bind_pipeline(context.command_buffer, &self.pipeline);
-        pass.push_constants(context.command_buffer, &push_constants);
         pass.bind_index_buffer(context.command_buffer, indices.buffer(), indices.offset());
         pass.draw_indexed_indirect_count(
             context.command_buffer,

@@ -3,23 +3,7 @@ import "math.slang";
 import "pbr.slang";
 import "sun.slang";
 import "material.slang";
-
-struct PushConstants {
-    Ptr<Camera, Access.Read> camera;
-    Ptr<Scene, Access.Read> scene;
-
-    Ptr<Entity, Access.Read> entities;
-    Ptr<DrawSubmesh, Access.Read> draw_submeshes;
-    Ptr<Submesh, Access.Read> submeshes;
-    Ptr<Material, Access.Read> materials;
-    Ptr<VertexPosition, Access.Read> positions;
-    Ptr<VertexNormalTangent, Access.Read> normal_tangents;
-    Ptr<VertexUv, Access.Read> uvs;
-
-    uint sampler;
-};
-
-[[vk::push_constant]] ConstantBuffer<PushConstants> push_constants;
+import "main_push_constants.slang";
 
 struct VertexOutput {
     float4 position : SV_Position;
@@ -31,13 +15,13 @@ struct VertexOutput {
 
 [shader("vertex")]
 VertexOutput main(uint vertex_index : SV_VulkanVertexID, uint instance_index : SV_VulkanInstanceID) {
-    DrawSubmesh draw_submesh = push_constants.draw_submeshes[instance_index];
-    Entity entity = push_constants.entities[draw_submesh.entity_index];
-    Submesh submesh = push_constants.submeshes[draw_submesh.submesh_index];
+    DrawSubmesh draw_submesh = push_constants.draw_submeshes.value[instance_index];
+    Entity entity = push_constants.entities.value[draw_submesh.entity_index];
+    Submesh submesh = push_constants.submeshes.value[draw_submesh.submesh_index];
 
-    float3 position = push_constants.positions[vertex_index].position;
-    VertexNormalTangent normal_tangent = push_constants.normal_tangents[vertex_index];
-    float2 uv = push_constants.uvs[submesh.uv_offset + vertex_index - submesh.vertex_offset].uv;
+    float3 position = push_constants.positions.value[vertex_index].position;
+    VertexNormalTangent normal_tangent = push_constants.normal_tangents.value[vertex_index];
+    float2 uv = push_constants.uvs.value[submesh.uv_offset + vertex_index - submesh.vertex_offset].uv;
 
     float4 world_position = mul(entity.transform, float4(position, 1.0));
 
@@ -47,7 +31,7 @@ VertexOutput main(uint vertex_index : SV_VulkanVertexID, uint instance_index : S
     float3 world_bitangent = cross(world_normal, world_tangent) * normal_tangent.tangent.w;
 
     VertexOutput output;
-    output.position = mul(push_constants.camera.view_projection, mul(entity.transform, float4(position, 1.0)));
+    output.position = mul(push_constants.camera.value.view_projection, mul(entity.transform, float4(position, 1.0)));
     output.tbn = float3x3(world_tangent, world_bitangent, world_normal);
     output.uv = uv;
     output.world_position = world_position.xyz;
@@ -59,9 +43,9 @@ VertexOutput main(uint vertex_index : SV_VulkanVertexID, uint instance_index : S
 [shader("fragment")]
 [earlydepthstencil]
 float4 main(VertexOutput input) : SV_Target0 {
-    Ptr<Camera, Access.Read> camera = push_constants.camera;
-    Ptr<Scene, Access.Read> scene = push_constants.scene;
-    Material material = push_constants.materials[input.material_index];
+    Ptr<Camera, Access.Read> camera = push_constants.camera.value;
+    Ptr<Scene, Access.Read> scene = push_constants.scene.value;
+    Material material = push_constants.materials.value[input.material_index];
 
     MaterialSurface surface = sample_material_surface(material, push_constants.sampler, input.uv, input.tbn);
 

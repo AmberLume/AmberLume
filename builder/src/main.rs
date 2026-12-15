@@ -12,6 +12,7 @@ mod schema;
 mod resource_key;
 mod cargo_metadata;
 mod platform;
+mod push_constants;
 use std::collections::{BTreeSet, HashMap};
 use std::fs::{create_dir_all, read, remove_file};
 use std::path::{Path, PathBuf};
@@ -30,6 +31,7 @@ use crate::dispatcher::Dispatcher;
 use crate::manifest::{generate_manifest, Category};
 use crate::platform::Platform;
 use crate::processors::assets::writer::image_writer::write_default_images;
+use crate::push_constants::generate_push_constants;
 use crate::resource_key::resource_key;
 use crate::schema::param_schema::ParamSchema;
 use resource_data::resource_key::ResourceKey;
@@ -91,6 +93,8 @@ fn main() -> Result<()> {
             }
         }
     }
+
+    generate_push_constants(&paths, &packages)?;
 
     pack_all(&paths, &packages)?;
 

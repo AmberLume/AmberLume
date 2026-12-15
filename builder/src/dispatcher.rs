@@ -33,7 +33,7 @@ impl Dispatcher {
     pub fn create(cache: Arc<Cache>, paths: &BuildPaths) -> Self {
         Self {
             route_target_processor: Arc::new(RouteTargetProcessor::create()),
-            shader_processor: Arc::new(ShaderProcessor::create(cache.clone())),
+            shader_processor: Arc::new(ShaderProcessor::create(cache.clone(), paths.clone())),
             parse_gltf_processor: Arc::new(ExtractAssetsProcessor::create(cache.clone())),
             convert_ktx2_processor: Arc::new(ConvertKTX2Processor::create(cache.clone(), paths.clone())),
             cook_texture_processor: Arc::new(CookTextureProcessor::create(cache.clone(), paths.clone())),

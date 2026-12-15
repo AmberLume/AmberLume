@@ -1,15 +1,18 @@
 use crate::pass::color_attachment::ColorAttachment;
 use crate::pass::depth_attachment::DepthAttachment;
+use crate::push_constants::push_constants::PushConstants;
 use crate::rhi::Rhi;
-use bytemuck::Pod;
 use math::{Extent2D, Offset2D};
 
 pub trait Pass<R: Rhi>: Sized {
+    fn create() -> Self;
+
     fn begin(
+        &self,
         command_buffer: &mut R::CommandBuffer,
         colors: &[ColorAttachment<R>],
         depth: Option<DepthAttachment<R>>,
-    ) -> Self;
+    );
 
     fn set_viewport(
         &self,
@@ -24,7 +27,7 @@ pub trait Pass<R: Rhi>: Sized {
 
     fn bind_pipeline(&self, command_buffer: &mut R::CommandBuffer, pipeline: &R::Pipeline);
 
-    fn push_constants<T: Pod>(&self, command_buffer: &mut R::CommandBuffer, data: &T);
+    fn push_constants<P: PushConstants<R>>(&self, command_buffer: &mut R::CommandBuffer, push_constants: &P);
 
     fn bind_index_buffer(&self, command_buffer: &mut R::CommandBuffer, buffer: &R::Buffer, offset: u64);
 

@@ -35,8 +35,9 @@ impl EnvironmentFeature {
             store: StoreOp::Store,
         };
 
-        let pass = R::Pass::begin(context.command_buffer, &[attachment], None);
+        let pass = R::Pass::create();
 
+        pass.begin(context.command_buffer, &[attachment], None);
         pass.end(context.command_buffer);
     }
 }
