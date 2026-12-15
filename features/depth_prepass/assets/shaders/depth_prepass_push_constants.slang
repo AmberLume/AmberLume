@@ -1,7 +1,7 @@
 import "../../../../gpu_layout/assets/shaders/gpu_layout.slang";
 import "../../../../gpu_layout/assets/shaders/buffers.slang";
 
-struct PushConstants {
+struct DepthPrepassPushConstants {
     ReadBuffer<Camera> camera;
 
     ReadBuffer<Entity> entities;
@@ -9,4 +9,4 @@ struct PushConstants {
     ReadBuffer<VertexPosition> positions;
 };
 
-[[vk::push_constant]] ConstantBuffer<PushConstants> push_constants;
+[[vk::push_constant]] ConstantBuffer<DepthPrepassPushConstants> push_constants;

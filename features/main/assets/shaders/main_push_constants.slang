@@ -1,7 +1,7 @@
 import "../../../../gpu_layout/assets/shaders/gpu_layout.slang";
 import "../../../../gpu_layout/assets/shaders/buffers.slang";
 
-struct PushConstants {
+struct MainPushConstants {
     ReadBuffer<Camera> camera;
     ReadBuffer<Scene> scene;
 
@@ -16,4 +16,4 @@ struct PushConstants {
     uint sampler;
 };
 
-[[vk::push_constant]] ConstantBuffer<PushConstants> push_constants;
+[[vk::push_constant]] ConstantBuffer<MainPushConstants> push_constants;

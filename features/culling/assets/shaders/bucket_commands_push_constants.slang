@@ -2,7 +2,7 @@ import "../../../../gpu_layout/assets/shaders/gpu_layout.slang";
 import "../../../../gpu_layout/assets/shaders/buffers.slang";
 import "culling.slang";
 
-struct PushConstants {
+struct BucketCommandsPushConstants {
     ReadBuffer<CullingView> culling_view;
     ReadBuffer<Entity> entities;
     ReadBuffer<Mesh> meshes;
@@ -19,4 +19,4 @@ struct PushConstants {
     uint draw_capacity;
 };
 
-[[vk::push_constant]] ConstantBuffer<PushConstants> push_constants;
+[[vk::push_constant]] ConstantBuffer<BucketCommandsPushConstants> push_constants;

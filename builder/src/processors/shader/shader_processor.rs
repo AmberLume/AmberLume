@@ -1,10 +1,11 @@
 use std::env::temp_dir;
-use std::fs::{read, read_to_string, remove_file};
+use std::fs::{create_dir_all, read, read_to_string, remove_file};
 use std::mem::take;
 use std::path::Path;
 use std::process::{Command, Stdio};
 use std::sync::Arc;
 use blake3::hash;
+use crate::build_paths::BuildPaths;
 use crate::processors::processor::Processor;
 use crate::build_task::{BuildTask, ShaderTask};
 use anyhow::{bail, Result};
@@ -15,18 +16,23 @@ use crate::processors::utils::resource_path;
 
 pub struct ShaderProcessor {
     cache: Arc<Cache>,
+
+    paths: BuildPaths,
 }
 
 impl ShaderProcessor {
     pub fn create(
         cache: Arc<Cache>,
+        paths: BuildPaths,
     ) -> Self {
         Self {
             cache,
+
+            paths,
         }
     }
 
-    fn call_slangc_for(entry: &Path, dependency_file: &Path) -> Result<Vec<u8>> {
+    fn call_slangc_for(entry: &Path, dependency_file: &Path, reflection_file: &Path) -> Result<Vec<u8>> {
         let params = vec![
             "-target", "spirv",
             "-profile", "sm_6_6+spirv_1_6",
@@ -34,6 +40,7 @@ impl ShaderProcessor {
             "-O2",
             "-warnings-disable", "39001",
             "-depfile", dependency_file.to_str().unwrap(),
+            "-reflection-json", reflection_file.to_str().unwrap(),
             "-lang", "slang",
             entry.to_str().unwrap(),
         ];
@@ -124,14 +131,20 @@ impl Processor<ShaderTask> for ShaderProcessor {
         info!("Compiling shader {:?}", task.build_target.relative_full());
 
         let dependency_file = temp_dir().join(format!("{}.d", hash(key.as_bytes()).to_hex()));
+        let resource_path = resource_path(&task.build_target, &task.build_target.name, "spv");
+        let reflection_file = self.paths.intermediate_reflection(&resource_path);
 
-        let artifact = Self::call_slangc_for(entry, &dependency_file)?;
+        if let Some(parent) = reflection_file.parent() {
+            create_dir_all(parent)?;
+        }
+
+        let artifact = Self::call_slangc_for(entry, &dependency_file, &reflection_file)?;
         let dependencies = Self::read_dependencies(entry, &dependency_file)?;
 
         self.cache.touch(&key, entry_hash, dependencies);
         self.cache.clear_outputs(&key);
+        self.cache.record_output(&key, reflection_file.to_string_lossy().into_owned());
 
-        let resource_path = resource_path(&task.build_target, &task.build_target.name, "spv");
         dispatcher.dispatch(BuildTask::archive(
             &task.build_target,
             &resource_path,

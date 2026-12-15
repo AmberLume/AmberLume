@@ -65,6 +65,10 @@ impl BuildPaths {
         self.intermediate.join(resource_path).with_extension("ktx2")
     }
 
+    pub fn intermediate_reflection(&self, resource_path: &Path) -> PathBuf {
+        self.intermediate.join(resource_path).with_extension("json")
+    }
+
     pub fn cooked_platform(&self, platform: &Platform) -> PathBuf {
         self.cooked.join(platform.name)
     }
