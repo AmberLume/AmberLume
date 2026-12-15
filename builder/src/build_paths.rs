@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 pub struct BuildPaths {
     pub root: PathBuf,
     pub defaults: PathBuf,
+    pub generated: PathBuf,
     pub prebuild: PathBuf,
     pub alpaca: PathBuf,
     pub intermediate: PathBuf,
@@ -47,6 +48,7 @@ impl BuildPaths {
         let paths = Self {
             root,
             defaults,
+            generated,
             prebuild,
             alpaca,
             intermediate,
