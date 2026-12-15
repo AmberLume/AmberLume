@@ -1,4 +1,4 @@
-use crate::main_feature::main_push_constants::MainPushConstants;
+use crate::push_constants::MainPushConstants;
 use crate::resource_manifest::shaders;
 use anyhow::Result;
 use gpu_layout::DrawIndexedIndirectCommand;
@@ -165,60 +165,6 @@ impl<R: Rhi> Feature<R, FrameSnapshot> for MainFeature<R> {
             draw_count.size(),
             BufferAccess::IndirectRead,
         );
-        camera.buffer().access(
-            context.command_buffer,
-            camera.offset(),
-            camera.size(),
-            BufferAccess::GraphicsRead,
-        );
-        scene.buffer().access(
-            context.command_buffer,
-            scene.offset(),
-            scene.size(),
-            BufferAccess::GraphicsRead,
-        );
-        draw_submeshes.buffer().access(
-            context.command_buffer,
-            draw_submeshes.offset(),
-            draw_submeshes.size(),
-            BufferAccess::GraphicsRead,
-        );
-        entities.buffer().access(
-            context.command_buffer,
-            entities.offset(),
-            entities.size(),
-            BufferAccess::GraphicsRead,
-        );
-        submeshes.buffer().access(
-            context.command_buffer,
-            submeshes.offset(),
-            submeshes.size(),
-            BufferAccess::GraphicsRead,
-        );
-        materials.buffer().access(
-            context.command_buffer,
-            materials.offset(),
-            materials.size(),
-            BufferAccess::GraphicsRead,
-        );
-        positions.buffer().access(
-            context.command_buffer,
-            positions.offset(),
-            positions.size(),
-            BufferAccess::GraphicsRead,
-        );
-        normal_tangents.buffer().access(
-            context.command_buffer,
-            normal_tangents.offset(),
-            normal_tangents.size(),
-            BufferAccess::GraphicsRead,
-        );
-        uvs.buffer().access(
-            context.command_buffer,
-            uvs.offset(),
-            uvs.size(),
-            BufferAccess::GraphicsRead,
-        );
         indices.buffer().access(
             context.command_buffer,
             indices.offset(),
@@ -227,20 +173,18 @@ impl<R: Rhi> Feature<R, FrameSnapshot> for MainFeature<R> {
         );
 
         let push_constants = MainPushConstants {
-            camera: camera.buffer().address() + camera.offset(),
-            scene: scene.buffer().address() + scene.offset(),
+            camera,
+            scene,
 
-            entities: entities.buffer().address() + entities.offset(),
-            draw_submeshes: draw_submeshes.buffer().address() + draw_submeshes.offset(),
-            submeshes: submeshes.buffer().address() + submeshes.offset(),
-            materials: materials.buffer().address() + materials.offset(),
-            positions: positions.buffer().address() + positions.offset(),
-            normal_tangents: normal_tangents.buffer().address() + normal_tangents.offset(),
-            uvs: uvs.buffer().address() + uvs.offset(),
+            entities,
+            draw_submeshes,
+            submeshes,
+            materials,
+            positions,
+            normal_tangents,
+            uvs,
 
             sampler: self.sampler.index,
-
-            _pad0: [0; 13],
         };
 
         let colors = [ColorAttachment {
@@ -256,7 +200,10 @@ impl<R: Rhi> Feature<R, FrameSnapshot> for MainFeature<R> {
             store: StoreOp::DontCare,
         };
 
-        let pass = R::Pass::begin(context.command_buffer, &colors, Some(depth));
+        let pass = R::Pass::create();
+
+        pass.push_constants(context.command_buffer, &push_constants);
+        pass.begin(context.command_buffer, &colors, Some(depth));
 
         pass.set_viewport(
             context.command_buffer,
@@ -267,7 +214,6 @@ impl<R: Rhi> Feature<R, FrameSnapshot> for MainFeature<R> {
         );
         pass.set_scissor(context.command_buffer, Offset2D { x: 0, y: 0 }, size);
         pass.bind_pipeline(context.command_buffer, &self.pipeline);
-        pass.push_constants(context.command_buffer, &push_constants);
         pass.bind_index_buffer(context.command_buffer, indices.buffer(), indices.offset());
         pass.draw_indexed_indirect_count(
             context.command_buffer,

@@ -92,6 +92,6 @@ parameters.write(&[values]);
 
 ### Frame
 
-- The context gives the RHI's parts as they are: a feature begins and ends its passes itself (`R::Pass::begin`, `pass.end`). Wrappers come when something has to happen around every pass.
+- The context gives the RHI's parts as they are: a feature makes, begins and ends its passes itself (`R::Pass::create`, `pass.begin`, `pass.end`). Wrappers come when something has to happen around every pass.
 - The context carries the snapshot itself; a feature implements `Feature<R, S>` for the snapshot it reads, `FrameSnapshot`, and reads the frame's data from it.
 - `destroy` destroys the features in order; each feature logs it. A feature with GPU resources releases them there. Then the image scope destroys the images it created. The buffer slice scope drops its slices first, releasing their duplicates of the imported buffers and of the heaps, and then destroys both heaps with their buffers.

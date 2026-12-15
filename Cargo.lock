@@ -655,7 +655,6 @@ dependencies = [
  "resources",
  "rhi",
  "rollback",
- "static_size",
  "utils",
 ]
 
@@ -692,7 +691,6 @@ dependencies = [
  "render_graph",
  "resources",
  "rhi",
- "static_size",
  "utils",
 ]
 
@@ -1469,7 +1467,6 @@ dependencies = [
  "render_graph",
  "resources",
  "rhi",
- "static_size",
  "utils",
 ]
 
@@ -2544,7 +2541,6 @@ dependencies = [
 name = "rhi"
 version = "0.0.1"
 dependencies = [
- "bytemuck",
  "math",
  "surface",
  "utils",
@@ -2896,15 +2892,6 @@ name = "static_assertions"
 version = "1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a2eb9349b6444b326872e140eb1cf5e7c522154d69e7a0ffb0fb81c06b37543f"
-
-[[package]]
-name = "static_size"
-version = "0.0.1"
-dependencies = [
- "proc-macro2",
- "quote",
- "syn 2.0.119",
-]
 
 [[package]]
 name = "statistics"

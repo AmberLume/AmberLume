@@ -1,4 +1,4 @@
-use crate::entity_commands::entity_commands_push_constants::EntityCommandsPushConstants;
+use crate::push_constants::EntityCommandsPushConstants;
 use crate::resource_manifest::shaders;
 use anyhow::Result;
 use bytemuck::{bytes_of, cast_slice};
@@ -7,7 +7,7 @@ use logger::info;
 use render::{FrameSnapshot, view_projection};
 use render_graph::{Context, DrawList, Feature, Graph, VirtualImage, VirtualSlice};
 use resources::ResourceReader;
-use rhi::{Buffer, BufferAccess, ComputePass, ComputePipeline, ComputePipelineDescription, Image, Rhi, SpecializationConstant};
+use rhi::{Buffer, ComputePass, ComputePipeline, ComputePipelineDescription, Image, Rhi, SpecializationConstant};
 use utils::Original;
 
 pub struct EntityCommandsFeature<R: Rhi> {
@@ -111,34 +111,24 @@ impl<R: Rhi> Feature<R, FrameSnapshot> for EntityCommandsFeature<R> {
 
         draw_count.buffer().fill(context.command_buffer, draw_count.offset(), draw_count.size(), 0);
 
-        culling_view.buffer().access(context.command_buffer, culling_view.offset(), culling_view.size(), BufferAccess::ComputeRead);
-        entities.buffer().access(context.command_buffer, entities.offset(), entities.size(), BufferAccess::ComputeRead);
-        meshes.buffer().access(context.command_buffer, meshes.offset(), meshes.size(), BufferAccess::ComputeRead);
-        submeshes.buffer().access(context.command_buffer, submeshes.offset(), submeshes.size(), BufferAccess::ComputeRead);
-        submesh_bounds.buffer().access(context.command_buffer, submesh_bounds.offset(), submesh_bounds.size(), BufferAccess::ComputeRead);
-        materials.buffer().access(context.command_buffer, materials.offset(), materials.size(), BufferAccess::ComputeRead);
-        commands.buffer().access(context.command_buffer, commands.offset(), commands.size(), BufferAccess::ComputeWrite);
-        draw_count.buffer().access(context.command_buffer, draw_count.offset(), draw_count.size(), BufferAccess::ComputeWrite);
-        draw_submeshes.buffer().access(context.command_buffer, draw_submeshes.offset(), draw_submeshes.size(), BufferAccess::ComputeWrite);
-
         let push_constants = EntityCommandsPushConstants {
-            culling_view: culling_view.buffer().address() + culling_view.offset(),
-            entities: entities.buffer().address() + entities.offset(),
-            meshes: meshes.buffer().address() + meshes.offset(),
-            submeshes: submeshes.buffer().address() + submeshes.offset(),
-            submesh_bounds: submesh_bounds.buffer().address() + submesh_bounds.offset(),
-            materials: materials.buffer().address() + materials.offset(),
-            commands: commands.buffer().address() + commands.offset(),
-            draw_count: draw_count.buffer().address() + draw_count.offset(),
-            draw_submeshes: draw_submeshes.buffer().address() + draw_submeshes.offset(),
+            culling_view,
+            entities,
+            meshes,
+            submeshes,
+            submesh_bounds,
+            materials,
+            commands,
+            draw_count,
+            draw_submeshes,
 
             entity_count: records.len() as u32,
             draw_capacity: self.draws,
-
-            _pad0: [0; 12],
         };
 
-        let pass = R::ComputePass::begin(context.command_buffer);
+        let pass = R::ComputePass::create();
+
+        pass.begin(context.command_buffer);
 
         pass.bind_pipeline(context.command_buffer, &self.pipeline);
         pass.push_constants(context.command_buffer, &push_constants);

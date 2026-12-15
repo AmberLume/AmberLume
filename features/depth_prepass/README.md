@@ -22,7 +22,7 @@ graph.add(DepthPrepassFeature::<R>::create(&device, &settings.formats, reader, d
 ```
 
 - `create` reads `shaders/depth_prepass.shader` and builds the pipeline: one vertex stage `main`, no color targets, depth of `formats.depth` with test and write, `Greater` for reverse-z, back faces culled, counter-clockwise front, the push constants of `DepthPrepassPushConstants`.
-- `execute` states the reads with `access` before the pass: the commands and the draw count as indirect, the camera, the draw submeshes, the entities and the positions as graphics reads, the indices as an index buffer.
-- The pass clears the depth to 0 (reverse-z far) and stores it. Viewport and scissor cover the depth image. It binds the pipeline, pushes the addresses of the camera, the entities, the draw submeshes and the positions, binds the indices, and draws with `draw_indexed_indirect_count` up to the commands slice's size.
+- `execute` states the reads of the draw with `access` before the pass: the commands and the draw count as indirect, the indices as an index buffer. The camera, the entities, the draw submeshes and the positions go into `DepthPrepassPushConstants` as slices; the pass's `push_constants` before `begin` states them as graphics reads and pushes their addresses.
+- The pass clears the depth to 0 (reverse-z far) and stores it. Viewport and scissor cover the depth image. It binds the pipeline, binds the indices, and draws with `draw_indexed_indirect_count` up to the commands slice's size.
 - The vertex shader finds the entity through the `DrawSubmesh` record of its instance and transforms the position by the entity's transform and the camera's view-projection.
 - `destroy` destroys the pipeline.

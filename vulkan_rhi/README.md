@@ -163,8 +163,10 @@ Files follow the parts: `instance/`, `device/`, `queue/`, `semaphore/`, `render_
 
 ### Pass
 
+- `create` records nothing.
+- `push_constants`, called before `begin`, gives the command buffer to the value's `access`, which moves its buffer ranges through the device's tracker, and records `vkCmdPushConstants` with the bytes of `data` from offset 0 for `ShaderStageFlags::ALL` into the device's layout. Its barriers go out with the `flush` of `begin`; the push constants stay in force inside rendering and across `vkCmdBindPipeline`, since every pipeline has the device's layout.
 - `begin` moves the mip of every color image to `COLOR_ATTACHMENT` and the whole depth image to `DEPTH_ATTACHMENT` through the device's tracker and writes the barriers with one `flush`, then begins dynamic rendering over the size of the first color image at its mip, or of the depth image without colors, a color drawn through the view of its mip: the colors in `COLOR_ATTACHMENT_OPTIMAL` with their clear colors, the depth in `DEPTH_STENCIL_ATTACHMENT_OPTIMAL` with its clear depth and stencil 0. `vulkan_load_op` and `vulkan_store_op` give the ops. It sets no viewport and no scissor.
-- `set_viewport`, `set_scissor`, `bind_pipeline`, `push_constants`, `bind_index_buffer` and `draw_indexed` record one command each: `vkCmdSetViewport` with the area in floats and the depth range, not flipped, as legacy `set_render_area`; `vkCmdSetScissor` with the area; `vkCmdBindPipeline` at the graphics bind point; `vkCmdPushConstants` with the bytes of the `Pod` value from offset 0 for `ShaderStageFlags::ALL` into the device's layout; `vkCmdBindIndexBuffer` with `UINT32` from the offset; `vkCmdDrawIndexed`.
+- `set_viewport`, `set_scissor`, `bind_pipeline`, `bind_index_buffer` and `draw_indexed` record one command each: `vkCmdSetViewport` with the area in floats and the depth range, not flipped, as legacy `set_render_area`; `vkCmdSetScissor` with the area; `vkCmdBindPipeline` at the graphics bind point; `vkCmdBindIndexBuffer` with `UINT32` from the offset; `vkCmdDrawIndexed`.
 - `draw_indexed_indirect_count` records `vkCmdDrawIndexedIndirectCount` when the card has `drawIndirectCount`, otherwise `vkCmdDrawIndexedIndirect` on `max_draw_count` commands: the contract keeps the commands past the count empty, so they draw nothing. The stride is the size of `VkDrawIndexedIndirectCommand`.
 
 ### Compute pipeline
@@ -173,7 +175,7 @@ Files follow the parts: `instance/`, `device/`, `queue/`, `semaphore/`, `render_
 
 ### Compute pass
 
-- `begin` and `end` record nothing. `bind_pipeline` binds at the compute bind point, `push_constants` writes the bytes as the pass does, `dispatch` writes the kept barriers with `flush`, then `vkCmdDispatch`.
+- `create`, `begin` and `end` record nothing. `bind_pipeline` binds at the compute bind point, `push_constants` states the buffers and writes the bytes as the pass's does, `dispatch` writes the kept barriers with `flush`, then `vkCmdDispatch`.
 
 ### Resource states
 
