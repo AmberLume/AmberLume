@@ -1,6 +1,6 @@
 #[repr(u32)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum RenderMode {
+pub(crate) enum UiDrawMode {
     Solid = 0,
     Texture = 1,
 }

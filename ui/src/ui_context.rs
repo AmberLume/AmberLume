@@ -61,24 +61,25 @@ impl UiContext {
         })
     }
 
+    pub fn resize(&mut self, size: Extent2D) {
+        let size = Vec2::new(size.width as f32, size.height as f32);
+
+        self.handle.set_surface_size(size);
+        self.handle.set_unscaled_viewport(Rect::from_pos_size(Vec2::ZERO, size));
+    }
+
     pub fn render_ui(
         &mut self,
-        extent: Extent2D,
         input: &mut InputHandler,
         settings_handler: &EngineSettingsHandler,
         statistics: &AmberLumeStatistics,
         picked_entity: Option<u32>,
     ) {
-        let size = Vec2::new(extent.width as f32, extent.height as f32);
-
         let now = Instant::now();
         let delta_time = now - self.time;
 
         self.time = now;
         self.delta_time = delta_time.as_secs_f32();
-
-        self.handle.set_surface_size(size);
-        self.handle.set_unscaled_viewport(Rect::from_pos_size(Vec2::ZERO, size));
 
         self.handle.start();
 

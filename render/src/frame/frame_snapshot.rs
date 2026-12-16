@@ -1,3 +1,4 @@
+use crate::ui::ui_frame::UiFrame;
 use render_snapshot::{RenderSnapshot, TerrainFrame};
 
 pub struct FrameSnapshot {
@@ -5,4 +6,5 @@ pub struct FrameSnapshot {
 
     pub snapshot: RenderSnapshot,
     pub terrain: TerrainFrame,
+    pub ui: UiFrame,
 }

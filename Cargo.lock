@@ -2453,6 +2453,7 @@ dependencies = [
  "rollback",
  "stores",
  "surface",
+ "ui_feature",
  "utils",
 ]
 
@@ -3186,6 +3187,21 @@ dependencies = [
  "settings",
  "statistics",
  "yakui",
+]
+
+[[package]]
+name = "ui_feature"
+version = "0.0.1"
+dependencies = [
+ "anyhow",
+ "bytemuck",
+ "logger",
+ "math",
+ "render",
+ "render_graph",
+ "resources",
+ "rhi",
+ "utils",
 ]
 
 [[package]]

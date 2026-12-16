@@ -32,7 +32,7 @@ use gpu::FrameProfiler;
 use settings::HardwareCapabilities;
 use settings::LegacyRenderSettings;
 use settings::EngineSettingsHandler;
-use statistics::AmberLumeStatistics;
+use statistics::{AmberLumeStatistics, RenderStatistics};
 use ui::UiContext;
 use ui::UiRenderer;
 use index_allocator::ArcUnwrapOrErr;
@@ -123,7 +123,7 @@ impl AmberLume {
             limits.render.staging_size,
         );
         let graph_settings = GraphSettings {
-            initial_cpu_to_gpu_heap_size: 4 * 1024 * 1024,
+            initial_cpu_to_gpu_heap_size: 20 * 1024 * 1024,
             initial_gpu_only_heap_size: 4 * 1024 * 1024,
         };
         let resource_buffer_limits = ResourceBufferLimits {
@@ -236,7 +236,6 @@ impl AmberLume {
             &limits.render,
             &binding_layout,
             deferred_destroy.clone(),
-            resource_store.image_provider.clone(),
         )?);
 
         let profiler = Arc::new(FrameProfiler::new(
@@ -334,6 +333,7 @@ impl AmberLume {
 
         let renderer = Renderer::<VulkanRhi>::create(
             render_settings,
+            max_textures,
             resource_reader,
             meshes.duplicate("renderer"),
             materials.duplicate("renderer"),
@@ -410,12 +410,15 @@ impl AmberLume {
                 terrain_unique.terrain.take_frame()
             });
 
+            let ui = self.ui_context.build_ui_frame();
+
             let frame_number = self.frame_counter.fetch_add(1, Ordering::Relaxed);
 
             render.render(FrameSnapshot {
                 frame_number,
                 snapshot,
                 terrain,
+                ui,
             })?;
 
             self.pipeline_store.update();
@@ -480,8 +483,6 @@ impl AmberLume {
             return Ok(());
         };
 
-        let ui_frame = self.ui_context.build_ui_frame();
-
         let retired_meshes = self.resource_store.update();
 
         self.resource_context.resource_transfer.flush_blocking()?;
@@ -495,7 +496,6 @@ impl AmberLume {
             &self.limits.render,
             render_snapshot,
             render_settings,
-            ui_frame,
             terrain_frame,
             retired_meshes,
         )?;
@@ -546,7 +546,10 @@ impl AmberLume {
     }
 
     pub fn render_ui(&mut self) {
-        let Some(renderer) = self.renderer.as_ref() else { return; };
+        if self.render.is_none() {
+            return;
+        }
+
         let Some(input) = self.input.as_mut() else { return; };
 
         let cursor_captured = input.button(HardwarePointerKeyCodes::Right, false).is_down();
@@ -555,25 +558,27 @@ impl AmberLume {
             self.ui_context.handle_input(input);
         }
 
-        let picked_entity = renderer
-            .readback_value(renderer.picked_entity)
-            .map(|picked_entity| picked_entity.id);
+        let render = RenderStatistics {
+            main_culling: None,
+            cascade_culling: None,
+            cascade_compute: None,
+            draw_sort: None,
 
-        let extent = renderer.target.extent();
+            hdr_supported: false,
+        };
 
         self.ui_context.render_ui(
-            Extent2D { width: extent.width, height: extent.height },
             input,
             &self.settings_handler,
             &AmberLumeStatistics {
                 frame_profile: self.profiler.last_profile(),
                 resources: self.resource_store.statistics(),
                 pipelines: self.pipeline_store.statistics(),
-                render: renderer.statistics(),
+                render,
                 ui: self.ui_context.statistics(),
                 ray_tracing_supported: self.ray_tracing_context.is_some(),
             },
-            picked_entity,
+            None,
         );
     }
 
@@ -694,7 +699,13 @@ impl AmberLumeLifecycle for AmberLume {
             return Ok(());
         };
 
-        render.attach(surface)
+        render.attach(surface)?;
+
+        match surface {
+            Surface::Window { surface } => self.ui_context.resize(surface.size),
+        }
+
+        Ok(())
     }
 
     fn resize_surface(&mut self, size: Extent2D) -> Result<()> {
@@ -702,7 +713,11 @@ impl AmberLumeLifecycle for AmberLume {
             return Ok(());
         };
 
-        render.resize(size)
+        render.resize(size)?;
+
+        self.ui_context.resize(size);
+
+        Ok(())
     }
 
     fn detach_surface(&mut self) -> Result<()> {

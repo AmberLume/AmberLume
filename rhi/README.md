@@ -175,7 +175,7 @@ PresentSettings { formats: Vec<PresentFormat>, present_modes: Vec<PresentMode>, 
 PresentFormat { format: Format, color_space: ColorSpace }
 PresentMode { Fifo, Mailbox, Immediate }
 CompositeAlpha { Opaque, PreMultiplied, PostMultiplied, Inherit }
-Format { Bgra8UnormSrgb, Rgba8UnormSrgb, D32Float, Bc7Unorm, Bc7Srgb, Astc4x4Unorm, Astc4x4Srgb }
+Format { Bgra8UnormSrgb, Rgba8UnormSrgb, R8Unorm, D32Float, Bc7Unorm, Bc7Srgb, Astc4x4Unorm, Astc4x4Srgb }
 ColorSpace { SrgbNonlinear }
 ImageUsage { color_attachment, depth_attachment, copy_destination, upload, sampled, storage }
 ImageAccess { GraphicsRead, ComputeRead, ComputeWrite }

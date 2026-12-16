@@ -11,7 +11,7 @@ The interface between the engine and a renderer. Only the interface: no implemen
 - **The engine holds a renderer, not a GPU.** `AmberLume` tells the renderer what to prepare for and hands it frames. How the frame is drawn is the renderer's business.
 - **One renderer for every API.** [`renderer`](../renderer/README.md) implements this trait once on top of [`rhi`](../rhi/README.md): Vulkan now; DX12, Metal and WebGPU as further backends.
 - **The engine picks the backend.** The renderer is created with its backend's type, chosen by the engine at startup by a flag or by the build. It is not switched on the fly.
-- **Nothing GPU-specific crosses.** The crate depends on no GPU API: `render_snapshot`, `surface`, `math` and `anyhow`, and for the settings `rhi`, `render_graph` and `resource_buffers`. It builds for `wasm32`.
+- **Nothing GPU-specific crosses.** The crate depends on no GPU API: `render_snapshot`, `surface`, `math`, `bytemuck` and `anyhow`, and for the settings and the formats of UI images `rhi`, `render_graph` and `resource_buffers`. It builds for `wasm32`.
 
 ---
 
@@ -21,7 +21,7 @@ The engine creates the renderer with the chosen backend and holds it as `Box<dyn
 
 ```rust
 renderer.attach(&surface)?;
-renderer.render(FrameSnapshot { frame_number, snapshot, terrain })?;
+renderer.render(FrameSnapshot { frame_number, snapshot, terrain, ui })?;
 renderer.resize(size)?;
 renderer.update_settings(settings)?;
 renderer.detach()?;
@@ -61,10 +61,14 @@ RenderFormats { target, depth }
 ### Frame
 
 ```rust
-FrameSnapshot { frame_number: u64, snapshot: RenderSnapshot, terrain: TerrainFrame }
+FrameSnapshot { frame_number: u64, snapshot: RenderSnapshot, terrain: TerrainFrame, ui: UiFrame }
+UiFrame { indices: Vec<u32>, vertices: Vec<UiVertex>, draw_layers: Vec<UiDrawLayer>, image_changes: Vec<UiImageChange> }
+UiDrawCall { index_count, index_offset, vertex_offset, clip: Option<ClipArea>, image: Option<UiImageId> }
+UiImageChange::Write { id, size, format, pixels } | UiImageChange::Remove { id }
 ```
 
 - `frame_number` is the one count of frames: the engine takes it from its frame counter for every frame it sends, one by one, without skips; a frame that failed to draw still moves it. Whatever keeps something per frame in flight takes its slot as `frame_number % frames_in_flight`; nothing in the renderer counts frames itself.
 - The types come from `render_snapshot`: entities, camera, light, debug lines, terrain requests and chunks.
+- `ui` is what the UI draws, without the UI library: vertices (`UiVertex`: the position from 0 to 1 over the target, texture coordinates and a color), indices, and draw calls in layers: a range of indices, the offset of the vertices, a clip in pixels or none, and an image by its `UiImageId` or none for a plain color. `image_changes` brings the images that appeared, changed or went away since the last frame, with their size, `rhi::Format` and pixels: the renderer keeps the images itself. The engine's `ui` builds the frame from yakui and gives each yakui texture its own id.
 - `view_projection(camera, size)` is the view-projection of the frame's camera for a target of that size, as legacy builds it: `look_at_rh` along the camera's forward, `perspective_rh` with far and near swapped for reverse-z, Y flipped for Vulkan. Every feature that draws the scene takes it from here, so all of them project the same way: the main pass tests against the depth prepass's depth, which needs the same clip positions to the bit.
 - Picked entity and render statistics are not part of the interface. They come back through readbacks.
