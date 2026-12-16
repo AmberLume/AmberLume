@@ -209,11 +209,7 @@ impl AmberLume {
             deferred_destroy.clone(),
         ));
 
-        let ui_context = UiContext::new(
-            resource_store.image_provider.clone(),
-            resource_store.persistent_resources.clone(),
-            ui_renderer,
-        )?;
+        let ui_context = UiContext::new(ui_renderer)?;
 
         let scene_loader = Arc::new(SceneLoader::create(resource_reader.clone()));
 
@@ -240,6 +236,7 @@ impl AmberLume {
             &limits.render,
             &binding_layout,
             deferred_destroy.clone(),
+            resource_store.image_provider.clone(),
         )?);
 
         let profiler = Arc::new(FrameProfiler::new(
@@ -483,7 +480,7 @@ impl AmberLume {
             return Ok(());
         };
 
-        let ui_frame = self.ui_context.build_ui_frame()?;
+        let ui_frame = self.ui_context.build_ui_frame();
 
         let retired_meshes = self.resource_store.update();
 
@@ -562,8 +559,10 @@ impl AmberLume {
             .readback_value(renderer.picked_entity)
             .map(|picked_entity| picked_entity.id);
 
+        let extent = renderer.target.extent();
+
         self.ui_context.render_ui(
-            renderer.target.extent(),
+            Extent2D { width: extent.width, height: extent.height },
             input,
             &self.settings_handler,
             &AmberLumeStatistics {
@@ -614,8 +613,6 @@ impl AmberLume {
         if let Some(render_state) = self.render_state {
             render_state.destroy(&self.resource_factories)?;
         }
-
-        self.ui_context.destroy()?;
 
         self.deferred_destroy.destroy_all()?;
 

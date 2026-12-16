@@ -3,6 +3,7 @@ use index_allocator::DeferredDestroy;
 use anyhow::Result;
 use ash::vk::{Extent2D, Format, ImageCreateFlags, ImageUsageFlags};
 use crate::limits::RenderLimits;
+use crate::legacy_render::pass::ui::ui_resource_manager::UiResourceManager;
 use gpu::ImageViewDescription;
 use gpu::ResourceFactories;
 use legacy_render_graph::PassGraphState;
@@ -13,6 +14,8 @@ use legacy_render_graph::ImageResourceScope;
 use gpu::BindingLayout;
 use gpu::Bindless;
 use ray_tracing::RayTracing;
+use resource_residency::ResourceProvider;
+use resource_store::ImageBackend;
 
 pub struct RenderState {
     pub image_scope: ImageResourceScope,
@@ -21,6 +24,8 @@ pub struct RenderState {
 
     pub brdf_lut_image: VirtualImage,
     pub sh_image: VirtualImage,
+
+    pub ui_resource_manager: UiResourceManager,
 
     pub ray_tracing: Option<RayTracing>,
 }
@@ -31,6 +36,7 @@ impl RenderState {
         limits: &RenderLimits,
         binding_layout: &BindingLayout,
         deferred_destroy: Arc<DeferredDestroy>,
+        image_provider: Arc<ResourceProvider<ImageBackend>>,
     ) -> Result<Self> {
         let bindless = Bindless::new(
             &binding_layout.descriptor_set_manager,
@@ -74,10 +80,13 @@ impl RenderState {
             &bindless.storage_images,
         )?;
 
+        let ui_resource_manager = UiResourceManager::new(image_provider);
+
         Ok(Self {
             image_scope,
             brdf_lut_image,
             sh_image,
+            ui_resource_manager,
             bindless,
             pass_graph_state: Some(PassGraphState::create(
                 resource_factories.clone(),
@@ -104,6 +113,8 @@ impl RenderState {
         if let Some(ray_tracing) = self.ray_tracing {
             ray_tracing.destroy(resource_factories)?;
         }
+
+        self.ui_resource_manager.destroy();
 
         Ok(())
     }

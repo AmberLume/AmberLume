@@ -2403,6 +2403,7 @@ name = "render"
 version = "0.0.1"
 dependencies = [
  "anyhow",
+ "bytemuck",
  "math",
  "render_graph",
  "render_snapshot",
@@ -3177,14 +3178,11 @@ name = "ui"
 version = "0.0.1"
 dependencies = [
  "anyhow",
- "ash",
- "bytemuck",
- "gpu",
  "input",
  "logger",
  "math",
- "resource_residency",
- "resource_store",
+ "render",
+ "rhi",
  "settings",
  "statistics",
  "yakui",

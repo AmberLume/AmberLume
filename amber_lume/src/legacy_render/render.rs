@@ -45,7 +45,7 @@ use crate::legacy_render::pass::terrain_stitch::terrain_stitch_pass::TerrainStit
 use crate::legacy_render::pass::tlas_build::tlas_build_pass::TLASBuildPass;
 use crate::legacy_render::pass::tlas_instances::tlas_instances_pass::TLASInstancesPass;
 use crate::legacy_render::pass::tonemap::tonemap_pass::TonemapPass;
-use ui::UiFrame;
+use render::{UiFrame, UiImageId};
 use crate::legacy_render::pass::ui::ui_render_pass::UiPass;
 use gpu::Queues;
 use ray_tracing::RayTracing;
@@ -126,6 +126,7 @@ pub struct LegacyRender {
     render_views_layout: VirtualData<RenderViewsLayout>,
     previous_transforms_input: VirtualData<Vec<Mat4>>,
     ui_frame: VirtualData<UiFrame>,
+    ui_textures: VirtualData<HashMap<UiImageId, u32>>,
     terrain_frame: VirtualData<TerrainFrame>,
     blas_cache: VirtualData<Arc<BlasCache>>,
     skin_slice_index: VirtualData<FrameSliceIndex>,
@@ -185,6 +186,7 @@ impl LegacyRender {
         let render_views_layout = pass_graph.import_data::<RenderViewsLayout>("render_views_layout");
         let previous_transforms_input = pass_graph.import_data::<Vec<Mat4>>("previous_transforms");
         let ui_frame = pass_graph.import_data::<UiFrame>("ui_frame");
+        let ui_textures = pass_graph.import_data::<HashMap<UiImageId, u32>>("ui_textures");
         let terrain_frame = pass_graph.import_data::<TerrainFrame>("terrain_frame");
         let blas_cache = pass_graph.import_data::<Arc<BlasCache>>("blas_cache");
         let skin_slice_index = pass_graph.import_data::<FrameSliceIndex>("skin_slice_index");
@@ -814,6 +816,7 @@ impl LegacyRender {
                 color_format,
                 target_image,
                 ui_frame,
+                ui_textures,
             )?,
             &profiler,
         );
@@ -854,6 +857,7 @@ impl LegacyRender {
             render_views_layout,
             previous_transforms_input,
             ui_frame,
+            ui_textures,
             terrain_frame,
             blas_cache,
             skin_slice_index,
@@ -970,10 +974,15 @@ impl LegacyRender {
             .map(|entity| (entity.id, entity.transform_matrix))
             .collect();
 
+        self.render_state.ui_resource_manager.write(&ui_frame.image_changes)?;
+
+        let ui_textures = self.render_state.ui_resource_manager.texture_indices();
+
         self.pass_graph.set_input(self.render_snapshot, render_snapshot);
         self.pass_graph.set_input(self.skin_slice_index, skin_slice_index);
         self.pass_graph.set_input(self.previous_transforms_input, previous_transforms);
         self.pass_graph.set_input(self.ui_frame, ui_frame);
+        self.pass_graph.set_input(self.ui_textures, ui_textures);
         self.pass_graph.set_input(self.terrain_frame, terrain_frame);
 
         if let Some(ray_tracing) = &self.render_state.ray_tracing {

@@ -5,6 +5,7 @@ pub(crate) fn vulkan_aspect(format: Format) -> ImageAspectFlags {
     match format {
         Format::Bgra8UnormSrgb
         | Format::Rgba8UnormSrgb
+        | Format::R8Unorm
         | Format::Bc7Unorm
         | Format::Bc7Srgb
         | Format::Astc4x4Unorm

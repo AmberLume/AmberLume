@@ -4,13 +4,14 @@ use legacy_render_graph::FrameContext;
 use crate::legacy_render::pass_resources::pass_resources::PassResources;
 use anyhow::{bail, Result};
 use ash::vk::{Offset2D, Extent2D, AccessFlags, Format, ImageLayout, Pipeline, PipelineBindPoint, PipelineLayout, PipelineStageFlags};
+use std::collections::HashMap;
 use std::sync::Arc;
 use logger::info;
 use gpu::ResourceFactories;
+use crate::legacy_render::pass::ui::render_mode::RenderMode;
 use crate::legacy_render::pass::ui::yakui_push_constants::YakuiPushConstants;
 use crate::resource_manifest::shaders;
-use ui::UiDrawLayer;
-use ui::UiFrame;
+use render::{UiDrawLayer, UiFrame, UiImageId};
 use legacy_render_graph::PassResourceDeclaration;
 use legacy_render_graph::PrepareScopes;
 use legacy_render_graph::RecordScopes;
@@ -32,6 +33,7 @@ pub struct UiPass {
     pipeline_layout: PipelineLayout,
 
     ui_frame: VirtualData<UiFrame>,
+    ui_textures: VirtualData<HashMap<UiImageId, u32>>,
 
     target_image: VirtualImage,
 
@@ -47,6 +49,7 @@ impl UiPass {
         color_format: Format,
         target_image: VirtualImage,
         ui_frame: VirtualData<UiFrame>,
+        ui_textures: VirtualData<HashMap<UiImageId, u32>>,
     ) -> Result<Self> {
         let pipeline_config = PipelineConfig {
             label: "ui".to_string(),
@@ -73,6 +76,7 @@ impl UiPass {
             pipeline_layout: resources.pipeline_layout_registry.get(PipelineLayoutType::General),
 
             ui_frame,
+            ui_textures,
 
             target_image,
 
@@ -87,6 +91,7 @@ pub struct UiRenderPassData {
     vertices: BufferRange,
 
     ui_draw_layers: Vec<UiDrawLayer>,
+    texture_indices: HashMap<UiImageId, u32>,
 }
 
 impl Pass for UiPass {
@@ -118,12 +123,14 @@ impl Pass for UiPass {
             vertices: vertices.range,
 
             ui_draw_layers: ui_frame.draw_layers.clone(),
+            texture_indices: scopes.data.get(self.ui_textures).clone(),
         })
     }
 
     fn declare_resources(&self, declaration: &mut PassResourceDeclaration) {
         declaration
             .consume(self.ui_frame)
+            .consume(self.ui_textures)
             .write_buffer(
                 self.ui_index_buffer,
                 AccessFlags::HOST_WRITE,
@@ -189,12 +196,21 @@ impl Pass for UiPass {
                     context.set_scissor(Offset2D { x: 0, y: 0 }, target_image.extent);
                 }
 
+                let texture_index = draw_call
+                    .image
+                    .and_then(|image| data.texture_indices.get(&image).copied());
+
+                let (texture_index, render_mode) = match texture_index {
+                    Some(texture_index) => (texture_index, RenderMode::Texture),
+                    None => (0, RenderMode::Solid),
+                };
+
                 context.push_constants(
                     self.pipeline_layout,
                     &YakuiPushConstants::create(
                         data.vertices,
-                        draw_call.texture_index,
-                        draw_call.render_mode as u32,
+                        texture_index,
+                        render_mode as u32,
                     ),
                 );
 
