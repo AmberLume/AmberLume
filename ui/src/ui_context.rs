@@ -1,27 +1,30 @@
 use settings::EngineSettingsHandler;
 use statistics::AmberLumeStatistics;
+use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Instant;
-use yakui::{Color, Rect, Vec2, Yakui};
+use yakui::{Color, ManagedTextureId, Rect, TextureId, Vec2, Yakui};
 use anyhow::Result;
-use ash::vk::Extent2D;
+use math::{Extent2D, Vec4};
 use yakui::event::Event;
 use yakui::input::MouseButton as YakuiMouseButton;
+use yakui::paint::{Pipeline, TextureChange};
 use input::{HardwarePointerKeyCodes, InputHandler};
-use crate::UiFrame;
-use resource_store::PersistentResources;
-use resource_residency::ResourceProvider;
-use resource_store::ImageBackend;
+use render::{ClipArea, UiDrawCall, UiFrame, UiPaint, UiVertex};
+use rhi::SampledImageIndex;
+use stores::{Resource, Store};
+use utils::Duplicate;
+use crate::texture::texture_bytes::texture_bytes;
 use crate::theme::Theme;
 use crate::ui_renderer::UiRenderer;
-use crate::ui_resource_manager::UiResourceManager;
 use statistics::UiStatistics;
 
 pub struct UiContext {
     handle: Yakui,
 
-    ui_resource_manager: UiResourceManager,
     ui_renderer: Arc<dyn UiRenderer>,
+
+    textures: HashMap<ManagedTextureId, Vec<Duplicate<Resource>>>,
 
     index_used: u32,
     vertex_used: u32,
@@ -34,23 +37,15 @@ pub struct UiContext {
 }
 
 impl UiContext {
-    pub fn new(
-        image_provider: Arc<ResourceProvider<ImageBackend>>,
-        persistent_resources: Arc<PersistentResources>,
-        ui_renderer: Arc<dyn UiRenderer>,
-    ) -> Result<Self> {
+    pub fn new(ui_renderer: Arc<dyn UiRenderer>) -> Result<Self> {
         let handle = Yakui::new();
-
-        let ui_resource_manager = UiResourceManager::new(
-            persistent_resources,
-            image_provider,
-        );
 
         Ok(Self {
             handle,
 
-            ui_resource_manager,
             ui_renderer,
+
+            textures: HashMap::new(),
 
             index_used: 0,
             vertex_used: 0,
@@ -66,24 +61,25 @@ impl UiContext {
         })
     }
 
+    pub fn resize(&mut self, size: Extent2D) {
+        let size = Vec2::new(size.width as f32, size.height as f32);
+
+        self.handle.set_surface_size(size);
+        self.handle.set_unscaled_viewport(Rect::from_pos_size(Vec2::ZERO, size));
+    }
+
     pub fn render_ui(
         &mut self,
-        extent: Extent2D,
         input: &mut InputHandler,
         settings_handler: &EngineSettingsHandler,
         statistics: &AmberLumeStatistics,
         picked_entity: Option<u32>,
     ) {
-        let size = Vec2::new(extent.width as f32, extent.height as f32);
-
         let now = Instant::now();
         let delta_time = now - self.time;
 
         self.time = now;
         self.delta_time = delta_time.as_secs_f32();
-
-        self.handle.set_surface_size(size);
-        self.handle.set_unscaled_viewport(Rect::from_pos_size(Vec2::ZERO, size));
 
         self.handle.start();
 
@@ -92,17 +88,97 @@ impl UiContext {
         self.handle.finish();
     }
 
-    pub fn build_ui_frame(&mut self) -> Result<UiFrame> {
+    pub fn build_ui_frame(&mut self, textures: &Store) -> Result<UiFrame> {
         let paint_dom = self.handle.paint();
 
-        self.ui_resource_manager.collect_resource_edits(&paint_dom)?;
+        for (texture_id, change) in paint_dom.texture_edits() {
+            match change {
+                TextureChange::Added | TextureChange::Modified => {
+                    let texture = paint_dom.texture(texture_id).expect("Texture must exist");
+                    let version = textures.insert(texture_bytes(texture))?;
 
-        let result = self.ui_resource_manager.fill_draw_buffers(&paint_dom)?;
-        
-        self.index_used = result.indices.len() as u32;
-        self.vertex_used = result.vertices.len() as u32;
-        
-        Ok(result)
+                    self.textures.entry(texture_id).or_default().push(version);
+                }
+                TextureChange::Removed => {
+                    self.textures.remove(&texture_id);
+                }
+            }
+        }
+
+        for versions in self.textures.values_mut() {
+            if let Some(loaded) = versions.iter().rposition(|version| version.is_loaded()) {
+                versions.drain(..loaded);
+            }
+        }
+
+        let mut draw_calls = Vec::new();
+
+        let mut indices = Vec::new();
+        let mut vertices = Vec::new();
+
+        for call in paint_dom.layers().iter().flat_map(|layer| &layer.calls) {
+            let paint = match call.texture {
+                Some(texture_id) => {
+                    let place = match texture_id {
+                        TextureId::Managed(managed_texture_id) => {
+                            let loaded = self
+                                .textures
+                                .get(&managed_texture_id)
+                                .and_then(|versions| versions.first())
+                                .filter(|version| version.is_loaded());
+
+                            let Some(version) = loaded else {
+                                continue;
+                            };
+
+                            SampledImageIndex { index: version.id.index }
+                        }
+                        TextureId::User(index) => SampledImageIndex { index: index as u32 },
+                    };
+
+                    match call.pipeline {
+                        Pipeline::Main => UiPaint::Image { place },
+                        Pipeline::Text => UiPaint::Text { place },
+                        pipeline => unimplemented!("Unsupported paint pipeline {:?}", pipeline),
+                    }
+                }
+                None => UiPaint::Color,
+            };
+
+            draw_calls.push(UiDrawCall {
+                index_count: call.indices.len() as u32,
+                index_offset: indices.len() as u32,
+                vertex_offset: vertices.len() as u32,
+
+                clip: call.clip.map(|clip| {
+                    ClipArea {
+                        position: clip.pos().to_array().map(|x| x as i32),
+                        size: clip.size().to_array().map(|x| x as u32),
+                    }
+                }),
+
+                paint,
+            });
+
+            indices.extend(call.indices.iter().map(|i| *i as u32));
+            vertices.extend(call.vertices.iter().map(|vertex| {
+                UiVertex {
+                    position: math::Vec2::from_array(vertex.position.to_array()),
+                    tex_coords: math::Vec2::from_array(vertex.texcoord.to_array()),
+                    color: Vec4::from_array(vertex.color.to_array()),
+                }
+            }));
+        }
+
+        self.index_used = indices.len() as u32;
+        self.vertex_used = vertices.len() as u32;
+
+        Ok(UiFrame {
+            indices,
+            vertices,
+
+            draw_calls,
+        })
     }
 
     pub fn handle_input(&mut self, input: &mut InputHandler) {
@@ -157,11 +233,5 @@ impl UiContext {
             index_used: self.index_used,
             vertex_used: self.vertex_used,
         }
-    }
-
-    pub fn destroy(self) -> Result<()> {
-        self.ui_resource_manager.destroy();
-
-        Ok(())
     }
 }

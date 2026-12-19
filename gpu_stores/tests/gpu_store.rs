@@ -1,4 +1,5 @@
 use anyhow::{Result, anyhow};
+use bytes::Bytes;
 use crossbeam_channel::{Sender, unbounded};
 use gpu_stores::{GpuStore, ResourceBackend};
 use resources::ResourceKey;
@@ -42,7 +43,7 @@ struct MemoryBackend {
 }
 
 impl ResourceBackend for MemoryBackend {
-    fn write(&self, id: ResourceId, bytes: &'static [u8]) -> Result<()> {
+    fn write(&self, id: ResourceId, bytes: Bytes) -> Result<()> {
         self.events.send(Event::Written { id, bytes: bytes.to_vec() })?;
 
         match self.fails {
@@ -90,6 +91,28 @@ fn every_order_is_written_once_with_its_bytes() {
     assert_eq!(received.try_iter().collect::<Vec<_>>(), vec![Event::Destroyed]);
 
     drop(resources);
+
+    store.unwrap().destroy();
+}
+
+#[test]
+fn inserted_bytes_reach_the_backend_as_they_are_without_the_reader() {
+    let store = Original::create(Store::create(1, 1));
+
+    let (events, received) = unbounded();
+    let reader = MemoryReader::create(0);
+
+    let gpu_store = GpuStore::create(FRAMES_IN_FLIGHT, 1, Arc::new(reader), store.duplicate("gpu store"), MemoryBackend { fails: false, events });
+
+    let atlas = store.insert(Bytes::from(vec![7, 8, 9])).unwrap();
+
+    assert_eq!(received.recv().unwrap(), Event::Written { id: atlas.id, bytes: vec![7, 8, 9] });
+
+    gpu_store.destroy();
+
+    assert!(atlas.is_loaded());
+
+    drop(atlas);
 
     store.unwrap().destroy();
 }

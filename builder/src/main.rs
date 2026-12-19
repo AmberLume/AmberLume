@@ -72,7 +72,7 @@ fn main() -> Result<()> {
     let live_outputs = cache.live_outputs();
 
     let mut removed_files = 0;
-    for output_path in [&paths.alpaca, &paths.intermediate, &paths.cooked] {
+    for output_path in [&paths.alpaca, &paths.intermediate] {
         for entry in WalkDir::new(output_path).into_iter().filter_map(|entry| entry.ok()) {
             if !entry.file_type().is_file() {
                 continue;
@@ -133,8 +133,8 @@ fn pack_all(paths: &BuildPaths, packages: &[Package]) -> Result<()> {
     let mut manifest_files: HashMap<&'static str, BTreeSet<PathBuf>> = HashMap::new();
 
     for platform in Platform::ALL {
-        let cooked_path = paths.cooked_platform(&platform);
-        let cooked = bucket_files(&cooked_path);
+        let platform_path = paths.platform_textures(&platform);
+        let platform_buckets = bucket_files(&platform_path);
 
         let target_path = paths.platform_assets(&platform);
 
@@ -144,17 +144,17 @@ fn pack_all(paths: &BuildPaths, packages: &[Package]) -> Result<()> {
 
         for spec in CATEGORY_SPECS {
             let common_files = common.get(spec.module).map(Vec::as_slice).unwrap_or_default();
-            let cooked_files = cooked.get(spec.module).map(Vec::as_slice).unwrap_or_default();
+            let platform_files = platform_buckets.get(spec.module).map(Vec::as_slice).unwrap_or_default();
 
             let mut alpaca = AlpacaWriter::create(spec.module, &target_path, spec.align)?;
             pack_files(&mut alpaca, &paths.alpaca, common_files, &mut keys)?;
-            pack_files(&mut alpaca, &cooked_path, cooked_files, &mut keys)?;
+            pack_files(&mut alpaca, &platform_path, platform_files, &mut keys)?;
             alpaca.pack()?;
 
             manifest_files
                 .entry(spec.module)
                 .or_default()
-                .extend(common_files.iter().chain(cooked_files).cloned());
+                .extend(common_files.iter().chain(platform_files).cloned());
         }
     }
 

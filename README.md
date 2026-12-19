@@ -96,7 +96,7 @@ Processors run in parallel via `rayon`. Each processor may enqueue downstream ta
 
 A `MaterialLayout` always names three textures. When glTF gives none, the builder writes the key of a default: `defaults/textures/{color,normal,occlusion_roughness_metallic}.TEXTURE`. These keys belong to no package, so no manifest lists them. The sources lie in `BuildPaths::defaults` (`builder/assets/textures/`): `color.png` (white, sRGB), `normal.png` (flat) and `occlusion_roughness_metallic.png`, with legacy's values. `main.rs` converts the defaults once per run, apart from the models, so a model taken from the cache still finds them. Every material without a texture names the same key, so the stores load each default once.
 
-Textures are cooked for each platform. `ConvertKTX2Processor` runs KTX-Software 5 `ktx create` with an explicit `--format` and `--assign-tf` (sRGB for colour, linear for normal and occlusion-roughness-metallic), because a PNG without colour chunks is otherwise taken as sRGB and linear data gets converted. The UASTC KTX2 stays in `generated/intermediate/` and never goes into an archive. `CookTextureProcessor` transcodes it once per platform (`Platform::ALL`) into a `.TEXTURE`: a `TextureLayout` header, a `MipLayout { offset, size }` per mip, then the block data of each mip as the GPU takes it, uncompressed and aligned to 16 bytes. The key is the same on every platform, so the materials name one texture; the engine reads the mips in place, with no transcoding.
+Textures are cooked for each platform. `ConvertKTX2Processor` runs KTX-Software 5 `ktx create` with an explicit `--format` and `--assign-tf` (sRGB for colour, linear for normal and occlusion-roughness-metallic), because a PNG without colour chunks is otherwise taken as sRGB and linear data gets converted. The UASTC KTX2 stays in `generated/intermediate/` and never goes into an archive. `CookTextureProcessor` transcodes it once per platform (`Platform::ALL`) into a `.TEXTURE`: a `TextureDescription`, which is the width, the height, the number of mips and the format, with the block data of every mip right behind it, one after another, as the GPU takes it, uncompressed. The size of a mip follows from the size of the texture and its format, so neither offsets nor sizes are stored. `TextureLayout::to_bytes` writes this and `TextureLayout::read` reads it, for the builder and the engine alike. The key is the same on every platform, so the materials name one texture; the engine reads the mips in place, with no transcoding.
 
 Final step: `pack_all()` calls `AlpacaWriter` once per asset type and platform to bundle the common outputs and that platform's textures into `distribution/<platform>/assets/*.alpaca`, then writes a typed key manifest per crate, `target/generated/<package>/resources.rs`, which the crate includes from `src/resource_manifest.rs`. A key is the package name plus the path inside `assets`: `amber_lume/shaders/main/main.spv`, `core/models/boxes/box_red.MESH`; keys the builder writes inside the data (a scene's meshes, a material's textures) carry the package too. Another crate uses these resources through the owner's manifest, e.g. `core::resource_manifest::meshes::FOX`.
 
@@ -113,7 +113,7 @@ generated/alpaca/<package>/
   shaders/**/*.spv
 
 generated/intermediate/<package>/models/**/*.ktx2
-generated/cooked/<platform>/<package>/models/**/*.TEXTURE
+generated/intermediate/<bc7|astc>/<package>/models/**/*.TEXTURE
 
 distribution/desktop/assets/
   meshes.alpaca

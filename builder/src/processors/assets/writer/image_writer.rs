@@ -71,10 +71,10 @@ pub fn write_default_images(dispatcher: Arc<Dispatcher>, cache: &Cache, paths: &
             }
 
             for platform in Platform::ALL {
-                let cooked = paths.cooked_texture(&platform, &resource_path);
+                let platform_texture = paths.platform_texture(&platform, &resource_path);
 
-                if cooked.exists() {
-                    remove_file(&cooked)?;
+                if platform_texture.exists() {
+                    remove_file(&platform_texture)?;
                 }
             }
         }

@@ -8,11 +8,12 @@ math = { path = "../math" }
 input = { path = "../input" }
 settings = { path = "../settings" }
 statistics = { path = "../statistics" }
-resource_residency = { path = "../resource_residency" }
-resource_store = { path = "../resource_store" }
-gpu = { path = "../gpu" }
-ash = { workspace = true }
+render = { path = "../render" }
+resource_data = { path = "../resource_data" }
+rhi = { path = "../rhi" }
+stores = { path = "../stores" }
+utils = { path = "../utils" }
 anyhow = { workspace = true }
 bytemuck = { workspace = true }
-logger = { path = "../logger" }
+bytes = { workspace = true }
 yakui = { workspace = true }

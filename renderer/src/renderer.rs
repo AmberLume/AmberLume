@@ -7,6 +7,7 @@ use frame_staging_feature::FrameStagingFeature;
 use gpu_stores::GpuStore;
 use logger::{info, warn};
 use main_feature::MainFeature;
+use ui_feature::UiFeature;
 use math::Extent2D;
 use render::{FrameSnapshot, Render, RenderFormats, RenderSettings};
 use render_graph::{DrawList, Graph, ImageBlueprint, ImageSize, VirtualImage};
@@ -323,6 +324,17 @@ impl<R: Rhi> Renderer<R> {
             indices,
             draw_list,
         )?);
+
+        let ui = UiFeature::<R>::create(
+            device,
+            graph,
+            &settings.formats,
+            reader,
+            target,
+            samplers.linear_clamp(),
+        )?;
+
+        graph.add(ui);
 
         Ok(())
     }

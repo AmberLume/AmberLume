@@ -32,7 +32,7 @@ use gpu::FrameProfiler;
 use settings::HardwareCapabilities;
 use settings::LegacyRenderSettings;
 use settings::EngineSettingsHandler;
-use statistics::AmberLumeStatistics;
+use statistics::{AmberLumeStatistics, RenderStatistics};
 use ui::UiContext;
 use ui::UiRenderer;
 use index_allocator::ArcUnwrapOrErr;
@@ -209,11 +209,7 @@ impl AmberLume {
             deferred_destroy.clone(),
         ));
 
-        let ui_context = UiContext::new(
-            resource_store.image_provider.clone(),
-            resource_store.persistent_resources.clone(),
-            ui_renderer,
-        )?;
+        let ui_context = UiContext::new(ui_renderer)?;
 
         let scene_loader = Arc::new(SceneLoader::create(resource_reader.clone()));
 
@@ -413,12 +409,17 @@ impl AmberLume {
                 terrain_unique.terrain.take_frame()
             });
 
+            let textures = self.textures.as_ref().expect("The texture store lives as long as the render");
+
+            let ui = self.ui_context.build_ui_frame(textures)?;
+
             let frame_number = self.frame_counter.fetch_add(1, Ordering::Relaxed);
 
             render.render(FrameSnapshot {
                 frame_number,
                 snapshot,
                 terrain,
+                ui,
             })?;
 
             self.pipeline_store.update();
@@ -483,8 +484,6 @@ impl AmberLume {
             return Ok(());
         };
 
-        let ui_frame = self.ui_context.build_ui_frame()?;
-
         let retired_meshes = self.resource_store.update();
 
         self.resource_context.resource_transfer.flush_blocking()?;
@@ -498,7 +497,6 @@ impl AmberLume {
             &self.limits.render,
             render_snapshot,
             render_settings,
-            ui_frame,
             terrain_frame,
             retired_meshes,
         )?;
@@ -549,7 +547,10 @@ impl AmberLume {
     }
 
     pub fn render_ui(&mut self) {
-        let Some(renderer) = self.renderer.as_ref() else { return; };
+        if self.render.is_none() {
+            return;
+        }
+
         let Some(input) = self.input.as_mut() else { return; };
 
         let cursor_captured = input.button(HardwarePointerKeyCodes::Right, false).is_down();
@@ -558,23 +559,27 @@ impl AmberLume {
             self.ui_context.handle_input(input);
         }
 
-        let picked_entity = renderer
-            .readback_value(renderer.picked_entity)
-            .map(|picked_entity| picked_entity.id);
+        let render = RenderStatistics {
+            main_culling: None,
+            cascade_culling: None,
+            cascade_compute: None,
+            draw_sort: None,
+
+            hdr_supported: false,
+        };
 
         self.ui_context.render_ui(
-            renderer.target.extent(),
             input,
             &self.settings_handler,
             &AmberLumeStatistics {
                 frame_profile: self.profiler.last_profile(),
                 resources: self.resource_store.statistics(),
                 pipelines: self.pipeline_store.statistics(),
-                render: renderer.statistics(),
+                render,
                 ui: self.ui_context.statistics(),
                 ray_tracing_supported: self.ray_tracing_context.is_some(),
             },
-            picked_entity,
+            None,
         );
     }
 
@@ -599,6 +604,8 @@ impl AmberLume {
         let _ = self.world.remove_unique::<ResourceLoaderUnique>();
         let _ = self.world.remove_unique::<TerrainUnique>();
 
+        drop(self.ui_context);
+
         if let Some(meshes) = self.meshes.take() {
             meshes.unwrap().destroy();
         }
@@ -614,8 +621,6 @@ impl AmberLume {
         if let Some(render_state) = self.render_state {
             render_state.destroy(&self.resource_factories)?;
         }
-
-        self.ui_context.destroy()?;
 
         self.deferred_destroy.destroy_all()?;
 
@@ -697,7 +702,13 @@ impl AmberLumeLifecycle for AmberLume {
             return Ok(());
         };
 
-        render.attach(surface)
+        render.attach(surface)?;
+
+        match surface {
+            Surface::Window { surface } => self.ui_context.resize(surface.size),
+        }
+
+        Ok(())
     }
 
     fn resize_surface(&mut self, size: Extent2D) -> Result<()> {
@@ -705,7 +716,11 @@ impl AmberLumeLifecycle for AmberLume {
             return Ok(());
         };
 
-        render.resize(size)
+        render.resize(size)?;
+
+        self.ui_context.resize(size);
+
+        Ok(())
     }
 
     fn detach_surface(&mut self) -> Result<()> {

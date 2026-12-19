@@ -1,5 +1,6 @@
+use bytes::Bytes;
 use std::thread;
-use stores::{ResourceId, Store, StoreError};
+use stores::{ResourceId, Store, StoreError, StoreInput};
 
 const MESH: u64 = 1;
 const SKELETON: u64 = 2;
@@ -17,9 +18,9 @@ fn new_keys_take_indices_from_base_and_send_an_order_each() {
 
     assert_eq!(mesh.id, ResourceId { index: 1000, generation: 0 });
     assert_eq!(skeleton.id, ResourceId { index: 1001, generation: 0 });
-    assert_eq!(mesh_order.key, MESH);
+    assert!(matches!(mesh_order.input, StoreInput::Key { key: MESH }));
     assert_eq!(mesh_order.id(), mesh.id);
-    assert_eq!(skeleton_order.key, SKELETON);
+    assert!(matches!(skeleton_order.input, StoreInput::Key { key: SKELETON }));
     assert_eq!(skeleton_order.id(), skeleton.id);
     assert!(orders.try_recv().is_err());
 
@@ -214,11 +215,88 @@ fn concurrent_loads_of_the_same_keys_give_one_resource_and_one_order_per_key() {
     assert_eq!(ordered.len(), 16);
 
     for order in &ordered {
-        assert_eq!(order.id(), loaded[0][order.key as usize].id);
+        let StoreInput::Key { key } = order.input else {
+            panic!("A load orders by key");
+        };
+
+        assert_eq!(order.id(), loaded[0][key as usize].id);
     }
 
     drop(ordered);
     drop(loaded);
+
+    store.destroy();
+}
+
+#[test]
+fn inserted_bytes_take_a_new_index_each_and_send_an_order_with_them() {
+    let store = Store::create(0, 2);
+    let orders = store.subscribe();
+
+    let bytes = Bytes::from(vec![1, 2, 3]);
+
+    let first = store.insert(bytes.clone()).unwrap();
+    let second = store.insert(bytes.clone()).unwrap();
+
+    let first_order = orders.try_recv().unwrap();
+    let second_order = orders.try_recv().unwrap();
+
+    assert_ne!(first.id, second.id);
+    assert_eq!(first_order.id(), first.id);
+    assert_eq!(second_order.id(), second.id);
+    assert!(matches!(&first_order.input, StoreInput::Bytes { bytes: ordered } if *ordered == bytes));
+    assert!(matches!(&second_order.input, StoreInput::Bytes { bytes: ordered } if *ordered == bytes));
+    assert!(orders.try_recv().is_err());
+
+    drop(first);
+    drop(second);
+    drop(first_order);
+    drop(second_order);
+
+    store.destroy();
+}
+
+#[test]
+fn a_hash_equal_to_the_index_of_an_inserted_resource_is_a_different_resource() {
+    let store = Store::create(MESH as u32, 2);
+    let orders = store.subscribe();
+
+    let atlas = store.insert(Bytes::from(vec![1, 2, 3])).unwrap();
+    let mesh = store.load(MESH).unwrap();
+
+    let atlas_order = orders.try_recv().unwrap();
+    let mesh_order = orders.try_recv().unwrap();
+
+    assert_eq!(atlas.id.index as u64, MESH);
+    assert_ne!(mesh.id, atlas.id);
+    assert!(matches!(atlas_order.input, StoreInput::Bytes { .. }));
+    assert!(matches!(mesh_order.input, StoreInput::Key { key: MESH }));
+
+    drop(atlas);
+    drop(mesh);
+    drop(atlas_order);
+    drop(mesh_order);
+
+    store.destroy();
+}
+
+#[test]
+fn inserted_resource_is_unused_only_when_neither_its_holder_nor_its_order_hold_it() {
+    let store = Store::create(0, 1);
+    let orders = store.subscribe();
+
+    let atlas = store.insert(Bytes::from(vec![0; 4])).unwrap();
+    let id = atlas.id;
+    let order = orders.try_recv().unwrap();
+
+    drop(atlas);
+
+    assert!(store.get_unused().is_empty());
+
+    order.finish();
+
+    assert_eq!(store.get_unused(), [id]);
+    assert!(store.get_unused().is_empty());
 
     store.destroy();
 }

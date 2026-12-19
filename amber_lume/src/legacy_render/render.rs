@@ -45,8 +45,6 @@ use crate::legacy_render::pass::terrain_stitch::terrain_stitch_pass::TerrainStit
 use crate::legacy_render::pass::tlas_build::tlas_build_pass::TLASBuildPass;
 use crate::legacy_render::pass::tlas_instances::tlas_instances_pass::TLASInstancesPass;
 use crate::legacy_render::pass::tonemap::tonemap_pass::TonemapPass;
-use ui::UiFrame;
-use crate::legacy_render::pass::ui::ui_render_pass::UiPass;
 use gpu::Queues;
 use ray_tracing::RayTracing;
 use ray_tracing::BlasCache;
@@ -57,12 +55,9 @@ use legacy_render_graph::ImageSize;
 use statistics::CascadeStatisticsGPU;
 use statistics::DrawSortStatisticsGPU;
 use legacy_render_graph::VirtualData;
-use bytemuck::Pod;
-use legacy_render_graph::VirtualReadback;
 use crate::legacy_render::pass::main::gpu::picked_entity_gpu::PickedEntityGPU;
 use legacy_render_graph::VirtualAccelerationStructure;
 use legacy_render_graph::VirtualImage;
-use statistics::RenderStatistics;
 use crate::legacy_render::state::render_state::RenderState;
 use gpu::HDR_FORMAT;
 use gpu::RenderTarget;
@@ -115,17 +110,10 @@ pub struct LegacyRender {
 
     profiler: Arc<FrameProfiler>,
 
-    main_culling_statistics: VirtualReadback<CullingIndirectRequestStatisticsGPU>,
-    cascade_culling_statistics: VirtualReadback<CullingIndirectRequestStatisticsGPU>,
-    cascade_compute_statistics: VirtualReadback<CascadeStatisticsGPU>,
-    draw_sort_statistics: VirtualReadback<DrawSortStatisticsGPU>,
-    pub picked_entity: VirtualReadback<PickedEntityGPU>,
-
     render_settings: VirtualData<LegacyRenderSettings>,
     render_snapshot: VirtualData<RenderSnapshot>,
     render_views_layout: VirtualData<RenderViewsLayout>,
     previous_transforms_input: VirtualData<Vec<Mat4>>,
-    ui_frame: VirtualData<UiFrame>,
     terrain_frame: VirtualData<TerrainFrame>,
     blas_cache: VirtualData<Arc<BlasCache>>,
     skin_slice_index: VirtualData<FrameSliceIndex>,
@@ -184,7 +172,6 @@ impl LegacyRender {
         let render_snapshot = pass_graph.import_data::<RenderSnapshot>("render_snapshot");
         let render_views_layout = pass_graph.import_data::<RenderViewsLayout>("render_views_layout");
         let previous_transforms_input = pass_graph.import_data::<Vec<Mat4>>("previous_transforms");
-        let ui_frame = pass_graph.import_data::<UiFrame>("ui_frame");
         let terrain_frame = pass_graph.import_data::<TerrainFrame>("terrain_frame");
         let blas_cache = pass_graph.import_data::<Arc<BlasCache>>("blas_cache");
         let skin_slice_index = pass_graph.import_data::<FrameSliceIndex>("skin_slice_index");
@@ -304,8 +291,6 @@ impl LegacyRender {
         let terrain_stitch_request_buffer = pass_graph.create_upload_buffer("terrain_stitch_request", false);
         let terrain_edge_height_buffer = pass_graph.create_upload_buffer("terrain_edge_height", false);
         let terrain_chunk_buffer = pass_graph.create_upload_buffer("terrain_chunk", false);
-        let ui_index_buffer = pass_graph.create_upload_buffer("ui_index", false);
-        let ui_vertex_buffer = pass_graph.create_upload_buffer("ui_vertex", false);
 
         let opaque_capacity = limits.resource_limits.max_draw_calls;
         let transparent_capacity = limits.resource_limits.max_transparent_draw_calls;
@@ -806,18 +791,6 @@ impl LegacyRender {
             &profiler,
         );
 
-        pass_graph.add_pass(
-            UiPass::create(
-                &pass_resources,
-                ui_index_buffer,
-                ui_vertex_buffer,
-                color_format,
-                target_image,
-                ui_frame,
-            )?,
-            &profiler,
-        );
-
         pass_graph.build(
             target_extent,
             render_extent,
@@ -843,17 +816,10 @@ impl LegacyRender {
 
             profiler,
 
-            main_culling_statistics,
-            cascade_culling_statistics,
-            cascade_compute_statistics,
-            draw_sort_statistics,
-            picked_entity,
-
             render_settings,
             render_snapshot,
             render_views_layout,
             previous_transforms_input,
-            ui_frame,
             terrain_frame,
             blas_cache,
             skin_slice_index,
@@ -874,7 +840,6 @@ impl LegacyRender {
         limits: &RenderLimits,
         render_snapshot: RenderSnapshot,
         render_settings: LegacyRenderSettings,
-        ui_frame: UiFrame,
         terrain_frame: TerrainFrame,
         retired_meshes: Vec<ResourceId>,
     ) -> Result<()> {
@@ -973,7 +938,6 @@ impl LegacyRender {
         self.pass_graph.set_input(self.render_snapshot, render_snapshot);
         self.pass_graph.set_input(self.skin_slice_index, skin_slice_index);
         self.pass_graph.set_input(self.previous_transforms_input, previous_transforms);
-        self.pass_graph.set_input(self.ui_frame, ui_frame);
         self.pass_graph.set_input(self.terrain_frame, terrain_frame);
 
         if let Some(ray_tracing) = &self.render_state.ray_tracing {
@@ -1142,21 +1106,6 @@ impl LegacyRender {
         }
 
         result
-    }
-
-    pub fn statistics(&self) -> RenderStatistics {
-        RenderStatistics {
-            hdr_supported: self.target.hdr_supported(),
-
-            main_culling: self.pass_graph.readback_values(self.main_culling_statistics).map(<[_]>::to_vec),
-            cascade_culling: self.pass_graph.readback_values(self.cascade_culling_statistics).map(<[_]>::to_vec),
-            cascade_compute: self.pass_graph.readback_values(self.cascade_compute_statistics).map(<[_]>::to_vec),
-            draw_sort: self.pass_graph.readback_value(self.draw_sort_statistics).copied(),
-        }
-    }
-
-    pub fn readback_value<T: Pod>(&self, readback: VirtualReadback<T>) -> Option<&T> {
-        self.pass_graph.readback_value(readback)
     }
 
     fn scaled_render_extent(target_extent: Extent2D, render_scale: f32) -> Extent2D {

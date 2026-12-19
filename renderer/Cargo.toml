@@ -14,6 +14,7 @@ environment_feature = { path = "../features/environment" }
 culling_feature = { path = "../features/culling" }
 depth_prepass_feature = { path = "../features/depth_prepass" }
 main_feature = { path = "../features/main" }
+ui_feature = { path = "../features/ui" }
 gpu_stores = { path = "../gpu_stores" }
 resource_backends = { path = "../resource_backends" }
 resource_buffers = { path = "../resource_buffers" }

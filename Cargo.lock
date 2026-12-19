@@ -1154,6 +1154,7 @@ name = "gpu_stores"
 version = "0.0.1"
 dependencies = [
  "anyhow",
+ "bytes",
  "crossbeam-channel",
  "logger",
  "resources",
@@ -2403,6 +2404,7 @@ name = "render"
 version = "0.0.1"
 dependencies = [
  "anyhow",
+ "bytemuck",
  "math",
  "render_graph",
  "render_snapshot",
@@ -2452,6 +2454,7 @@ dependencies = [
  "rollback",
  "stores",
  "surface",
+ "ui_feature",
  "utils",
 ]
 
@@ -2461,6 +2464,7 @@ version = "0.0.1"
 dependencies = [
  "anyhow",
  "bytemuck",
+ "bytes",
  "dashmap",
  "gpu_layout",
  "gpu_stores",
@@ -2490,6 +2494,7 @@ name = "resource_data"
 version = "1.0.0"
 dependencies = [
  "bytemuck",
+ "bytes",
  "rkyv",
  "serde",
 ]
@@ -2513,6 +2518,7 @@ dependencies = [
  "anyhow",
  "ash",
  "bytemuck",
+ "bytes",
  "dashmap",
  "gpu",
  "gpu-allocator",
@@ -2908,6 +2914,7 @@ dependencies = [
 name = "stores"
 version = "0.0.1"
 dependencies = [
+ "bytes",
  "crossbeam-channel",
  "parking_lot",
  "utils",
@@ -3177,17 +3184,33 @@ name = "ui"
 version = "0.0.1"
 dependencies = [
  "anyhow",
- "ash",
  "bytemuck",
- "gpu",
+ "bytes",
  "input",
- "logger",
  "math",
- "resource_residency",
- "resource_store",
+ "render",
+ "resource_data",
+ "rhi",
  "settings",
  "statistics",
+ "stores",
+ "utils",
  "yakui",
+]
+
+[[package]]
+name = "ui_feature"
+version = "0.0.1"
+dependencies = [
+ "anyhow",
+ "bytemuck",
+ "logger",
+ "math",
+ "render",
+ "render_graph",
+ "resources",
+ "rhi",
+ "utils",
 ]
 
 [[package]]

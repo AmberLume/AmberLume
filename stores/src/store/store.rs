@@ -1,8 +1,11 @@
 use crate::resource::resource::Resource;
 use crate::resource::resource_id::ResourceId;
 use crate::store::indices::Indices;
+use crate::store::resource_key::ResourceKey;
 use crate::store::store_error::StoreError;
+use crate::store::store_input::StoreInput;
 use crate::store::store_order::StoreOrder;
+use bytes::Bytes;
 use crossbeam_channel::{Receiver, Sender, unbounded};
 use parking_lot::Mutex;
 use std::collections::HashMap;
@@ -11,7 +14,7 @@ use std::sync::OnceLock;
 use utils::{Duplicate, Original};
 
 pub struct Store {
-    resources: Mutex<HashMap<u64, Original<Resource>>>,
+    resources: Mutex<HashMap<ResourceKey, Original<Resource>>>,
     indices: Mutex<Indices>,
 
     orders: Sender<StoreOrder>,
@@ -38,7 +41,7 @@ impl Store {
     pub fn load(&self, key: u64) -> Result<Duplicate<Resource>, StoreError> {
         let mut resources = self.resources.lock();
 
-        let entry = match resources.entry(key) {
+        let entry = match resources.entry(ResourceKey::Hash { hash: key }) {
             Entry::Occupied(entry) => return Ok(entry.get().duplicate("store load")),
             Entry::Vacant(entry) => entry,
         };
@@ -51,12 +54,37 @@ impl Store {
         });
 
         let order = StoreOrder {
-            key,
+            input: StoreInput::Key { key },
             resource: resource.duplicate("store order"),
         };
         let duplicate = resource.duplicate("store load");
 
         entry.insert(resource);
+
+        self.orders
+            .send(order)
+            .expect("The store keeps the receiving end of its orders");
+
+        Ok(duplicate)
+    }
+
+    pub fn insert(&self, bytes: Bytes) -> Result<Duplicate<Resource>, StoreError> {
+        let id = self.indices.lock().acquire()?;
+
+        let resource = Original::create(Resource {
+            id,
+            state: OnceLock::new(),
+        });
+
+        let order = StoreOrder {
+            input: StoreInput::Bytes { bytes },
+            resource: resource.duplicate("store order"),
+        };
+        let duplicate = resource.duplicate("store insert");
+
+        self.resources
+            .lock()
+            .insert(ResourceKey::Index { index: id.index }, resource);
 
         self.orders
             .send(order)
