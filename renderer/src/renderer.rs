@@ -17,7 +17,7 @@ use resources::ResourceReader;
 use rhi::{
     AtomicWrites, Bindless, ColorSpace, CommandBuffer, Device, DirectStorage, Frame, FrameRing, Image,
     ImageUsage, PhysicalDevice, PhysicalDeviceKind, PresentFormat, PresentSettings, RenderSurface,
-    Rhi, SampledImageIndex, Target, TargetImage,
+    Rhi, Target, TargetImage,
 };
 use rollback::rollback;
 use std::sync::Arc;
@@ -53,7 +53,6 @@ impl<R: Rhi> Renderer<R> {
     #[rollback]
     pub fn create(
         settings: RenderSettings,
-        max_textures: u32,
         reader: Arc<dyn ResourceReader>,
         meshes: Duplicate<Store>,
         materials: Duplicate<Store>,
@@ -112,9 +111,7 @@ impl<R: Rhi> Renderer<R> {
         Self::add_features(
             &physical_device,
             &device,
-            &bindless,
             &settings,
-            max_textures,
             reader.as_ref(),
             &resource_buffers,
             &samplers,
@@ -210,9 +207,7 @@ impl<R: Rhi> Renderer<R> {
     fn add_features(
         physical_device: &Original<R::PhysicalDevice>,
         device: &Original<R::Device>,
-        bindless: &Original<R::Bindless>,
         settings: &RenderSettings,
-        max_textures: u32,
         reader: &dyn ResourceReader,
         resource_buffers: &ResourceBuffers<R>,
         samplers: &Samplers<R>,
@@ -332,14 +327,11 @@ impl<R: Rhi> Renderer<R> {
 
         let ui = UiFeature::<R>::create(
             device,
-            bindless,
             graph,
-            settings.rhi.frames_in_flight,
             &settings.formats,
             reader,
             target,
             samplers.linear_clamp(),
-            SampledImageIndex { index: max_textures },
         )?;
 
         graph.add(ui);

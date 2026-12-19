@@ -9,7 +9,11 @@ input = { path = "../input" }
 settings = { path = "../settings" }
 statistics = { path = "../statistics" }
 render = { path = "../render" }
+resource_data = { path = "../resource_data" }
 rhi = { path = "../rhi" }
+stores = { path = "../stores" }
+utils = { path = "../utils" }
 anyhow = { workspace = true }
-logger = { path = "../logger" }
+bytemuck = { workspace = true }
+bytes = { workspace = true }
 yakui = { workspace = true }

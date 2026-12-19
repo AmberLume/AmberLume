@@ -123,7 +123,7 @@ impl AmberLume {
             limits.render.staging_size,
         );
         let graph_settings = GraphSettings {
-            initial_cpu_to_gpu_heap_size: 20 * 1024 * 1024,
+            initial_cpu_to_gpu_heap_size: 4 * 1024 * 1024,
             initial_gpu_only_heap_size: 4 * 1024 * 1024,
         };
         let resource_buffer_limits = ResourceBufferLimits {
@@ -333,7 +333,6 @@ impl AmberLume {
 
         let renderer = Renderer::<VulkanRhi>::create(
             render_settings,
-            max_textures,
             resource_reader,
             meshes.duplicate("renderer"),
             materials.duplicate("renderer"),
@@ -410,7 +409,9 @@ impl AmberLume {
                 terrain_unique.terrain.take_frame()
             });
 
-            let ui = self.ui_context.build_ui_frame();
+            let textures = self.textures.as_ref().expect("The texture store lives as long as the render");
+
+            let ui = self.ui_context.build_ui_frame(textures)?;
 
             let frame_number = self.frame_counter.fetch_add(1, Ordering::Relaxed);
 
@@ -602,6 +603,8 @@ impl AmberLume {
         let _ = self.world.remove_unique::<ResourceResolverUnique>();
         let _ = self.world.remove_unique::<ResourceLoaderUnique>();
         let _ = self.world.remove_unique::<TerrainUnique>();
+
+        drop(self.ui_context);
 
         if let Some(meshes) = self.meshes.take() {
             meshes.unwrap().destroy();

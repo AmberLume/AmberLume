@@ -16,6 +16,7 @@ stores = { path = "../stores" }
 utils = { path = "../utils" }
 anyhow = { workspace = true }
 bytemuck = { workspace = true }
+bytes = { workspace = true }
 dashmap = { workspace = true }
 parking_lot = { workspace = true }
 

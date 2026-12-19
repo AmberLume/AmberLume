@@ -1,11 +1,12 @@
 use crate::backend::resource_backend::ResourceBackend;
+use bytes::Bytes;
 use crossbeam_channel::{Sender, select, unbounded};
 use logger::error;
 use resources::ResourceKey;
 use resources::ResourceReader;
 use std::sync::Arc;
 use std::thread::{Builder, JoinHandle};
-use stores::{ResourceId, Store};
+use stores::{ResourceId, Store, StoreInput};
 use utils::{Duplicate, Original};
 
 pub struct GpuStore<B: ResourceBackend> {
@@ -45,13 +46,21 @@ impl<B: ResourceBackend> GpuStore<B> {
                             select! {
                                 recv(orders) -> order => match order {
                                     Ok(order) => {
-                                        let written = reader
-                                            .get_resource(ResourceKey::new(order.key))
-                                            .and_then(|bytes| backend.write(order.id(), bytes));
+                                        let bytes = match &order.input {
+                                            StoreInput::Key { key } => reader
+                                                .get_resource(ResourceKey::new(*key))
+                                                .map(Bytes::from_static),
+                                            StoreInput::Bytes { bytes } => Ok(bytes.clone()),
+                                        };
+
+                                        let written = bytes.and_then(|bytes| backend.write(order.id(), bytes));
 
                                         match written {
                                             Ok(()) => order.finish(),
-                                            Err(error) => error!("Failed to load resource {:016x}: {:#}", order.key, error),
+                                            Err(error) => match &order.input {
+                                                StoreInput::Key { key } => error!("Failed to load resource {:016x}: {:#}", key, error),
+                                                StoreInput::Bytes { .. } => error!("Failed to load resource {}: {:#}", order.id().index, error),
+                                            },
                                         }
                                     }
                                     Err(_) => break,

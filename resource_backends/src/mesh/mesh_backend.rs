@@ -2,6 +2,7 @@ use crate::mesh::mesh_placement::MeshPlacement;
 use crate::range_allocator::range_allocator::RangeAllocator;
 use anyhow::Result;
 use bytemuck::{bytes_of, cast_slice, from_bytes};
+use bytes::Bytes;
 use dashmap::DashMap;
 use gpu_layout::Mesh;
 use gpu_layout::SubmeshBounds;
@@ -91,9 +92,9 @@ impl<R: Rhi> MeshBackend<R> {
 
 impl<R: Rhi> ResourceBackend for MeshBackend<R> {
     #[rollback]
-    fn write(&self, id: ResourceId, bytes: &'static [u8]) -> Result<()> {
+    fn write(&self, id: ResourceId, bytes: Bytes) -> Result<()> {
         let layout = from_bytes::<MeshLayout>(&bytes[..size_of::<MeshLayout>()]);
-        let table = chunk::<SubmeshLayout>(bytes, layout.submeshes_offset, layout.submesh_count);
+        let table = chunk::<SubmeshLayout>(&bytes, layout.submeshes_offset, layout.submesh_count);
 
         let materials = table
             .iter()
@@ -138,27 +139,27 @@ impl<R: Rhi> ResourceBackend for MeshBackend<R> {
 
         let tokens = [
             self.direct_storage.write_buffer(
-                &bytes[layout.indices_offset as usize..][..layout.index_count as usize * size_of::<u32>()],
+                bytes.slice(layout.indices_offset as usize..).slice(..layout.index_count as usize * size_of::<u32>()),
                 &self.indices,
                 indices.offset as u64 * size_of::<u32>() as u64,
             ),
             self.direct_storage.write_buffer(
-                &bytes[layout.positions_offset as usize..][..layout.vertex_count as usize * size_of::<VertexPosition>()],
+                bytes.slice(layout.positions_offset as usize..).slice(..layout.vertex_count as usize * size_of::<VertexPosition>()),
                 &self.positions,
                 vertices.offset as u64 * size_of::<VertexPosition>() as u64,
             ),
             self.direct_storage.write_buffer(
-                &bytes[layout.normal_tangents_offset as usize..][..layout.vertex_count as usize * size_of::<VertexNormalTangent>()],
+                bytes.slice(layout.normal_tangents_offset as usize..).slice(..layout.vertex_count as usize * size_of::<VertexNormalTangent>()),
                 &self.normal_tangents,
                 vertices.offset as u64 * size_of::<VertexNormalTangent>() as u64,
             ),
             self.direct_storage.write_buffer(
-                &bytes[layout.uvs_offset as usize..][..layout.vertex_count as usize * size_of::<VertexUv>()],
+                bytes.slice(layout.uvs_offset as usize..).slice(..layout.vertex_count as usize * size_of::<VertexUv>()),
                 &self.uvs,
                 uvs.offset as u64 * size_of::<VertexUv>() as u64,
             ),
             self.direct_storage.write_buffer(
-                &bytes[layout.submesh_bounds_offset as usize..][..layout.submesh_count as usize * size_of::<SubmeshBounds>()],
+                bytes.slice(layout.submesh_bounds_offset as usize..).slice(..layout.submesh_count as usize * size_of::<SubmeshBounds>()),
                 &self.submesh_bounds,
                 submesh_bounds.offset as u64 * size_of::<SubmeshBounds>() as u64,
             ),

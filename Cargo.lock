@@ -1154,6 +1154,7 @@ name = "gpu_stores"
 version = "0.0.1"
 dependencies = [
  "anyhow",
+ "bytes",
  "crossbeam-channel",
  "logger",
  "resources",
@@ -2463,6 +2464,7 @@ version = "0.0.1"
 dependencies = [
  "anyhow",
  "bytemuck",
+ "bytes",
  "dashmap",
  "gpu_layout",
  "gpu_stores",
@@ -2492,6 +2494,7 @@ name = "resource_data"
 version = "1.0.0"
 dependencies = [
  "bytemuck",
+ "bytes",
  "rkyv",
  "serde",
 ]
@@ -2515,6 +2518,7 @@ dependencies = [
  "anyhow",
  "ash",
  "bytemuck",
+ "bytes",
  "dashmap",
  "gpu",
  "gpu-allocator",
@@ -2910,6 +2914,7 @@ dependencies = [
 name = "stores"
 version = "0.0.1"
 dependencies = [
+ "bytes",
  "crossbeam-channel",
  "parking_lot",
  "utils",
@@ -3179,13 +3184,17 @@ name = "ui"
 version = "0.0.1"
 dependencies = [
  "anyhow",
+ "bytemuck",
+ "bytes",
  "input",
- "logger",
  "math",
  "render",
+ "resource_data",
  "rhi",
  "settings",
  "statistics",
+ "stores",
+ "utils",
  "yakui",
 ]
 

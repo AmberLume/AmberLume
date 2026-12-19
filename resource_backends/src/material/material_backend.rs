@@ -1,6 +1,7 @@
 use crate::material::material_placement::MaterialPlacement;
 use anyhow::Result;
 use bytemuck::{bytes_of, from_bytes};
+use bytes::Bytes;
 use dashmap::DashMap;
 use gpu_layout::Material;
 use gpu_stores::ResourceBackend;
@@ -49,7 +50,7 @@ impl<R: Rhi> MaterialBackend<R> {
 }
 
 impl<R: Rhi> ResourceBackend for MaterialBackend<R> {
-    fn write(&self, id: ResourceId, bytes: &'static [u8]) -> Result<()> {
+    fn write(&self, id: ResourceId, bytes: Bytes) -> Result<()> {
         let layout = from_bytes::<MaterialLayout>(&bytes[..size_of::<MaterialLayout>()]);
 
         let color_texture = self.textures.load(layout.color_texture.value)?;

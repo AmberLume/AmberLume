@@ -5,8 +5,9 @@ struct UiVertex {
 };
 
 enum UiDrawMode : uint {
-    Solid = 0,
-    Texture = 1,
+    Color = 0,
+    Image = 1,
+    Text = 2,
 };
 
 struct UiDraw {

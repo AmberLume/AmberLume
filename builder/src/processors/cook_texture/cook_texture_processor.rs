@@ -3,11 +3,8 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use anyhow::Result;
 use asset_codec::TextureData;
-use bytemuck::{bytes_of, cast_slice};
 use dashmap::DashMap;
 use parking_lot::Mutex;
-use resource_data::mip_layout::MipLayout;
-use resource_data::texture_format::TextureFormat;
 use resource_data::texture_layout::TextureLayout;
 use tracing::info;
 use crate::build_paths::BuildPaths;
@@ -16,8 +13,6 @@ use crate::cache::Cache;
 use crate::dispatcher::Dispatcher;
 use crate::platform::Platform;
 use crate::processors::processor::Processor;
-
-const BLOCK_SIZE: usize = 16;
 
 pub struct CookTextureProcessor {
     cache: Arc<Cache>,
@@ -52,7 +47,7 @@ impl Processor<CookTextureTask> for CookTextureProcessor {
         let ktx2 = read(&task.source)?;
 
         for platform in Platform::ALL {
-            let target_path = self.paths.cooked_texture(&platform, &task.resource_path);
+            let target_path = self.paths.platform_texture(&platform, &task.resource_path);
 
             if !target_path.exists() {
                 info!("Cooking {} texture: {:?}", platform.name, target_path);
@@ -69,7 +64,10 @@ impl Processor<CookTextureTask> for CookTextureProcessor {
                     create_dir_all(parent)?;
                 }
 
-                write(&target_path, texture_blob(&texture, format))?;
+                let mips = texture.levels.iter().map(Vec::as_slice).collect::<Vec<_>>();
+                let texture_layout = TextureLayout::pack(texture.width, texture.height, format, &mips);
+
+                write(&target_path, texture_layout.to_bytes())?;
             } else {
                 info!("Cached {} texture {:?}", platform.name, target_path);
             }
@@ -79,37 +77,4 @@ impl Processor<CookTextureTask> for CookTextureProcessor {
 
         Ok(())
     }
-}
-
-fn texture_blob(texture: &TextureData, format: TextureFormat) -> Vec<u8> {
-    let mips_offset = size_of::<TextureLayout>().next_multiple_of(align_of::<MipLayout>());
-
-    let mut blob = vec![0; mips_offset + size_of::<MipLayout>() * texture.levels.len()];
-    let mut mips = Vec::with_capacity(texture.levels.len());
-
-    for level in &texture.levels {
-        let offset = blob.len().next_multiple_of(BLOCK_SIZE);
-
-        blob.resize(offset, 0);
-        blob.extend_from_slice(level);
-
-        mips.push(MipLayout {
-            offset: offset as u32,
-            size: level.len() as u32,
-        });
-    }
-
-    let layout = TextureLayout {
-        width: texture.width,
-        height: texture.height,
-        mip_count: texture.mip_levels,
-        format,
-
-        mips_offset: mips_offset as u32,
-    };
-
-    blob[mips_offset..mips_offset + size_of_val(mips.as_slice())].copy_from_slice(cast_slice(&mips));
-    blob[..size_of::<TextureLayout>()].copy_from_slice(bytes_of(&layout));
-
-    blob
 }

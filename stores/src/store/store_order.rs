@@ -1,10 +1,11 @@
 use crate::resource::resource::Resource;
 use crate::resource::resource_state::ResourceState;
+use crate::store::store_input::StoreInput;
 use utils::Duplicate;
 use crate::ResourceId;
 
 pub struct StoreOrder {
-    pub key: u64,
+    pub input: StoreInput,
 
     pub(crate) resource: Duplicate<Resource>,
 }

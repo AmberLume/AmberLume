@@ -26,11 +26,15 @@ VertexOutput main(uint vertex_index : SV_VulkanVertexID, uint instance_index : S
 float4 main(VertexOutput input) : SV_Target0 {
     UiDraw draw = push_constants.draws.value[input.draw_index];
 
-    if (draw.mode == UiDrawMode.Solid) {
+    if (draw.mode == UiDrawMode.Color) {
         return input.color;
     }
 
     float4 texel = textures[NonUniformResourceIndex(draw.image)].Sample(samplers[push_constants.sampler], input.texture_coordinates);
 
-    return input.color * texel.r;
+    if (draw.mode == UiDrawMode.Text) {
+        return input.color * texel.r;
+    }
+
+    return input.color * texel;
 }

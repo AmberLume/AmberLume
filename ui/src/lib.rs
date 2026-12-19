@@ -1,3 +1,4 @@
+mod texture;
 mod theme;
 mod ui_context;
 mod ui_renderer;

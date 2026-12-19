@@ -8,11 +8,13 @@ use anyhow::Result;
 use math::{Extent2D, Vec4};
 use yakui::event::Event;
 use yakui::input::MouseButton as YakuiMouseButton;
-use yakui::paint::{TextureChange, TextureFormat};
+use yakui::paint::{Pipeline, TextureChange};
 use input::{HardwarePointerKeyCodes, InputHandler};
-use logger::warn;
-use render::{ClipArea, UiDrawCall, UiDrawLayer, UiFrame, UiImageChange, UiImageId, UiVertex};
-use rhi::Format;
+use render::{ClipArea, UiDrawCall, UiFrame, UiPaint, UiVertex};
+use rhi::SampledImageIndex;
+use stores::{Resource, Store};
+use utils::Duplicate;
+use crate::texture::texture_bytes::texture_bytes;
 use crate::theme::Theme;
 use crate::ui_renderer::UiRenderer;
 use statistics::UiStatistics;
@@ -22,8 +24,7 @@ pub struct UiContext {
 
     ui_renderer: Arc<dyn UiRenderer>,
 
-    image_ids: HashMap<ManagedTextureId, UiImageId>,
-    next_image_index: u32,
+    textures: HashMap<ManagedTextureId, Vec<Duplicate<Resource>>>,
 
     index_used: u32,
     vertex_used: u32,
@@ -44,8 +45,7 @@ impl UiContext {
 
             ui_renderer,
 
-            image_ids: HashMap::new(),
-            next_image_index: 0,
+            textures: HashMap::new(),
 
             index_used: 0,
             vertex_used: 0,
@@ -88,117 +88,97 @@ impl UiContext {
         self.handle.finish();
     }
 
-    pub fn build_ui_frame(&mut self) -> UiFrame {
+    pub fn build_ui_frame(&mut self, textures: &Store) -> Result<UiFrame> {
         let paint_dom = self.handle.paint();
-
-        let mut image_changes = Vec::new();
 
         for (texture_id, change) in paint_dom.texture_edits() {
             match change {
                 TextureChange::Added | TextureChange::Modified => {
                     let texture = paint_dom.texture(texture_id).expect("Texture must exist");
-                    let size = texture.size();
+                    let version = textures.insert(texture_bytes(texture))?;
 
-                    let format = match texture.format() {
-                        TextureFormat::R8 => Format::R8Unorm,
-                        TextureFormat::Rgba8Srgb => Format::Rgba8UnormSrgb,
-                        _ => unimplemented!(),
-                    };
-
-                    let id = *self.image_ids.entry(texture_id).or_insert_with(|| {
-                        let id = UiImageId { index: self.next_image_index };
-
-                        self.next_image_index += 1;
-
-                        id
-                    });
-
-                    image_changes.push(UiImageChange::Write {
-                        id,
-                        size: Extent2D { width: size.x, height: size.y },
-                        format,
-                        pixels: texture.data().to_vec(),
-                    });
+                    self.textures.entry(texture_id).or_default().push(version);
                 }
                 TextureChange::Removed => {
-                    if let Some(id) = self.image_ids.remove(&texture_id) {
-                        image_changes.push(UiImageChange::Remove { id });
-                    }
+                    self.textures.remove(&texture_id);
                 }
             }
         }
 
-        let mut draw_layers = Vec::new();
+        for versions in self.textures.values_mut() {
+            if let Some(loaded) = versions.iter().rposition(|version| version.is_loaded()) {
+                versions.drain(..loaded);
+            }
+        }
+
+        let mut draw_calls = Vec::new();
 
         let mut indices = Vec::new();
         let mut vertices = Vec::new();
 
-        for layer in paint_dom.layers().iter() {
-            let mut draw_calls = Vec::new();
-
-            for call in layer.calls.iter() {
-                let image = if let Some(texture_id) = call.texture {
-                    match texture_id {
+        for call in paint_dom.layers().iter().flat_map(|layer| &layer.calls) {
+            let paint = match call.texture {
+                Some(texture_id) => {
+                    let place = match texture_id {
                         TextureId::Managed(managed_texture_id) => {
-                            let image = self.image_ids.get(&managed_texture_id).copied();
+                            let loaded = self
+                                .textures
+                                .get(&managed_texture_id)
+                                .and_then(|versions| versions.first())
+                                .filter(|version| version.is_loaded());
 
-                            if image.is_none() {
-                                warn!("Texture id expected, but not found");
-                            }
+                            let Some(version) = loaded else {
+                                continue;
+                            };
 
-                            image
+                            SampledImageIndex { index: version.id.index }
                         }
-                        TextureId::User(_id) => {
-                            warn!("User images are not yet supported");
+                        TextureId::User(index) => SampledImageIndex { index: index as u32 },
+                    };
 
-                            continue;
-                        }
+                    match call.pipeline {
+                        Pipeline::Main => UiPaint::Image { place },
+                        Pipeline::Text => UiPaint::Text { place },
+                        pipeline => unimplemented!("Unsupported paint pipeline {:?}", pipeline),
                     }
-                } else {
-                    None
-                };
+                }
+                None => UiPaint::Color,
+            };
 
-                draw_calls.push(UiDrawCall {
-                    index_count: call.indices.len(),
-                    index_offset: indices.len(),
-                    vertex_offset: vertices.len(),
+            draw_calls.push(UiDrawCall {
+                index_count: call.indices.len() as u32,
+                index_offset: indices.len() as u32,
+                vertex_offset: vertices.len() as u32,
 
-                    clip: call.clip.map(|clip| {
-                        ClipArea {
-                            position: clip.pos().to_array().map(|x| x as i32),
-                            size: clip.size().to_array().map(|x| x as u32),
-                        }
-                    }),
-
-                    image,
-                });
-
-                indices.extend(call.indices.iter().map(|i| *i as u32));
-                vertices.extend(call.vertices.iter().map(|vertex| {
-                    UiVertex {
-                        position: math::Vec2::from_array(vertex.position.to_array()),
-                        tex_coords: math::Vec2::from_array(vertex.texcoord.to_array()),
-                        color: Vec4::from_array(vertex.color.to_array()),
+                clip: call.clip.map(|clip| {
+                    ClipArea {
+                        position: clip.pos().to_array().map(|x| x as i32),
+                        size: clip.size().to_array().map(|x| x as u32),
                     }
-                }));
-            }
+                }),
 
-            draw_layers.push(UiDrawLayer {
-                draw_calls,
-            })
+                paint,
+            });
+
+            indices.extend(call.indices.iter().map(|i| *i as u32));
+            vertices.extend(call.vertices.iter().map(|vertex| {
+                UiVertex {
+                    position: math::Vec2::from_array(vertex.position.to_array()),
+                    tex_coords: math::Vec2::from_array(vertex.texcoord.to_array()),
+                    color: Vec4::from_array(vertex.color.to_array()),
+                }
+            }));
         }
 
         self.index_used = indices.len() as u32;
         self.vertex_used = vertices.len() as u32;
 
-        UiFrame {
+        Ok(UiFrame {
             indices,
             vertices,
 
-            draw_layers,
-
-            image_changes,
-        }
+            draw_calls,
+        })
     }
 
     pub fn handle_input(&mut self, input: &mut InputHandler) {

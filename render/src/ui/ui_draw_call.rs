@@ -1,13 +1,12 @@
 use crate::ui::clip_area::ClipArea;
-use crate::ui::ui_image_id::UiImageId;
+use crate::ui::ui_paint::UiPaint;
 
-#[derive(Clone)]
 pub struct UiDrawCall {
-    pub index_count: usize,
-    pub index_offset: usize,
-    pub vertex_offset: usize,
+    pub index_count: u32,
+    pub index_offset: u32,
+    pub vertex_offset: u32,
 
     pub clip: Option<ClipArea>,
 
-    pub image: Option<UiImageId>,
+    pub paint: UiPaint,
 }
