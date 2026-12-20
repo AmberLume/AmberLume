@@ -1523,6 +1523,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "metric_store"
+version = "0.0.1"
+dependencies = [
+ "utils",
+]
+
+[[package]]
 name = "miniz_oxide"
 version = "0.8.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"

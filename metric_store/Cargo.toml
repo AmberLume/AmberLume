@@ -1,0 +1,10 @@
+[package]
+name = "metric_store"
+version = "0.0.1"
+edition = "2024"
+
+[dependencies]
+utils = { path = "../utils" }
+
+[lib]
+path = "src/lib.rs"
