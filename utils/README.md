@@ -13,6 +13,7 @@ Small types and functions shared by the whole project.
 - **The original does not destroy.** It only gives the value back. The value is torn down by its own `destroy`, at the moment its owner chooses: at zero duplicates, once a frame, by an LRU, or at shutdown. Nothing is torn down in `Drop`.
 - **A lost duplicate is a bug, so it panics.** Unwrapping an original that still has duplicates, or dropping an original without unwrapping it, panics with the list of duplicates. An early return with `?` past a live original is such a drop.
 - **C APIs take strings as pointers.** Vulkan takes extension and layer names as an array of `*const c_char`. `c_string_pointers` builds that array from `&CStr`, so the cast is not repeated at every call.
+- **Time is measured from a start to an end, not with a bare clock.** Whoever measures starts a `Stopwatch` and stops it; what comes out is a `TimeRange`, both ends of the measured time. The clock is read in one place, and a measurement that has started but not ended is not a `TimeRange` yet.
 
 ---
 
@@ -51,3 +52,19 @@ let layers = c_string_pointers(validation_layer.iter().map(|_| ValidationLayer::
 
 - `c_string_pointers` takes any iterator of `&CStr` and gives a `Vec<*const c_char>` in the same order.
 - The pointers do not keep the strings alive: pass `&'static CStr` constants, or keep the strings until the call that reads the array returns.
+
+### Time
+
+```rust
+let stopwatch = Stopwatch::start();
+
+record(command_buffer);
+
+let execute = stopwatch.stop();
+let duration = execute.duration();
+```
+
+- `Stopwatch::start()` makes a stopwatch and takes its start at once.
+- `stop()` takes the stopwatch and gives a `TimeRange { start, end }`: a stopwatch is stopped once.
+- `TimeRange::duration()` is the time between its ends. A `TimeRange` is `Copy`.
+- The clock is read only here. A platform whose clock is another one replaces it in this module, and whoever measures does not change.
