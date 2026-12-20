@@ -6,6 +6,7 @@ edition = "2024"
 [dependencies]
 gpu_layout = { path = "../../gpu_layout" }
 logger = { path = "../../logger" }
+metric_store = { path = "../../metric_store" }
 render = { path = "../../render" }
 render_graph = { path = "../../render_graph" }
 resources = { path = "../../resources" }

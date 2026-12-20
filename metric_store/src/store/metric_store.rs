@@ -5,20 +5,20 @@ use std::borrow::Cow;
 use std::mem::take;
 
 pub struct MetricStore {
+    name: Cow<'static, str>,
     nodes: Vec<MetricNode>,
 }
 
 impl MetricStore {
-    pub fn create() -> Self {
-        Self { nodes: Vec::new() }
+    pub fn create(name: impl Into<Cow<'static, str>>) -> Self {
+        Self {
+            name: name.into(),
+            nodes: Vec::new(),
+        }
     }
 
-    pub fn push(&mut self, node: MetricNode) {
-        self.nodes.push(node);
-    }
-
-    pub fn open_scope(&mut self, name: impl Into<Cow<'static, str>>) -> MetricScope<'_> {
-        MetricScope::create(&mut self.nodes, name.into())
+    pub fn open_scope(&mut self) -> MetricScope<'_> {
+        MetricScope::create(&mut self.nodes, self.name.clone())
     }
 
     pub fn take_snapshot(&mut self) -> MetricSnapshot {

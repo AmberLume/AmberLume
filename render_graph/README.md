@@ -14,6 +14,10 @@ The frame as a sequence of features. The graph keeps the features in the order t
 - **Images come by handle, as in the legacy graph.** The graph's image scope, reached with `image_scope()`, gives a `VirtualImage` for a placeholder or for an image it creates from a description, and keeps the physical image under it. Whoever got the handle passes it to the features that use it; an imported image is bound every frame. A feature gets the physical image with `get_physical`.
 - **Data comes by slice.** A buffer of the RHI is one buffer with no offset; the graph hands out slices of buffers: the whole of an imported buffer, a piece of the CPU-to-GPU heap the CPU writes, or a piece of the GPU-only heap the GPU writes, the same `BufferSlice` for all. The buffer slice scope, reached with `buffer_slice_scope()`, gives a `VirtualSlice` for each; a feature gets the slice with `get_physical` and writes its data into it, or reserves it for the GPU. The graph keeps the memory and the handles; the copy is the slice's and the RHI's.
 - **The graph does not know Vulkan.** It is generic over `R: Rhi` to hand the RHI's parts to the features; the backend is picked once, by the renderer, and every call is static.
+- **The graph measures every feature.** `execute` gets a scope of [`metric_store`](../metric_store/README.md) and, for each feature, opens a scope in it named by the feature's `name()`, starts a `Stopwatch`, runs the feature, stops the stopwatch and pushes the time into that scope as `execute`. The feature's scope goes to it in the context as `metric_scope`.
+- **A feature measures its passes the same way, with the same calls.** Before a pass it opens a scope in `context.metric_scope` and starts a `Stopwatch`; after the pass it stops the stopwatch and pushes the time into the pass's scope as `execute`. There is nothing between the feature and these calls: no wrapper runs a pass. So the pass lies inside its feature in the tree.
+- **The graph tells how much of its heaps a frame took.** After the features `execute` pushes two sizes into the scope it was given: `cpu to gpu heap used` and `gpu only heap used`, the bytes handed out of each heap this frame. The heap is one buffer per frame with a top that only grows, so there are no blocks and no peak to tell.
+- **The name says what it is.** A feature is named `… feature`, a pass `… pass`: `main feature` holds `main pass`. A reader of the tree tells them apart without knowing the graph.
 - **The graph does not know the snapshot.** It is generic over the snapshot type `S` as well: the renderer names it, `FrameSnapshot`, and the context carries it to the features. So the graph does not depend on `render`, and `render` nests `GraphSettings` into its own settings.
 
 ---
@@ -31,7 +35,7 @@ graph.add(EnvironmentFeature::create(target_image));
 graph.buffer_slice_scope().begin_frame(snapshot.frame_number);
 graph.image_scope().set_target_size(image.image().size())?;
 graph.image_scope().bind(target_image, image.image().duplicate("image scope"));
-graph.execute(command_buffer, &snapshot)?;
+graph.execute(command_buffer, &snapshot, &mut metric_scope)?;
 
 graph.destroy();
 ```
@@ -42,14 +46,29 @@ Inside a feature:
 let image = context.image_scope.get_physical(self.target);
 let parameters = context.buffer_slice_scope.get_physical(self.parameters);
 parameters.write(&[values]);
+
+let mut pass_scope = context.metric_scope.open_scope("main pass");
+let stopwatch = Stopwatch::start();
+
+let pass = R::Pass::create();
+
+pass.begin(context.command_buffer, &colors, None);
+pass.end(context.command_buffer);
+
+let execute = stopwatch.stop();
+
+pass_scope.push(MetricNode::Measurement {
+    name: "execute".into(),
+    range: execute,
+});
 ```
 
 | Type | What it is |
 |---|---|
 | `Graph<R, S>` | The features in the order they were added, the image scope and the buffer slice scope |
 | `GraphSettings` | `initial_cpu_to_gpu_heap_size`: the size of each buffer of the CPU-to-GPU heap; `initial_gpu_only_heap_size`: the size of each buffer of the GPU-only heap |
-| `Feature<R, S>` | `execute(&mut self, context)` every frame, `destroy(self: Box<Self>)` once |
-| `Context<'frame, R, S>` | One frame, made by `execute`: the command buffer, both scopes, the snapshot of type `S` |
+| `Feature<R, S>` | `name()`: the name of its metric scope, `… feature`; `execute(&mut self, context)` every frame; `destroy(self: Box<Self>)` once |
+| `Context<'frame, R, S>` | One feature's run in one frame, made by `execute` for each feature: the command buffer, both scopes, the snapshot of type `S`, the feature's `metric_scope` |
 | `ImageScope<R>` | The images by handle, as the legacy scope: `get_placeholder`, `create_from_description`, `bind`, `set_target_size`, `get_physical` |
 | `ImageBlueprint` | An image the scope creates: its size, format, usage, mip levels and layers |
 | `ImageSize` | `Target { pow }`: the target's size shifted right by `pow` (half, quarter); `Absolute { extent }`: a fixed size (shadow cascades) |

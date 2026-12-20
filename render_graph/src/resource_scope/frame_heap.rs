@@ -56,6 +56,10 @@ impl<R: Rhi> FrameHeap<R> {
         offset
     }
 
+    pub(crate) fn used(&self) -> u64 {
+        self.top.load(Ordering::Relaxed)
+    }
+
     pub(crate) fn buffer(&self) -> &R::Buffer {
         &self.buffers[self.slot.load(Ordering::Relaxed)]
     }

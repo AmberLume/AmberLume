@@ -5,15 +5,16 @@ use anyhow::Result;
 use bytemuck::{bytes_of, cast_slice};
 use gpu_layout::{CullingView, DrawIndexedIndirectCommand, DrawSubmesh, Entity};
 use logger::info;
+use metric_store::MetricNode;
 use render::{view_projection, FrameSnapshot};
-use render_graph::{Context, DrawList, Feature, Graph, VirtualImage, VirtualSlice};
+use render_graph::{FeatureContext, DrawList, Feature, Graph, VirtualImage, VirtualSlice};
 use resources::ResourceReader;
 use rhi::{
     Buffer, ComputePass, ComputePipeline, ComputePipelineDescription, Image, Rhi,
     SpecializationConstant,
 };
 use rollback::rollback;
-use utils::Original;
+use utils::{Original, Stopwatch};
 
 pub struct BucketCommandsFeature<R: Rhi> {
     count_instances: R::ComputePipeline,
@@ -138,7 +139,11 @@ impl<R: Rhi> BucketCommandsFeature<R> {
 }
 
 impl<R: Rhi> Feature<R, FrameSnapshot> for BucketCommandsFeature<R> {
-    fn execute(&mut self, context: &mut Context<'_, R, FrameSnapshot>) -> Result<()> {
+    fn name(&self) -> &'static str {
+        "bucket commands feature"
+    }
+
+    fn execute(&mut self, context: &mut FeatureContext<'_, R, FrameSnapshot>) -> Result<()> {
         let records = context
             .snapshot
             .snapshot
@@ -220,6 +225,9 @@ impl<R: Rhi> Feature<R, FrameSnapshot> for BucketCommandsFeature<R> {
             draw_capacity: self.draws,
         };
 
+        let mut pass_scope = context.metric_scope.open_scope("bucket commands pass");
+        let stopwatch = Stopwatch::start();
+
         let pass = R::ComputePass::create();
 
         pass.begin(context.command_buffer);
@@ -237,6 +245,13 @@ impl<R: Rhi> Feature<R, FrameSnapshot> for BucketCommandsFeature<R> {
         pass.dispatch(context.command_buffer, visible_groups, 1, 1);
 
         pass.end(context.command_buffer);
+
+        let execute = stopwatch.stop();
+
+        pass_scope.push(MetricNode::Measurement {
+            name: "execute".into(),
+            range: execute,
+        });
 
         Ok(())
     }

@@ -14,6 +14,7 @@ math = { path = "../../math" }
 surface = { path = "../../surface" }
 settings = { path = "../../settings" }
 statistics = { path = "../../statistics" }
+metric_store = { path = "../../metric_store" }
 gpu = { path = "../../gpu" }
 input = { path = "../../input" }
 resources = { path = "../../resources" }

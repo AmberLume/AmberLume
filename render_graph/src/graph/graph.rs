@@ -1,11 +1,12 @@
-use crate::context::context::Context;
+use crate::context::feature_context::FeatureContext;
 use crate::feature::feature::Feature;
 use crate::graph::graph_settings::GraphSettings;
 use crate::resource_scope::buffer_slice_scope::BufferSliceScope;
 use crate::resource_scope::image_scope::ImageScope;
 use anyhow::Result;
+use metric_store::{MetricNode, MetricScope};
 use rhi::{BufferError, Rhi};
-use utils::Original;
+use utils::{Original, Stopwatch};
 
 pub struct Graph<R: Rhi, S> {
     features: Vec<Box<dyn Feature<R, S>>>,
@@ -44,22 +45,42 @@ impl<R: Rhi, S> Graph<R, S> {
         &mut self,
         command_buffer: &mut R::CommandBuffer,
         snapshot: &S,
+        metric_scope: &mut MetricScope<'_>,
     ) -> Result<()> {
-        let mut context = Context {
-            command_buffer,
-            
-            image_scope: &self.image_scope,
-            buffer_slice_scope: &self.buffer_slice_scope,
+        let executed = self.features.iter_mut().try_for_each(|feature| {
+            let mut context = FeatureContext {
+                command_buffer: &mut *command_buffer,
 
-            snapshot,
-        };
+                image_scope: &self.image_scope,
+                buffer_slice_scope: &self.buffer_slice_scope,
 
-        let executed = self
-            .features
-            .iter_mut()
-            .try_for_each(|feature| feature.execute(&mut context));
+                snapshot,
+
+                metric_scope: metric_scope.open_scope(feature.name()),
+            };
+
+            let stopwatch = Stopwatch::start();
+            let executed = feature.execute(&mut context);
+            let execute = stopwatch.stop();
+
+            context.metric_scope.push(MetricNode::Measurement {
+                name: "execute".into(),
+                range: execute,
+            });
+
+            executed
+        });
 
         self.image_scope.release();
+
+        metric_scope.push(MetricNode::Bytes {
+            name: "cpu to gpu heap used".into(),
+            value: self.buffer_slice_scope.cpu_to_gpu_heap.used(),
+        });
+        metric_scope.push(MetricNode::Bytes {
+            name: "gpu only heap used".into(),
+            value: self.buffer_slice_scope.gpu_only_heap.used(),
+        });
 
         executed
     }

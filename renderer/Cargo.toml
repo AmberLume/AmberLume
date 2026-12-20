@@ -9,6 +9,7 @@ math = { path = "../math" }
 surface = { path = "../surface" }
 rhi = { path = "../rhi" }
 render_graph = { path = "../render_graph" }
+metric_store = { path = "../metric_store" }
 frame_staging_feature = { path = "../features/frame_staging" }
 environment_feature = { path = "../features/environment" }
 culling_feature = { path = "../features/culling" }

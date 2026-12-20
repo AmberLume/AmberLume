@@ -53,6 +53,7 @@ use crate::rhi::rhi_settings::rhi_settings;
 use renderer::Renderer;
 use render_graph::GraphSettings;
 use render::{FrameSnapshot, PresentMode, Render, RenderFormats, RenderSettings};
+use metric_store::MetricStore;
 use resource_buffers::ResourceBufferLimits;
 use rhi::Format;
 use rollback::rollback;
@@ -85,6 +86,7 @@ pub struct AmberLume {
     meshes: Option<Original<Store>>,
     materials: Option<Original<Store>>,
     textures: Option<Original<Store>>,
+    metric_store: MetricStore,
 
     binding_layout: Arc<BindingLayout>,
 
@@ -263,6 +265,8 @@ impl AmberLume {
             RenderKind::Legacy => (None, None, None, None),
         };
 
+        let metric_store = MetricStore::create("render");
+
         world.add_unique(ResourceResolverUnique::new(
             resource_store.clone(),
             meshes.as_ref().map(|meshes| meshes.duplicate("resource resolver")),
@@ -294,6 +298,7 @@ impl AmberLume {
             meshes,
             materials,
             textures,
+            metric_store,
 
             binding_layout,
 
@@ -415,12 +420,17 @@ impl AmberLume {
 
             let frame_number = self.frame_counter.fetch_add(1, Ordering::Relaxed);
 
-            render.render(FrameSnapshot {
-                frame_number,
-                snapshot,
-                terrain,
-                ui,
-            })?;
+            let mut metric_scope = self.metric_store.open_scope();
+
+            render.render(
+                FrameSnapshot {
+                    frame_number,
+                    snapshot,
+                    terrain,
+                    ui,
+                },
+                &mut metric_scope,
+            )?;
 
             self.pipeline_store.update();
 
@@ -568,6 +578,8 @@ impl AmberLume {
             hdr_supported: false,
         };
 
+        let metric_snapshot = self.metric_store.take_snapshot();
+
         self.ui_context.render_ui(
             input,
             &self.settings_handler,
@@ -576,9 +588,9 @@ impl AmberLume {
                 resources: self.resource_store.statistics(),
                 pipelines: self.pipeline_store.statistics(),
                 render,
-                ui: self.ui_context.statistics(),
                 ray_tracing_supported: self.ray_tracing_context.is_some(),
             },
+            &metric_snapshot,
             None,
         );
     }

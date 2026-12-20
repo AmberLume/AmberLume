@@ -4,11 +4,12 @@ use anyhow::Result;
 use bytemuck::{bytes_of, cast_slice};
 use gpu_layout::{CullingView, DrawIndexedIndirectCommand, DrawSubmesh, Entity};
 use logger::info;
+use metric_store::MetricNode;
 use render::{FrameSnapshot, view_projection};
-use render_graph::{Context, DrawList, Feature, Graph, VirtualImage, VirtualSlice};
+use render_graph::{FeatureContext, DrawList, Feature, Graph, VirtualImage, VirtualSlice};
 use resources::ResourceReader;
 use rhi::{Buffer, ComputePass, ComputePipeline, ComputePipelineDescription, Image, Rhi, SpecializationConstant};
-use utils::Original;
+use utils::{Original, Stopwatch};
 
 pub struct EntityCommandsFeature<R: Rhi> {
     pipeline: R::ComputePipeline,
@@ -78,7 +79,11 @@ impl<R: Rhi> EntityCommandsFeature<R> {
 }
 
 impl<R: Rhi> Feature<R, FrameSnapshot> for EntityCommandsFeature<R> {
-    fn execute(&mut self, context: &mut Context<'_, R, FrameSnapshot>) -> Result<()> {
+    fn name(&self) -> &'static str {
+        "entity commands feature"
+    }
+
+    fn execute(&mut self, context: &mut FeatureContext<'_, R, FrameSnapshot>) -> Result<()> {
         let records = context
             .snapshot
             .snapshot
@@ -126,6 +131,9 @@ impl<R: Rhi> Feature<R, FrameSnapshot> for EntityCommandsFeature<R> {
             draw_capacity: self.draws,
         };
 
+        let mut pass_scope = context.metric_scope.open_scope("entity commands pass");
+        let stopwatch = Stopwatch::start();
+
         let pass = R::ComputePass::create();
 
         pass.begin(context.command_buffer);
@@ -134,6 +142,13 @@ impl<R: Rhi> Feature<R, FrameSnapshot> for EntityCommandsFeature<R> {
         pass.push_constants(context.command_buffer, &push_constants);
         pass.dispatch(context.command_buffer, (records.len() as u32).div_ceil(self.compute_group_size), 1, 1);
         pass.end(context.command_buffer);
+
+        let execute = stopwatch.stop();
+
+        pass_scope.push(MetricNode::Measurement {
+            name: "execute".into(),
+            range: execute,
+        });
 
         Ok(())
     }

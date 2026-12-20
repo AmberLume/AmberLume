@@ -10,6 +10,7 @@ use yakui::event::Event;
 use yakui::input::MouseButton as YakuiMouseButton;
 use yakui::paint::{Pipeline, TextureChange};
 use input::{HardwarePointerKeyCodes, InputHandler};
+use metric_store::MetricSnapshot;
 use render::{ClipArea, UiDrawCall, UiFrame, UiPaint, UiVertex};
 use rhi::SampledImageIndex;
 use stores::{Resource, Store};
@@ -17,7 +18,6 @@ use utils::Duplicate;
 use crate::texture::texture_bytes::texture_bytes;
 use crate::theme::Theme;
 use crate::ui_renderer::UiRenderer;
-use statistics::UiStatistics;
 
 pub struct UiContext {
     handle: Yakui,
@@ -25,9 +25,6 @@ pub struct UiContext {
     ui_renderer: Arc<dyn UiRenderer>,
 
     textures: HashMap<ManagedTextureId, Vec<Duplicate<Resource>>>,
-
-    index_used: u32,
-    vertex_used: u32,
 
     time: Instant,
 
@@ -46,9 +43,6 @@ impl UiContext {
             ui_renderer,
 
             textures: HashMap::new(),
-
-            index_used: 0,
-            vertex_used: 0,
 
             time: Instant::now(),
 
@@ -73,6 +67,7 @@ impl UiContext {
         input: &mut InputHandler,
         settings_handler: &EngineSettingsHandler,
         statistics: &AmberLumeStatistics,
+        metric_snapshot: &MetricSnapshot,
         picked_entity: Option<u32>,
     ) {
         let now = Instant::now();
@@ -83,7 +78,7 @@ impl UiContext {
 
         self.handle.start();
 
-        self.ui_renderer.render(&self, input, settings_handler, statistics, picked_entity);
+        self.ui_renderer.render(&self, input, settings_handler, statistics, metric_snapshot, picked_entity);
 
         self.handle.finish();
     }
@@ -170,9 +165,6 @@ impl UiContext {
             }));
         }
 
-        self.index_used = indices.len() as u32;
-        self.vertex_used = vertices.len() as u32;
-
         Ok(UiFrame {
             indices,
             vertices,
@@ -225,13 +217,6 @@ impl UiContext {
                     input.button(code, true);
                 }
             }
-        }
-    }
-    
-    pub fn statistics(&self) -> UiStatistics {
-        UiStatistics {
-            index_used: self.index_used,
-            vertex_used: self.vertex_used,
         }
     }
 }

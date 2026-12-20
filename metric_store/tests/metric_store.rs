@@ -37,7 +37,7 @@ fn upload(scope: &mut MetricScope<'_>, bytes: Result<u64, ()>) -> Result<(), ()>
 
 #[test]
 fn a_new_store_gives_an_empty_snapshot() {
-    let mut store = MetricStore::create();
+    let mut store = MetricStore::create("render");
 
     let snapshot = store.take_snapshot();
 
@@ -45,10 +45,10 @@ fn a_new_store_gives_an_empty_snapshot() {
 }
 
 #[test]
-fn a_closed_scope_lies_in_the_store_as_a_container_with_its_name() {
-    let mut store = MetricStore::create();
+fn a_closed_root_scope_lies_in_the_store_as_a_container_with_the_name_of_the_store() {
+    let mut store = MetricStore::create("render");
 
-    drop(store.open_scope("render"));
+    drop(store.open_scope());
 
     let snapshot = store.take_snapshot();
 
@@ -57,40 +57,36 @@ fn a_closed_scope_lies_in_the_store_as_a_container_with_its_name() {
 }
 
 #[test]
-fn scopes_opened_from_the_store_lie_side_by_side() {
-    let mut store = MetricStore::create();
-
-    drop(store.open_scope("world"));
-    drop(store.open_scope("render"));
-
-    let snapshot = store.take_snapshot();
-
-    assert_eq!(names(&snapshot.nodes), ["world", "render"]);
-}
-
-#[test]
-fn a_node_pushed_into_the_store_lies_next_to_the_scopes() {
-    let mut store = MetricStore::create();
-
-    drop(store.open_scope("render"));
-    store.push(MetricNode::Count {
-        name: "frame".into(),
-        value: 7,
-    });
-
-    let snapshot = store.take_snapshot();
-
-    assert_eq!(names(&snapshot.nodes), ["render", "frame"]);
-}
-
-#[test]
-fn a_node_pushed_into_a_scope_lies_in_its_container() {
-    let mut store = MetricStore::create();
+fn a_root_scope_opened_again_leaves_a_second_container_with_the_same_name() {
+    let mut store = MetricStore::create("render");
 
     {
-        let mut main = store.open_scope("main");
+        let mut render = store.open_scope();
 
-        main.push(MetricNode::Count {
+        drop(render.open_scope("first"));
+    }
+
+    {
+        let mut render = store.open_scope();
+
+        drop(render.open_scope("second"));
+    }
+
+    let snapshot = store.take_snapshot();
+
+    assert_eq!(names(&snapshot.nodes), ["render", "render"]);
+    assert_eq!(names(children(&snapshot.nodes[0])), ["first"]);
+    assert_eq!(names(children(&snapshot.nodes[1])), ["second"]);
+}
+
+#[test]
+fn a_node_pushed_into_the_root_scope_lies_in_its_container() {
+    let mut store = MetricStore::create("render");
+
+    {
+        let mut render = store.open_scope();
+
+        render.push(MetricNode::Count {
             name: "entities".into(),
             value: 300,
         });
@@ -98,16 +94,16 @@ fn a_node_pushed_into_a_scope_lies_in_its_container() {
 
     let snapshot = store.take_snapshot();
 
-    assert_eq!(names(&snapshot.nodes), ["main"]);
+    assert_eq!(names(&snapshot.nodes), ["render"]);
     assert_eq!(names(children(&snapshot.nodes[0])), ["entities"]);
 }
 
 #[test]
 fn nodes_lie_in_the_order_they_were_pushed() {
-    let mut store = MetricStore::create();
+    let mut store = MetricStore::create("culling");
 
     {
-        let mut culling = store.open_scope("culling");
+        let mut culling = store.open_scope();
 
         culling.push(MetricNode::Count {
             name: "culled".into(),
@@ -131,10 +127,10 @@ fn nodes_lie_in_the_order_they_were_pushed() {
 
 #[test]
 fn a_scope_opened_from_a_scope_lies_inside_its_container() {
-    let mut store = MetricStore::create();
+    let mut store = MetricStore::create("render");
 
     {
-        let mut render = store.open_scope("render");
+        let mut render = store.open_scope();
         let mut main = render.open_scope("main");
         let mut pass = main.open_scope("pass");
 
@@ -157,10 +153,10 @@ fn a_scope_opened_from_a_scope_lies_inside_its_container() {
 
 #[test]
 fn a_node_pushed_after_a_child_scope_closed_lies_next_to_its_container() {
-    let mut store = MetricStore::create();
+    let mut store = MetricStore::create("render");
 
     {
-        let mut render = store.open_scope("render");
+        let mut render = store.open_scope();
 
         {
             let mut culling = render.open_scope("culling");
@@ -185,10 +181,10 @@ fn a_node_pushed_after_a_child_scope_closed_lies_next_to_its_container() {
 
 #[test]
 fn a_scope_left_by_an_early_return_is_closed() {
-    let mut store = MetricStore::create();
+    let mut store = MetricStore::create("render");
 
     {
-        let mut render = store.open_scope("render");
+        let mut render = store.open_scope();
         let uploaded = upload(&mut render, Err(()));
 
         render.push(MetricNode::Boolean {
@@ -208,10 +204,10 @@ fn a_scope_left_by_an_early_return_is_closed() {
 
 #[test]
 fn a_scope_that_ran_to_its_end_keeps_what_was_pushed() {
-    let mut store = MetricStore::create();
+    let mut store = MetricStore::create("render");
 
     {
-        let mut render = store.open_scope("render");
+        let mut render = store.open_scope();
         let uploaded = upload(&mut render, Ok(4096));
 
         assert!(uploaded.is_ok());
@@ -226,36 +222,47 @@ fn a_scope_that_ran_to_its_end_keeps_what_was_pushed() {
 
 #[test]
 fn two_scopes_with_one_name_leave_two_containers() {
-    let mut store = MetricStore::create();
+    let mut store = MetricStore::create("bloom");
 
-    drop(store.open_scope("mip"));
-    drop(store.open_scope("mip"));
+    {
+        let mut bloom = store.open_scope();
+
+        drop(bloom.open_scope("mip"));
+        drop(bloom.open_scope("mip"));
+    }
 
     let snapshot = store.take_snapshot();
+    let bloom = children(&snapshot.nodes[0]);
 
-    assert_eq!(names(&snapshot.nodes), ["mip", "mip"]);
+    assert_eq!(names(bloom), ["mip", "mip"]);
 }
 
 #[test]
 fn a_name_is_static_or_built() {
-    let mut store = MetricStore::create();
+    let mut store = MetricStore::create(format!("view {}", 2));
 
-    drop(store.open_scope("bloom"));
-    drop(store.open_scope(format!("mip {}", 3)));
+    {
+        let mut view = store.open_scope();
+
+        drop(view.open_scope("bloom"));
+        drop(view.open_scope(format!("mip {}", 3)));
+    }
 
     let snapshot = store.take_snapshot();
+    let view = children(&snapshot.nodes[0]);
 
-    assert_eq!(names(&snapshot.nodes), ["bloom", "mip 3"]);
+    assert_eq!(names(&snapshot.nodes), ["view 2"]);
+    assert_eq!(names(view), ["bloom", "mip 3"]);
 }
 
 #[test]
 fn every_kind_of_node_keeps_its_value() {
-    let mut store = MetricStore::create();
+    let mut store = MetricStore::create("main");
     let stopwatch = Stopwatch::start();
     let range = stopwatch.stop();
 
     {
-        let mut main = store.open_scope("main");
+        let mut main = store.open_scope();
 
         main.push(MetricNode::Measurement {
             name: "execute".into(),
@@ -296,9 +303,9 @@ fn every_kind_of_node_keeps_its_value() {
 
 #[test]
 fn taking_a_snapshot_leaves_the_store_empty() {
-    let mut store = MetricStore::create();
+    let mut store = MetricStore::create("render");
 
-    drop(store.open_scope("render"));
+    drop(store.open_scope());
     store.take_snapshot();
 
     let snapshot = store.take_snapshot();
@@ -308,14 +315,24 @@ fn taking_a_snapshot_leaves_the_store_empty() {
 
 #[test]
 fn a_snapshot_keeps_its_nodes_while_the_store_collects_the_next() {
-    let mut store = MetricStore::create();
+    let mut store = MetricStore::create("render");
 
-    drop(store.open_scope("first"));
+    {
+        let mut render = store.open_scope();
+
+        drop(render.open_scope("first"));
+    }
 
     let snapshot = store.take_snapshot();
 
-    drop(store.open_scope("second"));
+    {
+        let mut render = store.open_scope();
 
-    assert_eq!(names(&snapshot.nodes), ["first"]);
-    assert_eq!(names(&store.take_snapshot().nodes), ["second"]);
+        drop(render.open_scope("second"));
+    }
+
+    let next = store.take_snapshot();
+
+    assert_eq!(names(children(&snapshot.nodes[0])), ["first"]);
+    assert_eq!(names(children(&next.nodes[0])), ["second"]);
 }

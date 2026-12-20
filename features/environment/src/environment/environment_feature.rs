@@ -1,9 +1,11 @@
 use std::f32::consts::TAU;
 use anyhow::Result;
 use logger::info;
+use metric_store::MetricNode;
 use render::FrameSnapshot;
-use render_graph::{Context, Feature, VirtualImage};
+use render_graph::{FeatureContext, Feature, VirtualImage};
 use rhi::{ClearColor, ColorAttachment, LoadOp, Pass, Rhi, StoreOp};
+use utils::Stopwatch;
 
 pub struct EnvironmentFeature {
     target: VirtualImage,
@@ -16,7 +18,7 @@ impl EnvironmentFeature {
         Self { target }
     }
 
-    fn clear<R: Rhi>(&self, context: &mut Context<'_, R, FrameSnapshot>) {
+    fn clear<R: Rhi>(&self, context: &mut FeatureContext<'_, R, FrameSnapshot>) {
         let phase = context.snapshot.snapshot.time / 6.0 * TAU;
 
         let color = ClearColor {
@@ -35,15 +37,29 @@ impl EnvironmentFeature {
             store: StoreOp::Store,
         };
 
+        let mut pass_scope = context.metric_scope.open_scope("clear pass");
+        let stopwatch = Stopwatch::start();
+
         let pass = R::Pass::create();
 
         pass.begin(context.command_buffer, &[attachment], None);
         pass.end(context.command_buffer);
+
+        let execute = stopwatch.stop();
+
+        pass_scope.push(MetricNode::Measurement {
+            name: "execute".into(),
+            range: execute,
+        });
     }
 }
 
 impl<R: Rhi> Feature<R, FrameSnapshot> for EnvironmentFeature {
-    fn execute(&mut self, context: &mut Context<'_, R, FrameSnapshot>) -> Result<()> {
+    fn name(&self) -> &'static str {
+        "environment feature"
+    }
+
+    fn execute(&mut self, context: &mut FeatureContext<'_, R, FrameSnapshot>) -> Result<()> {
         self.clear(context);
 
         Ok(())

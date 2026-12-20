@@ -1,4 +1,5 @@
 use input::InputHandler;
+use metric_store::MetricSnapshot;
 use settings::EngineSettingsHandler;
 use statistics::AmberLumeStatistics;
 use crate::theme::Theme;
@@ -10,6 +11,7 @@ pub trait UiFragmentState {
         input: &mut InputHandler,
         settings_handler: &EngineSettingsHandler,
         statistics: &AmberLumeStatistics,
+        metric_snapshot: &MetricSnapshot,
         picked_entity: Option<u32>,
     );
 }

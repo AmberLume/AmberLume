@@ -5,16 +5,17 @@ use crate::ui_feature::ui_draw_mode::UiDrawMode;
 use anyhow::Result;
 use bytemuck::cast_slice;
 use logger::info;
+use metric_store::MetricNode;
 use math::{Extent2D, Offset2D};
 use render::{FrameSnapshot, RenderFormats, UiPaint};
-use render_graph::{Context, Feature, Graph, VirtualImage, VirtualSlice};
+use render_graph::{FeatureContext, Feature, Graph, VirtualImage, VirtualSlice};
 use resources::ResourceReader;
 use rhi::{
     BlendConfig, BlendFactor, BlendOp, Buffer, BufferAccess, ColorAttachment, ColorWriteMask, CompareOp, CullMode,
     FrontFace, Image, LoadOp, Pass, Pipeline, PipelineDescription, PipelineStage, PolygonMode, PrimitiveTopology, Rhi,
     SampleCount, SamplerIndex, ShaderStage, StoreOp,
 };
-use utils::Original;
+use utils::{Original, Stopwatch};
 
 pub struct UiFeature<R: Rhi> {
     pipeline: R::Pipeline,
@@ -112,8 +113,21 @@ impl<R: Rhi> UiFeature<R> {
 }
 
 impl<R: Rhi> Feature<R, FrameSnapshot> for UiFeature<R> {
-    fn execute(&mut self, context: &mut Context<'_, R, FrameSnapshot>) -> Result<()> {
+    fn name(&self) -> &'static str {
+        "ui feature"
+    }
+
+    fn execute(&mut self, context: &mut FeatureContext<'_, R, FrameSnapshot>) -> Result<()> {
         let frame = &context.snapshot.ui;
+
+        context.metric_scope.push(MetricNode::Count {
+            name: "vertices".into(),
+            value: frame.vertices.len() as u32,
+        });
+        context.metric_scope.push(MetricNode::Count {
+            name: "indices".into(),
+            value: frame.indices.len() as u32,
+        });
 
         if frame.draw_calls.is_empty() {
             return Ok(());
@@ -165,6 +179,9 @@ impl<R: Rhi> Feature<R, FrameSnapshot> for UiFeature<R> {
             store: StoreOp::Store,
         }];
 
+        let mut pass_scope = context.metric_scope.open_scope("ui pass");
+        let stopwatch = Stopwatch::start();
+
         let pass = R::Pass::create();
 
         pass.push_constants(context.command_buffer, &push_constants);
@@ -195,6 +212,13 @@ impl<R: Rhi> Feature<R, FrameSnapshot> for UiFeature<R> {
         }
 
         pass.end(context.command_buffer);
+
+        let execute = stopwatch.stop();
+
+        pass_scope.push(MetricNode::Measurement {
+            name: "execute".into(),
+            range: execute,
+        });
 
         Ok(())
     }

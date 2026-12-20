@@ -1,12 +1,15 @@
 use crate::resource_scope::buffer_slice_scope::BufferSliceScope;
 use crate::resource_scope::image_scope::ImageScope;
+use metric_store::MetricScope;
 use rhi::Rhi;
 
-pub struct Context<'frame, R: Rhi, S> {
+pub struct FeatureContext<'frame, R: Rhi, S> {
     pub command_buffer: &'frame mut R::CommandBuffer,
 
     pub image_scope: &'frame ImageScope<R>,
     pub buffer_slice_scope: &'frame BufferSliceScope<R>,
 
     pub snapshot: &'frame S,
+
+    pub metric_scope: MetricScope<'frame>,
 }

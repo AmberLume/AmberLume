@@ -5,7 +5,7 @@ mod resource_scope;
 mod virtual_image;
 mod virtual_slice;
 
-pub use context::context::Context;
+pub use context::feature_context::FeatureContext;
 pub use feature::feature::Feature;
 pub use graph::graph::Graph;
 pub use graph::graph_settings::GraphSettings;
