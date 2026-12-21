@@ -1,3 +1,4 @@
+use metric_store::{MetricNode, MetricScope};
 use rhi::{Buffer, BufferDescription, BufferError, Rhi};
 use rollback::rollback;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
@@ -56,8 +57,15 @@ impl<R: Rhi> FrameHeap<R> {
         offset
     }
 
-    pub(crate) fn used(&self) -> u64 {
-        self.top.load(Ordering::Relaxed)
+    pub(crate) fn write_metrics(&self, metric_scope: &mut MetricScope<'_>) {
+        metric_scope.push(MetricNode::Bytes {
+            name: "size".into(),
+            value: self.buffer().size(),
+        });
+        metric_scope.push(MetricNode::Bytes {
+            name: "used".into(),
+            value: self.top.load(Ordering::Relaxed),
+        });
     }
 
     pub(crate) fn buffer(&self) -> &R::Buffer {

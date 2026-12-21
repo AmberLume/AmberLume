@@ -73,14 +73,8 @@ impl<R: Rhi, S> Graph<R, S> {
 
         self.image_scope.release();
 
-        metric_scope.push(MetricNode::Bytes {
-            name: "cpu to gpu heap used".into(),
-            value: self.buffer_slice_scope.cpu_to_gpu_heap.used(),
-        });
-        metric_scope.push(MetricNode::Bytes {
-            name: "gpu only heap used".into(),
-            value: self.buffer_slice_scope.gpu_only_heap.used(),
-        });
+        self.buffer_slice_scope.cpu_to_gpu_heap.write_metrics(&mut metric_scope.open_scope("cpu to gpu heap"));
+        self.buffer_slice_scope.gpu_only_heap.write_metrics(&mut metric_scope.open_scope("gpu only heap"));
 
         executed
     }

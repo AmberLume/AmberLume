@@ -10,7 +10,7 @@ use yakui::event::Event;
 use yakui::input::MouseButton as YakuiMouseButton;
 use yakui::paint::{Pipeline, TextureChange};
 use input::{HardwarePointerKeyCodes, InputHandler};
-use metric_store::MetricSnapshot;
+use statistics::MetricSnapshots;
 use render::{ClipArea, UiDrawCall, UiFrame, UiPaint, UiVertex};
 use rhi::SampledImageIndex;
 use stores::{Resource, Store};
@@ -67,7 +67,7 @@ impl UiContext {
         input: &mut InputHandler,
         settings_handler: &EngineSettingsHandler,
         statistics: &AmberLumeStatistics,
-        metric_snapshot: &MetricSnapshot,
+        metric_snapshots: &MetricSnapshots,
         picked_entity: Option<u32>,
     ) {
         let now = Instant::now();
@@ -78,7 +78,7 @@ impl UiContext {
 
         self.handle.start();
 
-        self.ui_renderer.render(&self, input, settings_handler, statistics, metric_snapshot, picked_entity);
+        self.ui_renderer.render(&self, input, settings_handler, statistics, metric_snapshots, picked_entity);
 
         self.handle.finish();
     }

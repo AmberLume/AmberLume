@@ -2,6 +2,7 @@ use anyhow::{Result, anyhow};
 use bytes::Bytes;
 use crossbeam_channel::{Sender, unbounded};
 use gpu_stores::{GpuStore, ResourceBackend};
+use metric_store::{MetricNode, MetricScope, MetricStore};
 use resources::ResourceKey;
 use resources::ResourceReader;
 use std::collections::HashMap;
@@ -54,6 +55,13 @@ impl ResourceBackend for MemoryBackend {
 
     fn erase(&self, id: ResourceId) {
         self.events.send(Event::Erased { id }).unwrap();
+    }
+
+    fn write_metrics(&self, metric_scope: &mut MetricScope<'_>) {
+        metric_scope.push(MetricNode::Boolean {
+            name: "fails".into(),
+            value: self.fails,
+        });
     }
 
     fn destroy(self) {
@@ -236,6 +244,49 @@ fn orders_not_taken_before_destroy_are_let_go_with_the_store() {
     }
 
     gpu_store.destroy();
+
+    store.unwrap().destroy();
+}
+
+#[test]
+fn metrics_of_the_store_and_then_of_the_backend_are_written_into_the_given_scope() {
+    let store = Original::create(Store::create(1, 8));
+
+    let (events, received) = unbounded();
+    let reader = MemoryReader::create(1);
+
+    let gpu_store = GpuStore::create(FRAMES_IN_FLIGHT, 1, Arc::new(reader), store.duplicate("gpu store"), MemoryBackend { fails: false, events });
+
+    let resource = store.load(0).unwrap();
+
+    assert!(matches!(received.recv().unwrap(), Event::Written { .. }));
+
+    let mut metric_store = MetricStore::create("store");
+
+    {
+        let mut metric_scope = metric_store.open_scope();
+
+        gpu_store.write_metrics(&mut metric_scope);
+    }
+
+    let snapshot = metric_store.take_snapshot();
+
+    let MetricNode::Container { children, .. } = &snapshot.nodes[0] else {
+        panic!("A closed scope is a container");
+    };
+
+    assert!(matches!(
+        children.as_slice(),
+        [
+            MetricNode::Count { name: capacity, value: 8 },
+            MetricNode::Count { name: used, value: 1 },
+            MetricNode::Boolean { name: fails, value: false },
+        ] if capacity == "capacity" && used == "used" && fails == "fails"
+    ));
+
+    gpu_store.destroy();
+
+    drop(resource);
 
     store.unwrap().destroy();
 }

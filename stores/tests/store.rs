@@ -1,9 +1,37 @@
 use bytes::Bytes;
+use metric_store::{MetricNode, MetricStore};
 use std::thread;
 use stores::{ResourceId, Store, StoreError, StoreInput};
 
 const MESH: u64 = 1;
 const SKELETON: u64 = 2;
+
+fn metrics(store: &Store) -> Vec<MetricNode> {
+    let mut metric_store = MetricStore::create("store");
+
+    {
+        let mut metric_scope = metric_store.open_scope();
+
+        store.write_metrics(&mut metric_scope);
+    }
+
+    let mut snapshot = metric_store.take_snapshot();
+
+    match snapshot.nodes.remove(0) {
+        MetricNode::Container { children, .. } => children,
+        _ => panic!("A closed scope is a container"),
+    }
+}
+
+fn count(metrics: &[MetricNode], wanted: &str) -> u32 {
+    metrics
+        .iter()
+        .find_map(|node| match node {
+            MetricNode::Count { name, value } if name == wanted => Some(*value),
+            _ => None,
+        })
+        .unwrap_or_else(|| panic!("The store wrote no count '{wanted}'"))
+}
 
 #[test]
 fn new_keys_take_indices_from_base_and_send_an_order_each() {
@@ -297,6 +325,83 @@ fn inserted_resource_is_unused_only_when_neither_its_holder_nor_its_order_hold_i
 
     assert_eq!(store.get_unused(), [id]);
     assert!(store.get_unused().is_empty());
+
+    store.destroy();
+}
+
+#[test]
+fn a_new_store_writes_its_capacity_whatever_the_base_and_nothing_used() {
+    let store = Store::create(1000, 4);
+
+    let metrics = metrics(&store);
+
+    assert!(matches!(
+        metrics.as_slice(),
+        [
+            MetricNode::Count { name: capacity, value: 4 },
+            MetricNode::Count { name: used, value: 0 },
+        ] if capacity == "capacity" && used == "used"
+    ));
+
+    store.destroy();
+}
+
+#[test]
+fn indices_taken_by_loads_and_inserts_are_written_as_used() {
+    let store = Store::create(1000, 4);
+    let orders = store.subscribe();
+
+    let mesh = store.load(MESH).unwrap();
+    let atlas = store.insert(Bytes::from(vec![1, 2, 3])).unwrap();
+
+    assert_eq!(count(&metrics(&store), "used"), 2);
+    assert_eq!(count(&metrics(&store), "capacity"), 4);
+
+    drop(mesh);
+    drop(atlas);
+    drop(orders.try_recv().unwrap());
+    drop(orders.try_recv().unwrap());
+
+    store.destroy();
+}
+
+#[test]
+fn an_unused_index_stays_used_until_it_is_released() {
+    let store = Store::create(1000, 4);
+    let orders = store.subscribe();
+
+    drop(store.load(MESH).unwrap());
+    drop(orders.try_recv().unwrap());
+
+    let unused = store.get_unused();
+
+    assert_eq!(count(&metrics(&store), "used"), 1);
+
+    store.release(&unused);
+
+    assert_eq!(count(&metrics(&store), "used"), 0);
+
+    store.destroy();
+}
+
+#[test]
+fn an_index_taken_again_after_release_is_used_again() {
+    let store = Store::create(1000, 1);
+    let orders = store.subscribe();
+
+    drop(store.load(MESH).unwrap());
+    drop(orders.try_recv().unwrap());
+
+    let unused = store.get_unused();
+
+    store.release(&unused);
+
+    let skeleton = store.load(SKELETON).unwrap();
+
+    assert_eq!(count(&metrics(&store), "used"), 1);
+
+    drop(skeleton);
+    drop(orders.try_recv().unwrap());
 
     store.destroy();
 }

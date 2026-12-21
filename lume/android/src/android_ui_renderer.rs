@@ -1,6 +1,6 @@
-use metric_store::MetricSnapshot;
 use settings::EngineSettingsHandler;
 use statistics::AmberLumeStatistics;
+use statistics::MetricSnapshots;
 use ui::UiContext;
 use ui::UiRenderer;
 use ui::UiFragmentState;
@@ -49,11 +49,11 @@ impl UiRenderer for AndroidUiRenderer {
         input: &mut input::InputHandler,
         settings_handler: &EngineSettingsHandler,
         statistics: &AmberLumeStatistics,
-        metric_snapshot: &MetricSnapshot,
+        metric_snapshots: &MetricSnapshots,
         picked_entity: Option<u32>,
     ) {
         let mut state = self.state.lock();
-        state.render(&context.theme, input, settings_handler, statistics, metric_snapshot, picked_entity);
+        state.render(&context.theme, input, settings_handler, statistics, metric_snapshots, picked_entity);
 
         column(|| {
             window(&context.theme, "Control", || {

@@ -467,6 +467,12 @@ impl<R: Rhi> Render for Renderer<R> {
         Ok(())
     }
 
+    fn write_metrics(&self, metric_scope: &mut MetricScope<'_>) {
+        self.meshes.write_metrics(&mut metric_scope.open_scope("mesh store"));
+        self.materials.write_metrics(&mut metric_scope.open_scope("material store"));
+        self.textures.write_metrics(&mut metric_scope.open_scope("texture store"));
+    }
+
     fn destroy(mut self: Box<Self>) -> Result<()> {
         let detached = self.detach();
 

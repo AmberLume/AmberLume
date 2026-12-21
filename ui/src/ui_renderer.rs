@@ -1,5 +1,5 @@
 use input::InputHandler;
-use metric_store::MetricSnapshot;
+use statistics::MetricSnapshots;
 use settings::EngineSettingsHandler;
 use statistics::AmberLumeStatistics;
 use crate::ui_context::UiContext;
@@ -11,7 +11,7 @@ pub trait UiRenderer {
         input: &mut InputHandler,
         settings_handler: &EngineSettingsHandler,
         statistics: &AmberLumeStatistics,
-        metric_snapshot: &MetricSnapshot,
+        metric_snapshots: &MetricSnapshots,
         picked_entity: Option<u32>,
     );
 }

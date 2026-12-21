@@ -8,10 +8,11 @@ use statistics::DrawSortStatisticsGPU;
 use statistics::CascadeStatisticsGPU;
 use index_allocator::IndexManagerStatistics;
 use index_allocator::RangeAllocatorStatistics;
-use metric_store::{MetricNode, MetricSnapshot};
+use metric_store::MetricNode;
 use settings::{ChoiceSetting, RangeSetting, SwitchSetting};
 use settings::EngineSettingsHandler;
 use statistics::AmberLumeStatistics;
+use statistics::MetricSnapshots;
 use ui::Theme;
 use crate::ui::widgets::tabs::tabs;
 
@@ -29,7 +30,7 @@ impl DebugFragmentState {
         theme: &Theme,
         settings_handler: &EngineSettingsHandler,
         statistics: &AmberLumeStatistics,
-        metric_snapshot: &MetricSnapshot,
+        metric_snapshots: &MetricSnapshots,
     ) {
         tabs(&theme, &[
             ("Resource", &|| {
@@ -52,6 +53,8 @@ impl DebugFragmentState {
                         range_allocator_statistics("Animation frame", &passes.animation_provider.backend.frames);
                         resource_usage_statistics("Material", &passes.material_provider.index);
                         resource_usage_statistics("Image", &passes.image_provider.index);
+
+                        metric_nodes(&metric_snapshots.resources.nodes, 0);
                     });
                 });
             }),
@@ -65,7 +68,7 @@ impl DebugFragmentState {
                             statistic_clipped_time(&format!("{}{}", indent, zone.name), zone.duration_ns);
                         }
 
-                        metric_nodes(&metric_snapshot.nodes, 0);
+                        metric_nodes(&metric_snapshots.render.nodes, 0);
                     });
                 });
             }),

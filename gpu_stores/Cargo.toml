@@ -6,6 +6,7 @@ edition = "2024"
 [dependencies]
 utils = { path = "../utils" }
 logger = { path = "../logger" }
+metric_store = { path = "../metric_store" }
 resources = { path = "../resources" }
 stores = { path = "../stores" }
 anyhow = { workspace = true }

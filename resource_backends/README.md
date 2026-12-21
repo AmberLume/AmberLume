@@ -63,3 +63,10 @@ bones.release(skeleton);
 
 - `allocate(size)` gives an `Allocation { offset, size }` in whatever units the backend counts: vertices, indices, bones. A size of zero fails with `RangeAllocatorError::ZeroSize`, a size no free range can hold with `RangeAllocatorError::OutOfSpace`: neither is a way to skip data, both are errors.
 - `release(allocation)` takes back exactly what `allocate` gave.
+
+```rust
+bones.write_metrics(&mut metric_scope);
+```
+
+- `write_metrics(metric_scope)` puts three counts into a scope of [`metric_store`](../metric_store/README.md), in the allocator's units: `capacity`, the size it was made with whatever its base; `used`, the sum of what is allocated; `largest free`, the biggest allocation that still fits, zero for a full allocator. `used` far below `capacity` with a small `largest free` means the free space is in pieces.
+- `MeshBackend` opens a scope for each of its allocators in the scope its GPU store gives it: `submesh allocator`, `submesh bounds allocator`, `index allocator`, `vertex allocator`, `uv allocator`. `MaterialBackend` and `TextureBackend` have no allocators and write nothing.

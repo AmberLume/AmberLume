@@ -1,7 +1,7 @@
 use input::InputHandler;
-use metric_store::MetricSnapshot;
 use settings::EngineSettingsHandler;
 use statistics::AmberLumeStatistics;
+use statistics::MetricSnapshots;
 use ui::UiContext;
 use ui::UiRenderer;
 use ui::UiFragmentState;
@@ -27,7 +27,7 @@ impl UiRenderer for DesktopUiRenderer {
         input: &mut InputHandler,
         settings_handler: &EngineSettingsHandler,
         statistics: &AmberLumeStatistics,
-        metric_snapshot: &MetricSnapshot,
+        metric_snapshots: &MetricSnapshots,
         picked_entity: Option<u32>,
     ) {
         self.state.lock().render(
@@ -35,7 +35,7 @@ impl UiRenderer for DesktopUiRenderer {
             input,
             settings_handler,
             statistics,
-            metric_snapshot,
+            metric_snapshots,
             picked_entity,
         );
     }

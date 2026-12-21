@@ -12,6 +12,7 @@ use gpu_layout::VertexPosition;
 use gpu_layout::VertexUv;
 use gpu_stores::ResourceBackend;
 use logger::info;
+use metric_store::MetricScope;
 use resource_buffers::ResourceBufferLimits;
 use resource_buffers::ResourceBuffers;
 use resource_data::chunk::chunk;
@@ -217,6 +218,14 @@ impl<R: Rhi> ResourceBackend for MeshBackend<R> {
                 placement.materials.iter().map(|material| material.id.index).collect::<Vec<_>>(),
             );
         }
+    }
+
+    fn write_metrics(&self, metric_scope: &mut MetricScope<'_>) {
+        self.submesh_allocator.write_metrics(&mut metric_scope.open_scope("submesh allocator"));
+        self.submesh_bounds_allocator.write_metrics(&mut metric_scope.open_scope("submesh bounds allocator"));
+        self.index_allocator.write_metrics(&mut metric_scope.open_scope("index allocator"));
+        self.vertex_allocator.write_metrics(&mut metric_scope.open_scope("vertex allocator"));
+        self.uv_allocator.write_metrics(&mut metric_scope.open_scope("uv allocator"));
     }
 
     fn destroy(self) {}

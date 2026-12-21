@@ -2,6 +2,7 @@ use crate::resource::resource_id::ResourceId;
 use crate::store::store_error::StoreError;
 
 pub(crate) struct Indices {
+    base: u32,
     next: u32,
     end: u32,
 
@@ -11,6 +12,7 @@ pub(crate) struct Indices {
 impl Indices {
     pub(crate) fn create(base: u32, capacity: u32) -> Self {
         Self {
+            base,
             next: base,
             end: base + capacity,
 
@@ -42,5 +44,13 @@ impl Indices {
             index: id.index,
             generation: id.generation + 1,
         });
+    }
+
+    pub(crate) fn used(&self) -> u32 {
+        self.next - self.base - self.free.len() as u32
+    }
+
+    pub(crate) fn capacity(&self) -> u32 {
+        self.end - self.base
     }
 }

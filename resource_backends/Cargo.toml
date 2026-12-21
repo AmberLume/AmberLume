@@ -7,6 +7,7 @@ edition = "2024"
 gpu_layout = { path = "../gpu_layout" }
 gpu_stores = { path = "../gpu_stores" }
 logger = { path = "../logger" }
+metric_store = { path = "../metric_store" }
 math = { path = "../math" }
 resource_buffers = { path = "../resource_buffers" }
 resource_data = { path = "../resource_data" }

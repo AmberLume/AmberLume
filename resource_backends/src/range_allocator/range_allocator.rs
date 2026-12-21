@@ -1,15 +1,20 @@
 use crate::range_allocator::allocation::Allocation;
 use crate::range_allocator::range_allocator_error::RangeAllocatorError;
+use metric_store::{MetricNode, MetricScope};
 use parking_lot::Mutex;
 use std::collections::BTreeMap;
 
 pub struct RangeAllocator {
+    capacity: u32,
+
     free: Mutex<BTreeMap<u32, u32>>,
 }
 
 impl RangeAllocator {
     pub fn create(base: u32, capacity: u32) -> Self {
         Self {
+            capacity,
+
             free: Mutex::new(BTreeMap::from([(base, capacity)])),
         }
     }
@@ -56,5 +61,25 @@ impl RangeAllocator {
         }
 
         free.insert(offset, size);
+    }
+
+    pub fn write_metrics(&self, metric_scope: &mut MetricScope<'_>) {
+        let free = self.free.lock();
+
+        let free_size = free.values().sum::<u32>();
+        let largest_free = free.values().copied().max().unwrap_or(0);
+
+        metric_scope.push(MetricNode::Count {
+            name: "capacity".into(),
+            value: self.capacity,
+        });
+        metric_scope.push(MetricNode::Count {
+            name: "used".into(),
+            value: self.capacity - free_size,
+        });
+        metric_scope.push(MetricNode::Count {
+            name: "largest free".into(),
+            value: largest_free,
+        });
     }
 }

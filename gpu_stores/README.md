@@ -88,6 +88,8 @@ impl ResourceBackend for MeshBackend {
 
     fn erase(&self, id: ResourceId) { ... }
 
+    fn write_metrics(&self, metric_scope: &mut MetricScope<'_>) { ... }
+
     fn destroy(self) { ... }
 }
 ```
@@ -104,6 +106,15 @@ gpu_meshes.update(snapshot.frame_number);
 ```
 
 - `update` comes once a frame, after the frame ring has given the slot of the same number. The numbers go one by one and never skip.
+
+### Metrics
+
+```rust
+gpu_meshes.write_metrics(&mut metric_scope);
+```
+
+- `write_metrics(metric_scope)` hands the scope of [`metric_store`](../metric_store/README.md) to its store, which writes `capacity` and `used` of its indices, and then to the backend, which writes what it keeps: the mesh backend its allocators, a backend with nothing to tell writes nothing. So one container holds everything about one kind of resource, and nobody reads the numbers out of the store or the backend.
+- The GPU store does not name the scope: the renderer opens one per store.
 
 ### Destroy
 

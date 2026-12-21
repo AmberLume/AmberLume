@@ -4,6 +4,7 @@ use dashmap::DashMap;
 use gpu_stores::ResourceBackend;
 use logger::info;
 use math::Extent2D;
+use metric_store::MetricScope;
 use resource_data::texture_format::TextureFormat;
 use resource_data::texture_layout::TextureLayout;
 use rhi::{Bindless, DirectStorage, Format, Image, ImageDescription, ImageUsage, Rhi, SampledImageIndex};
@@ -100,6 +101,8 @@ impl<R: Rhi> ResourceBackend for TextureBackend<R> {
             info!("Destroyed texture: index: {}", id.index);
         }
     }
+
+    fn write_metrics(&self, _metric_scope: &mut MetricScope<'_>) {}
 
     fn destroy(self) {
         for (_, image) in self.images {

@@ -18,5 +18,7 @@ pub trait Render {
 
     fn render(&mut self, frame: FrameSnapshot, metric_scope: &mut MetricScope<'_>) -> Result<()>;
 
+    fn write_metrics(&self, metric_scope: &mut MetricScope<'_>);
+
     fn destroy(self: Box<Self>) -> Result<()>;
 }
