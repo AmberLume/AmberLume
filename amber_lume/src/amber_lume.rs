@@ -32,7 +32,7 @@ use gpu::FrameProfiler;
 use settings::HardwareCapabilities;
 use settings::LegacyRenderSettings;
 use settings::EngineSettingsHandler;
-use statistics::{AmberLumeStatistics, RenderStatistics};
+use statistics::{AmberLumeStatistics, MetricSnapshots, RenderStatistics};
 use ui::UiContext;
 use ui::UiRenderer;
 use index_allocator::ArcUnwrapOrErr;
@@ -53,6 +53,7 @@ use crate::rhi::rhi_settings::rhi_settings;
 use renderer::Renderer;
 use render_graph::GraphSettings;
 use render::{FrameSnapshot, PresentMode, Render, RenderFormats, RenderSettings};
+use metric_store::MetricStore;
 use resource_buffers::ResourceBufferLimits;
 use rhi::Format;
 use rollback::rollback;
@@ -85,6 +86,8 @@ pub struct AmberLume {
     meshes: Option<Original<Store>>,
     materials: Option<Original<Store>>,
     textures: Option<Original<Store>>,
+    render_metric_store: MetricStore,
+    resource_metric_store: MetricStore,
 
     binding_layout: Arc<BindingLayout>,
 
@@ -263,6 +266,9 @@ impl AmberLume {
             RenderKind::Legacy => (None, None, None, None),
         };
 
+        let render_metric_store = MetricStore::create("render");
+        let resource_metric_store = MetricStore::create("resources");
+
         world.add_unique(ResourceResolverUnique::new(
             resource_store.clone(),
             meshes.as_ref().map(|meshes| meshes.duplicate("resource resolver")),
@@ -294,6 +300,8 @@ impl AmberLume {
             meshes,
             materials,
             textures,
+            render_metric_store,
+            resource_metric_store,
 
             binding_layout,
 
@@ -415,12 +423,21 @@ impl AmberLume {
 
             let frame_number = self.frame_counter.fetch_add(1, Ordering::Relaxed);
 
-            render.render(FrameSnapshot {
-                frame_number,
-                snapshot,
-                terrain,
-                ui,
-            })?;
+            let mut render_metric_store = self.render_metric_store.open_scope();
+
+            render.render(
+                FrameSnapshot {
+                    frame_number,
+                    snapshot,
+                    terrain,
+                    ui,
+                },
+                &mut render_metric_store,
+            )?;
+
+            let mut resource_metric_scope = self.resource_metric_store.open_scope();
+
+            render.write_metrics(&mut resource_metric_scope);
 
             self.pipeline_store.update();
 
@@ -568,6 +585,14 @@ impl AmberLume {
             hdr_supported: false,
         };
 
+        let render_metric_snapshot = self.render_metric_store.take_snapshot();
+        let resource_metric_snapshot = self.resource_metric_store.take_snapshot();
+
+        let metric_snapshots = MetricSnapshots {
+            render: render_metric_snapshot,
+            resources: resource_metric_snapshot,
+        };
+
         self.ui_context.render_ui(
             input,
             &self.settings_handler,
@@ -576,9 +601,9 @@ impl AmberLume {
                 resources: self.resource_store.statistics(),
                 pipelines: self.pipeline_store.statistics(),
                 render,
-                ui: self.ui_context.statistics(),
                 ray_tracing_supported: self.ray_tracing_context.is_some(),
             },
+            &metric_snapshots,
             None,
         );
     }

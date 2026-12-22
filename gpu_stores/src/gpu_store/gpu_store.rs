@@ -2,6 +2,7 @@ use crate::backend::resource_backend::ResourceBackend;
 use bytes::Bytes;
 use crossbeam_channel::{Sender, select, unbounded};
 use logger::error;
+use metric_store::MetricScope;
 use resources::ResourceKey;
 use resources::ResourceReader;
 use std::sync::Arc;
@@ -95,6 +96,11 @@ impl<B: ResourceBackend> GpuStore<B> {
         self.store.release(&self.erasures[slot]);
 
         self.erasures[slot] = self.store.get_unused();
+    }
+
+    pub fn write_metrics(&self, metric_scope: &mut MetricScope<'_>) {
+        self.store.write_metrics(metric_scope);
+        self.backend.write_metrics(metric_scope);
     }
 
     pub fn destroy(self) {

@@ -9,6 +9,7 @@ use logger::{info, warn};
 use main_feature::MainFeature;
 use ui_feature::UiFeature;
 use math::Extent2D;
+use metric_store::{MetricNode, MetricScope};
 use render::{FrameSnapshot, Render, RenderFormats, RenderSettings};
 use render_graph::{DrawList, Graph, ImageBlueprint, ImageSize, VirtualImage};
 use resource_backends::{MaterialBackend, MeshBackend, TextureBackend};
@@ -406,7 +407,11 @@ impl<R: Rhi> Render for Renderer<R> {
         Ok(())
     }
 
-    fn render(&mut self, snapshot: FrameSnapshot) -> Result<()> {
+    fn render(
+        &mut self,
+        snapshot: FrameSnapshot,
+        metric_scope: &mut MetricScope<'_>,
+    ) -> Result<()> {
         let Some(target) = self.target.as_mut() else {
             return Err(anyhow!("No surface to render into"));
         };
@@ -433,13 +438,39 @@ impl<R: Rhi> Render for Renderer<R> {
         self.graph.image_scope().set_target_size(image.image().size())?;
         self.graph.image_scope().bind(self.target_image, image.image().duplicate("image scope"));
 
-        self.graph.execute(command_buffer, &snapshot)?;
+        let skinned_entities = snapshot
+            .snapshot
+            .entities
+            .iter()
+            .filter(|entity| entity.animation.is_some())
+            .count() as u32;
+
+        metric_scope.push(MetricNode::Count {
+            name: "entities".into(),
+            value: snapshot.snapshot.entities.len() as u32,
+        });
+        metric_scope.push(MetricNode::Count {
+            name: "skinned entities".into(),
+            value: skinned_entities,
+        });
+        metric_scope.push(MetricNode::Count {
+            name: "debug lines".into(),
+            value: snapshot.snapshot.debug_lines.len() as u32,
+        });
+
+        self.graph.execute(command_buffer, &snapshot, metric_scope)?;
 
         frame.submit(&image)?;
 
         target.present(image)?;
 
         Ok(())
+    }
+
+    fn write_metrics(&self, metric_scope: &mut MetricScope<'_>) {
+        self.meshes.write_metrics(&mut metric_scope.open_scope("mesh store"));
+        self.materials.write_metrics(&mut metric_scope.open_scope("material store"));
+        self.textures.write_metrics(&mut metric_scope.open_scope("texture store"));
     }
 
     fn destroy(mut self: Box<Self>) -> Result<()> {

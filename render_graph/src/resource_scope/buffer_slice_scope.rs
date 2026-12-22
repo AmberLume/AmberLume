@@ -12,8 +12,8 @@ use utils::{Duplicate, Original};
 
 pub struct BufferSliceScope<R: Rhi> {
     slices: HashMap<VirtualSlice, BufferSlice<R>>,
-    cpu_to_gpu_heap: Original<FrameHeap<R>>,
-    gpu_only_heap: Original<FrameHeap<R>>,
+    pub(crate) cpu_to_gpu_heap: Original<FrameHeap<R>>,
+    pub(crate) gpu_only_heap: Original<FrameHeap<R>>,
 
     next_slice_id: u32,
 }

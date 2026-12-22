@@ -77,6 +77,7 @@ dependencies = [
  "legacy_render_graph",
  "logger",
  "math",
+ "metric_store",
  "parking_lot",
  "physics",
  "pipeline_store",
@@ -540,6 +541,7 @@ dependencies = [
  "input",
  "logger",
  "math",
+ "metric_store",
  "physics",
  "resources",
  "settings",
@@ -650,6 +652,7 @@ dependencies = [
  "bytemuck",
  "gpu_layout",
  "logger",
+ "metric_store",
  "render",
  "render_graph",
  "resources",
@@ -687,6 +690,7 @@ dependencies = [
  "gpu_layout",
  "logger",
  "math",
+ "metric_store",
  "render",
  "render_graph",
  "resources",
@@ -773,9 +777,11 @@ version = "0.0.1"
 dependencies = [
  "anyhow",
  "logger",
+ "metric_store",
  "render",
  "render_graph",
  "rhi",
+ "utils",
 ]
 
 [[package]]
@@ -1157,6 +1163,7 @@ dependencies = [
  "bytes",
  "crossbeam-channel",
  "logger",
+ "metric_store",
  "resources",
  "stores",
  "utils",
@@ -1464,6 +1471,7 @@ dependencies = [
  "gpu_layout",
  "logger",
  "math",
+ "metric_store",
  "render",
  "render_graph",
  "resources",
@@ -1520,6 +1528,13 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d1219ed1b7f229ee7104d281dd01d6802fe28bb6e95d292942c4daacdeb798c0"
 dependencies = [
  "libc",
+]
+
+[[package]]
+name = "metric_store"
+version = "0.0.1"
+dependencies = [
+ "utils",
 ]
 
 [[package]]
@@ -2406,6 +2421,7 @@ dependencies = [
  "anyhow",
  "bytemuck",
  "math",
+ "metric_store",
  "render_graph",
  "render_snapshot",
  "resource_buffers",
@@ -2419,6 +2435,7 @@ version = "0.0.1"
 dependencies = [
  "anyhow",
  "math",
+ "metric_store",
  "rhi",
  "rollback",
  "utils",
@@ -2445,6 +2462,7 @@ dependencies = [
  "logger",
  "main_feature",
  "math",
+ "metric_store",
  "render",
  "render_graph",
  "resource_backends",
@@ -2470,6 +2488,7 @@ dependencies = [
  "gpu_stores",
  "logger",
  "math",
+ "metric_store",
  "parking_lot",
  "resource_buffers",
  "resource_data",
@@ -2906,6 +2925,7 @@ dependencies = [
  "bytemuck",
  "gpu",
  "legacy_render_graph",
+ "metric_store",
  "pipeline_store",
  "resource_store",
 ]
@@ -2916,6 +2936,7 @@ version = "0.0.1"
 dependencies = [
  "bytes",
  "crossbeam-channel",
+ "metric_store",
  "parking_lot",
  "utils",
 ]
@@ -3206,6 +3227,7 @@ dependencies = [
  "bytemuck",
  "logger",
  "math",
+ "metric_store",
  "render",
  "render_graph",
  "resources",

@@ -23,6 +23,7 @@ render_snapshot = { path = "../render_snapshot" }
 render = { path = "../render" }
 renderer = { path = "../renderer" }
 render_graph = { path = "../render_graph" }
+metric_store = { path = "../metric_store" }
 rhi = { path = "../rhi" }
 rollback = { path = "../rollback" }
 vulkan_rhi = { path = "../vulkan_rhi" }

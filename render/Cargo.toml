@@ -9,6 +9,7 @@ math = { path = "../math" }
 surface = { path = "../surface" }
 rhi = { path = "../rhi" }
 render_graph = { path = "../render_graph" }
+metric_store = { path = "../metric_store" }
 resource_buffers = { path = "../resource_buffers" }
 anyhow = { workspace = true }
 bytemuck = { workspace = true }

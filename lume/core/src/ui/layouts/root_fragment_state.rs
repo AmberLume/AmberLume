@@ -4,6 +4,7 @@ use crate::ui::widgets::window::window;
 use input::{HardwareKeyCode, InputHandler};
 use settings::EngineSettingsHandler;
 use statistics::AmberLumeStatistics;
+use statistics::MetricSnapshots;
 use ui::Theme;
 use ui::UiFragmentState;
 use yakui::column;
@@ -29,6 +30,7 @@ impl UiFragmentState for RootFragmentState {
         input: &mut InputHandler,
         settings_handler: &EngineSettingsHandler,
         statistics: &AmberLumeStatistics,
+        metric_snapshots: &MetricSnapshots,
         picked_entity: Option<u32>,
     ) {
         if input.key(HardwareKeyCode::F12, true).is_just_pressed() {
@@ -42,7 +44,7 @@ impl UiFragmentState for RootFragmentState {
         column(|| {
             window(&theme, "Debug", || {
                 self.debug_fragment_state
-                    .render(&theme, settings_handler, statistics);
+                    .render(&theme, settings_handler, statistics, metric_snapshots);
             });
         });
 

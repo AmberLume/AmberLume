@@ -3,7 +3,7 @@ use bytemuck::bytes_of;
 use gpu_layout::{Camera, Scene};
 use logger::info;
 use render::{view_projection, FrameSnapshot};
-use render_graph::{Context, Feature, VirtualImage, VirtualSlice};
+use render_graph::{FeatureContext, Feature, VirtualImage, VirtualSlice};
 use rhi::{Image, Rhi};
 
 pub struct FrameStagingFeature {
@@ -22,7 +22,11 @@ impl FrameStagingFeature {
 }
 
 impl<R: Rhi> Feature<R, FrameSnapshot> for FrameStagingFeature {
-    fn execute(&mut self, context: &mut Context<'_, R, FrameSnapshot>) -> Result<()> {
+    fn name(&self) -> &'static str {
+        "frame staging feature"
+    }
+
+    fn execute(&mut self, context: &mut FeatureContext<'_, R, FrameSnapshot>) -> Result<()> {
         let snapshot = &context.snapshot.snapshot;
 
         let depth = context.image_scope.get_physical(self.depth);

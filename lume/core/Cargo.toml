@@ -10,6 +10,7 @@ amber_lume = { path = "../../amber_lume" }
 surface = { path = "../../surface" }
 settings = { path = "../../settings" }
 statistics = { path = "../../statistics" }
+metric_store = { path = "../../metric_store" }
 animation = { path = "../../animation" }
 gpu = { path = "../../gpu" }
 input = { path = "../../input" }

@@ -8,9 +8,11 @@ use statistics::DrawSortStatisticsGPU;
 use statistics::CascadeStatisticsGPU;
 use index_allocator::IndexManagerStatistics;
 use index_allocator::RangeAllocatorStatistics;
+use metric_store::MetricNode;
 use settings::{ChoiceSetting, RangeSetting, SwitchSetting};
 use settings::EngineSettingsHandler;
 use statistics::AmberLumeStatistics;
+use statistics::MetricSnapshots;
 use ui::Theme;
 use crate::ui::widgets::tabs::tabs;
 
@@ -28,6 +30,7 @@ impl DebugFragmentState {
         theme: &Theme,
         settings_handler: &EngineSettingsHandler,
         statistics: &AmberLumeStatistics,
+        metric_snapshots: &MetricSnapshots,
     ) {
         tabs(&theme, &[
             ("Resource", &|| {
@@ -51,8 +54,7 @@ impl DebugFragmentState {
                         resource_usage_statistics("Material", &passes.material_provider.index);
                         resource_usage_statistics("Image", &passes.image_provider.index);
 
-                        count_statistics("UI index", statistics.ui.index_used);
-                        count_statistics("UI vertex", statistics.ui.vertex_used);
+                        metric_nodes(&metric_snapshots.resources.nodes, 0);
                     });
                 });
             }),
@@ -65,6 +67,8 @@ impl DebugFragmentState {
 
                             statistic_clipped_time(&format!("{}{}", indent, zone.name), zone.duration_ns);
                         }
+
+                        metric_nodes(&metric_snapshots.render.nodes, 0);
                     });
                 });
             }),
@@ -456,16 +460,6 @@ impl DebugFragmentState {
     }
 }
 
-fn count_statistics(title: &str, used: u32) {
-    let mut text = Text::new(16.0, format!(
-        "{} used {}",
-        title,
-        used,
-    ));
-    text.style.color = Color::WHITE;
-    text.show();
-}
-
 fn resource_usage_statistics(title: &str, value: &IndexManagerStatistics) {
     let capacity = value.capacity;
     let used = value.used;
@@ -697,6 +691,33 @@ fn cascade_compute_meta(cascades: Option<&[CascadeStatisticsGPU]>) {
         ));
         text.style.color = Color::WHITE;
         text.show();
+    }
+}
+
+fn metric_nodes(nodes: &[MetricNode], depth: usize) {
+    let indent = "  ".repeat(depth);
+
+    for node in nodes {
+        let line = match node {
+            MetricNode::Container { name, .. } => format!("{}{}", indent, name),
+            MetricNode::Measurement { name, range } => {
+                let duration = from_ns_to_ms(range.duration().as_nanos() as u64);
+
+                format!("{}{}: {:.3}ms", indent, name, duration)
+            }
+            MetricNode::Count { name, value } => format!("{}{}: {}", indent, name, value),
+            MetricNode::Number { name, value } => format!("{}{}: {:.3}", indent, name, value),
+            MetricNode::Boolean { name, value } => format!("{}{}: {}", indent, name, value),
+            MetricNode::Bytes { name, value } => format!("{}{}: {}", indent, name, grouped(*value)),
+        };
+
+        let mut text = Text::new(16.0, line);
+        text.style.color = Color::WHITE;
+        text.show();
+
+        if let MetricNode::Container { children, .. } = node {
+            metric_nodes(children, depth + 1);
+        }
     }
 }
 

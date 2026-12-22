@@ -3,12 +3,13 @@ use crate::resource_manifest::shaders;
 use anyhow::Result;
 use gpu_layout::DrawIndexedIndirectCommand;
 use logger::info;
+use metric_store::MetricNode;
 use math::Offset2D;
 use render::{FrameSnapshot, RenderFormats};
-use render_graph::{Context, DrawList, Feature, VirtualImage, VirtualSlice};
+use render_graph::{FeatureContext, DrawList, Feature, VirtualImage, VirtualSlice};
 use resources::ResourceReader;
 use rhi::{Buffer, BufferAccess, ColorWriteMask, CompareOp, CullMode, DepthAttachment, FrontFace, Image, LoadOp, Pass, Pipeline, PipelineDescription, PipelineStage, PolygonMode, PrimitiveTopology, Rhi, SampleCount, ShaderStage, StoreOp};
-use utils::Original;
+use utils::{Original, Stopwatch};
 
 pub struct DepthPrepassFeature<R: Rhi> {
     pipeline: R::Pipeline,
@@ -92,7 +93,11 @@ impl<R: Rhi> DepthPrepassFeature<R> {
 }
 
 impl<R: Rhi> Feature<R, FrameSnapshot> for DepthPrepassFeature<R> {
-    fn execute(&mut self, context: &mut Context<'_, R, FrameSnapshot>) -> Result<()> {
+    fn name(&self) -> &'static str {
+        "depth prepass feature"
+    }
+
+    fn execute(&mut self, context: &mut FeatureContext<'_, R, FrameSnapshot>) -> Result<()> {
         let depth = context.image_scope.get_physical(self.depth);
         let size = depth.size();
 
@@ -124,6 +129,9 @@ impl<R: Rhi> Feature<R, FrameSnapshot> for DepthPrepassFeature<R> {
             store: StoreOp::Store,
         };
 
+        let mut pass_scope = context.metric_scope.open_scope("depth pass");
+        let stopwatch = Stopwatch::start();
+
         let pass = R::Pass::create();
 
         pass.push_constants(context.command_buffer, &push_constants);
@@ -142,6 +150,13 @@ impl<R: Rhi> Feature<R, FrameSnapshot> for DepthPrepassFeature<R> {
             max_draw_count,
         );
         pass.end(context.command_buffer);
+
+        let execute = stopwatch.stop();
+
+        pass_scope.push(MetricNode::Measurement {
+            name: "execute".into(),
+            range: execute,
+        });
 
         Ok(())
     }

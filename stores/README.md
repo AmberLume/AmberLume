@@ -57,6 +57,16 @@ meshes.release(&released);
 - `release(&ids)` frees their indices, each with the next generation.
 - When both are called and how long the ids wait is the GPU store's: [`gpu_stores`](../gpu_stores/README.md#once-a-frame).
 
+### Metrics
+
+```rust
+meshes.write_metrics(&mut metric_scope);
+```
+
+- `write_metrics(metric_scope)` puts two counts into a scope of [`metric_store`](../metric_store/README.md). The store writes them itself and gives no numbers out; it does not name the scope either: whoever holds the store opens one for it.
+- `capacity` is the number of indices of the store, whatever its `base`.
+- `used` is how many of them are taken. `load` of a new key and `insert` take an index, and it stays taken until `release`: a resource that `get_unused` took out still counts while the GPU store waits out the frames in flight.
+
 ### Destroy
 
 - `destroy()` drops the orders nobody took, with their duplicates, so their resources are failed, then unwraps every original; a resource still held panics with the list of its holders.

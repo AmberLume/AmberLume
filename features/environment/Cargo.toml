@@ -5,9 +5,11 @@ edition = "2024"
 
 [dependencies]
 logger = { path = "../../logger" }
+metric_store = { path = "../../metric_store" }
 render = { path = "../../render" }
 render_graph = { path = "../../render_graph" }
 rhi = { path = "../../rhi" }
+utils = { path = "../../utils" }
 anyhow = { workspace = true }
 
 [lib]

@@ -21,7 +21,8 @@ The engine creates the renderer with the chosen backend and holds it as `Box<dyn
 
 ```rust
 renderer.attach(&surface)?;
-renderer.render(FrameSnapshot { frame_number, snapshot, terrain, ui })?;
+renderer.render(FrameSnapshot { frame_number, snapshot, terrain, ui }, &mut metric_scope)?;
+renderer.write_metrics(&mut resource_metric_scope);
 renderer.resize(size)?;
 renderer.update_settings(settings)?;
 renderer.detach()?;
@@ -39,7 +40,8 @@ Three kinds of change, each with its own method and its own amount of work:
 | `resize(size)` | The surface size | The swapchain and the resources sized from it. Nodes stay |
 | `update_settings(settings)` | Settings: render scale, present mode, HDR | What the settings affect, keeping what it can |
 
-- `render(frame)` takes one frame snapshot and draws it into the surface.
+- `render(frame, metric_scope)` takes one frame snapshot and draws it into the surface. What the renderer measures on the way goes into `metric_scope`, a scope of [`metric_store`](../metric_store/README.md) the engine opened for this render.
+- `write_metrics(metric_scope)` puts into the scope what the renderer holds between frames: how full its resource stores and their allocators are. The engine calls it after a frame with a scope of another store than the frame's, so these numbers do not lie among the times of the frame.
 - `destroy()` releases everything. Call it once, when the engine shuts down.
 - **The renderer is its own state.** There is no separate render state outside it.
 - **Without a surface** (before `attach` or after `detach`) the renderer keeps its state, and `render` is an error. `is_attached()` says whether it has one: the engine asks before a frame and, without a surface, does not draw, so the frame number does not move.

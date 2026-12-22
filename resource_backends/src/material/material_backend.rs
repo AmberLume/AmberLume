@@ -6,6 +6,7 @@ use dashmap::DashMap;
 use gpu_layout::Material;
 use gpu_stores::ResourceBackend;
 use logger::info;
+use metric_store::MetricScope;
 use math::Vec4;
 use resource_buffers::ResourceBufferLimits;
 use resource_buffers::ResourceBuffers;
@@ -109,6 +110,8 @@ impl<R: Rhi> ResourceBackend for MaterialBackend<R> {
             );
         }
     }
+
+    fn write_metrics(&self, _metric_scope: &mut MetricScope<'_>) {}
 
     fn destroy(self) {}
 }

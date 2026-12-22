@@ -7,6 +7,7 @@ use crate::store::store_input::StoreInput;
 use crate::store::store_order::StoreOrder;
 use bytes::Bytes;
 use crossbeam_channel::{Receiver, Sender, unbounded};
+use metric_store::{MetricNode, MetricScope};
 use parking_lot::Mutex;
 use std::collections::HashMap;
 use std::collections::hash_map::Entry;
@@ -107,6 +108,19 @@ impl Store {
         for id in released {
             indices.release(*id);
         }
+    }
+
+    pub fn write_metrics(&self, metric_scope: &mut MetricScope<'_>) {
+        let indices = self.indices.lock();
+
+        metric_scope.push(MetricNode::Count {
+            name: "capacity".into(),
+            value: indices.capacity(),
+        });
+        metric_scope.push(MetricNode::Count {
+            name: "used".into(),
+            value: indices.used(),
+        });
     }
 
     pub fn destroy(self) {
