@@ -1,5 +1,6 @@
 import "../../../../gpu_layout/assets/shaders/gpu_layout.slang";
 import "../../../../gpu_layout/assets/shaders/buffers.slang";
+import "culling.slang";
 
 struct EntityCommandsPushConstants {
     ReadBuffer<CullingView> culling_view;
@@ -11,6 +12,7 @@ struct EntityCommandsPushConstants {
     ReadWriteBuffer<DrawIndexedIndirectCommand> commands;
     ReadWriteBuffer<uint> draw_count;
     ReadWriteBuffer<DrawSubmesh> draw_submeshes;
+    ReadWriteBuffer<CullingMetrics> metrics;
 
     uint entity_count;
     uint draw_capacity;

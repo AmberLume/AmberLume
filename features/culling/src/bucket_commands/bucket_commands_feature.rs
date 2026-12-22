@@ -1,4 +1,5 @@
 use crate::bucket_commands::visible_submesh::VisibleSubmesh;
+use crate::data::culling_metrics::CullingMetrics;
 use crate::push_constants::BucketCommandsPushConstants;
 use crate::resource_manifest::shaders;
 use anyhow::Result;
@@ -36,6 +37,7 @@ pub struct BucketCommandsFeature<R: Rhi> {
     draw_list: DrawList,
     visible_submeshes: VirtualSlice,
     visible_count: VirtualSlice,
+    metrics: VirtualSlice,
 }
 
 impl<R: Rhi> BucketCommandsFeature<R> {
@@ -111,6 +113,9 @@ impl<R: Rhi> BucketCommandsFeature<R> {
         let visible_count = render_graph
             .buffer_slice_scope()
             .get_gpu_only_placeholder("visible count");
+        let metrics = render_graph
+            .buffer_slice_scope()
+            .get_gpu_to_cpu_placeholder("culling metrics");
 
         info!("Bucket commands feature created");
 
@@ -134,6 +139,7 @@ impl<R: Rhi> BucketCommandsFeature<R> {
             draw_list,
             visible_submeshes,
             visible_count,
+            metrics,
         })
     }
 }
@@ -180,6 +186,7 @@ impl<R: Rhi> Feature<R, FrameSnapshot> for BucketCommandsFeature<R> {
         let draw_submeshes = context
             .buffer_slice_scope
             .get_physical(self.draw_list.draw_submeshes);
+        let metrics = context.buffer_slice_scope.get_physical(self.metrics);
 
         culling_view.write(bytes_of(&view));
         entities.write(cast_slice(&records));
@@ -188,6 +195,7 @@ impl<R: Rhi> Feature<R, FrameSnapshot> for BucketCommandsFeature<R> {
         visible_count.reserve(size_of::<u32>() as u64);
         draw_count.reserve(size_of::<u32>() as u64);
         draw_submeshes.reserve(self.draws as u64 * size_of::<DrawSubmesh>() as u64);
+        metrics.reserve(size_of::<CullingMetrics>() as u64);
 
         commands.buffer().fill(
             context.command_buffer,
@@ -219,6 +227,7 @@ impl<R: Rhi> Feature<R, FrameSnapshot> for BucketCommandsFeature<R> {
             visible_submeshes,
             visible_count,
             draw_submeshes,
+            metrics,
 
             entity_count: records.len() as u32,
             command_count: self.command_count,

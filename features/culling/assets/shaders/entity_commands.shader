@@ -30,6 +30,8 @@ void main(uint3 id : SV_DispatchThreadID) {
         transform_aabb(entity.transform, bounds.min, bounds.max, world_min, world_max);
 
         if (!is_visible(view, world_min, world_max)) {
+            InterlockedAdd(push_constants.metrics.value.culled, 1);
+
             continue;
         }
 
@@ -39,6 +41,8 @@ void main(uint3 id : SV_DispatchThreadID) {
         if (slot >= push_constants.draw_capacity) {
             return;
         }
+
+        InterlockedAdd(push_constants.metrics.value.rendered, 1);
 
         DrawIndexedIndirectCommand command;
         command.index_count = submesh.index_count;

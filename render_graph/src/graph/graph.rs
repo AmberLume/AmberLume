@@ -5,7 +5,7 @@ use crate::resource_scope::buffer_slice_scope::BufferSliceScope;
 use crate::resource_scope::image_scope::ImageScope;
 use anyhow::Result;
 use metric_store::{MetricNode, MetricScope};
-use rhi::{BufferError, Rhi};
+use rhi::{Buffer, BufferError, Rhi};
 use utils::{Original, Stopwatch};
 
 pub struct Graph<R: Rhi, S> {
@@ -47,6 +47,9 @@ impl<R: Rhi, S> Graph<R, S> {
         snapshot: &S,
         metric_scope: &mut MetricScope<'_>,
     ) -> Result<()> {
+        let gpu_to_cpu_buffer = self.buffer_slice_scope.gpu_to_cpu_heap.buffer();
+        gpu_to_cpu_buffer.fill(command_buffer, 0, gpu_to_cpu_buffer.size(), 0);
+
         let executed = self.features.iter_mut().try_for_each(|feature| {
             let mut context = FeatureContext {
                 command_buffer: &mut *command_buffer,

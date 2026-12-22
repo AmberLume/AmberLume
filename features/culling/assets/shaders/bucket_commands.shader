@@ -30,6 +30,8 @@ void count_instances(uint3 id : SV_DispatchThreadID) {
         transform_aabb(entity.transform, bounds.min, bounds.max, world_min, world_max);
 
         if (!is_visible(view, world_min, world_max)) {
+            InterlockedAdd(push_constants.metrics.value.culled, 1);
+
             continue;
         }
 
@@ -39,6 +41,8 @@ void count_instances(uint3 id : SV_DispatchThreadID) {
         if (visible_index >= push_constants.draw_capacity) {
             return;
         }
+
+        InterlockedAdd(push_constants.metrics.value.rendered, 1);
 
         uint index_in_slot;
         InterlockedAdd(push_constants.commands.value[slot].instance_count, 1, index_in_slot);

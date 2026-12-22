@@ -17,6 +17,7 @@ use rhi::{Buffer, BufferAccess, BufferDescription, BufferError, Image, MemoryLoc
 use rollback::rollback;
 use std::ops::Range;
 use std::ptr::copy_nonoverlapping;
+use std::slice::from_raw_parts;
 use utils::{Duplicate, Original};
 
 pub struct VulkanBuffer {
@@ -128,6 +129,32 @@ impl Buffer<VulkanRhi> for VulkanBuffer {
                 };
             }
             MemoryLocation::GpuOnly => panic!("GpuOnly memory is written through DirectStorage"),
+        }
+    }
+
+    fn read(&self, offset: u64, size: u64) -> &[u8] {
+        match self.description.location {
+            MemoryLocation::CpuToGpu | MemoryLocation::GpuToCpu => {
+                assert!(
+                    offset + size <= self.description.size,
+                    "Read of {} bytes at {} is out of a buffer of {} bytes",
+                    size,
+                    offset,
+                    self.description.size
+                );
+
+                let mapped = self
+                    .allocation
+                    .mapped_ptr()
+                    .expect("Host-visible memory is mapped");
+
+                unsafe {
+                    let source = mapped.as_ptr().cast::<u8>().add(offset as usize);
+
+                    from_raw_parts(source, size as usize)
+                }
+            }
+            MemoryLocation::GpuOnly => panic!("GpuOnly memory is not seen by the CPU"),
         }
     }
 

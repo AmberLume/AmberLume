@@ -1,3 +1,4 @@
+use crate::data::culling_metrics::CullingMetrics;
 use crate::push_constants::EntityCommandsPushConstants;
 use crate::resource_manifest::shaders;
 use anyhow::Result;
@@ -26,6 +27,7 @@ pub struct EntityCommandsFeature<R: Rhi> {
     submesh_bounds: VirtualSlice,
     materials: VirtualSlice,
     draw_list: DrawList,
+    metrics: VirtualSlice,
 }
 
 impl<R: Rhi> EntityCommandsFeature<R> {
@@ -56,6 +58,7 @@ impl<R: Rhi> EntityCommandsFeature<R> {
         let pipeline = R::ComputePipeline::create(device, description)?;
 
         let culling_view = render_graph.buffer_slice_scope().get_cpu_to_gpu_placeholder("culling view");
+        let metrics = render_graph.buffer_slice_scope().get_gpu_to_cpu_placeholder("culling metrics");
 
         info!("Entity commands feature created");
 
@@ -74,6 +77,7 @@ impl<R: Rhi> EntityCommandsFeature<R> {
             submesh_bounds,
             materials,
             draw_list,
+            metrics,
         })
     }
 }
@@ -105,12 +109,14 @@ impl<R: Rhi> Feature<R, FrameSnapshot> for EntityCommandsFeature<R> {
         let commands = context.buffer_slice_scope.get_physical(self.draw_list.commands);
         let draw_count = context.buffer_slice_scope.get_physical(self.draw_list.draw_count);
         let draw_submeshes = context.buffer_slice_scope.get_physical(self.draw_list.draw_submeshes);
+        let metrics = context.buffer_slice_scope.get_physical(self.metrics);
 
         culling_view.write(bytes_of(&view));
         entities.write(cast_slice(&records));
         commands.reserve(self.draws as u64 * size_of::<DrawIndexedIndirectCommand>() as u64);
         draw_count.reserve(size_of::<u32>() as u64);
         draw_submeshes.reserve(self.draws as u64 * size_of::<DrawSubmesh>() as u64);
+        metrics.reserve(size_of::<CullingMetrics>() as u64);
 
         commands.buffer().fill(context.command_buffer, commands.offset(), commands.size(), 0);
 
@@ -126,6 +132,7 @@ impl<R: Rhi> Feature<R, FrameSnapshot> for EntityCommandsFeature<R> {
             commands,
             draw_count,
             draw_submeshes,
+            metrics,
 
             entity_count: records.len() as u32,
             draw_capacity: self.draws,
