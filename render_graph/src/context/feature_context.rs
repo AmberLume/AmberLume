@@ -1,5 +1,6 @@
 use crate::resource_scope::buffer_slice_scope::BufferSliceScope;
 use crate::resource_scope::image_scope::ImageScope;
+use crate::resource_scope::readback_scope::ReadbackScope;
 use metric_store::MetricScope;
 use rhi::Rhi;
 
@@ -8,6 +9,7 @@ pub struct FeatureContext<'frame, R: Rhi, S> {
 
     pub image_scope: &'frame ImageScope<R>,
     pub buffer_slice_scope: &'frame BufferSliceScope<R>,
+    pub readback_scope: &'frame mut ReadbackScope,
 
     pub snapshot: &'frame S,
 

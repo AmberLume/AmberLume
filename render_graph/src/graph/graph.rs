@@ -3,6 +3,7 @@ use crate::feature::feature::Feature;
 use crate::graph::graph_settings::GraphSettings;
 use crate::resource_scope::buffer_slice_scope::BufferSliceScope;
 use crate::resource_scope::image_scope::ImageScope;
+use crate::resource_scope::readback_scope::ReadbackScope;
 use anyhow::Result;
 use metric_store::{MetricNode, MetricScope};
 use rhi::{Buffer, BufferError, Rhi};
@@ -45,6 +46,7 @@ impl<R: Rhi, S> Graph<R, S> {
         &mut self,
         command_buffer: &mut R::CommandBuffer,
         snapshot: &S,
+        readback_scope: &mut ReadbackScope,
         metric_scope: &mut MetricScope<'_>,
     ) -> Result<()> {
         let gpu_to_cpu_buffer = self.buffer_slice_scope.gpu_to_cpu_heap.buffer();
@@ -56,6 +58,7 @@ impl<R: Rhi, S> Graph<R, S> {
 
                 image_scope: &self.image_scope,
                 buffer_slice_scope: &self.buffer_slice_scope,
+                readback_scope: &mut *readback_scope,
 
                 snapshot,
 

@@ -197,6 +197,8 @@ impl<R: Rhi> Feature<R, FrameSnapshot> for BucketCommandsFeature<R> {
         draw_submeshes.reserve(self.draws as u64 * size_of::<DrawSubmesh>() as u64);
         metrics.reserve(size_of::<CullingMetrics>() as u64);
 
+        context.readback_scope.bind(self.metrics, metrics);
+
         commands.buffer().fill(
             context.command_buffer,
             commands.offset(),

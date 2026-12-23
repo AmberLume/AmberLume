@@ -12,6 +12,8 @@ pub use graph::graph_settings::GraphSettings;
 pub use resource_scope::buffer_slice::BufferSlice;
 pub use resource_scope::buffer_slice_scope::BufferSliceScope;
 pub use resource_scope::image_scope::ImageScope;
+pub use resource_scope::readback_scope::ReadbackScope;
+pub use resource_scope::readback_slice::ReadbackSlice;
 pub use virtual_image::image_blueprint::ImageBlueprint;
 pub use virtual_image::image_size::ImageSize;
 pub use virtual_image::virtual_image::VirtualImage;

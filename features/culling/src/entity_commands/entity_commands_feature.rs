@@ -118,6 +118,8 @@ impl<R: Rhi> Feature<R, FrameSnapshot> for EntityCommandsFeature<R> {
         draw_submeshes.reserve(self.draws as u64 * size_of::<DrawSubmesh>() as u64);
         metrics.reserve(size_of::<CullingMetrics>() as u64);
 
+        context.readback_scope.bind(self.metrics, metrics);
+
         commands.buffer().fill(context.command_buffer, commands.offset(), commands.size(), 0);
 
         draw_count.buffer().fill(context.command_buffer, draw_count.offset(), draw_count.size(), 0);

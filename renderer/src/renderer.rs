@@ -11,7 +11,7 @@ use ui_feature::UiFeature;
 use math::Extent2D;
 use metric_store::{MetricNode, MetricScope};
 use render::{FrameSnapshot, Render, RenderFormats, RenderSettings};
-use render_graph::{DrawList, Graph, ImageBlueprint, ImageSize, VirtualImage};
+use render_graph::{DrawList, Graph, ImageBlueprint, ImageSize, ReadbackScope, VirtualImage};
 use resource_backends::{MaterialBackend, MeshBackend, TextureBackend};
 use resource_buffers::ResourceBuffers;
 use resources::ResourceReader;
@@ -48,6 +48,8 @@ pub struct Renderer<R: Rhi> {
     textures: GpuStore<TextureBackend<R>>,
     materials: GpuStore<MaterialBackend<R>>,
     meshes: GpuStore<MeshBackend<R>>,
+
+    readback_scope: ReadbackScope,
 }
 
 impl<R: Rhi> Renderer<R> {
@@ -159,6 +161,8 @@ impl<R: Rhi> Renderer<R> {
             meshes.destroy()
         );
 
+        let readback_scope = ReadbackScope::create(settings.rhi.frames_in_flight);
+
         info!(
             "Renderer created: {} ({:?})",
             physical_device.name(),
@@ -187,6 +191,8 @@ impl<R: Rhi> Renderer<R> {
             textures,
             materials,
             meshes,
+
+            readback_scope,
         })
     }
 
@@ -427,6 +433,7 @@ impl<R: Rhi> Render for Renderer<R> {
         };
 
         self.graph.buffer_slice_scope().begin_frame(snapshot.frame_number);
+        self.readback_scope.begin_frame(snapshot.frame_number);
 
         let command_buffer = frame.command_buffer();
 
@@ -458,7 +465,7 @@ impl<R: Rhi> Render for Renderer<R> {
             value: snapshot.snapshot.debug_lines.len() as u32,
         });
 
-        self.graph.execute(command_buffer, &snapshot, metric_scope)?;
+        self.graph.execute(command_buffer, &snapshot, &mut self.readback_scope, metric_scope)?;
 
         frame.submit(&image)?;
 
