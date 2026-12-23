@@ -14,7 +14,7 @@ pub struct BufferSliceScope<R: Rhi> {
     slices: HashMap<VirtualSlice, BufferSlice<R>>,
     pub(crate) cpu_to_gpu_heap: Original<FrameHeap<R>>,
     pub(crate) gpu_only_heap: Original<FrameHeap<R>>,
-    pub(crate) gpu_to_cpu_heap: Original<FrameHeap<R>>,
+    pub gpu_to_cpu_heap: Original<FrameHeap<R>>,
 
     next_slice_id: u32,
 }

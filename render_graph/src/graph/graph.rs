@@ -6,7 +6,7 @@ use crate::resource_scope::image_scope::ImageScope;
 use crate::resource_scope::readback_scope::ReadbackScope;
 use anyhow::Result;
 use metric_store::{MetricNode, MetricScope};
-use rhi::{Buffer, BufferError, Rhi};
+use rhi::{Buffer, BufferAccess, BufferError, Rhi};
 use utils::{Original, Stopwatch};
 
 pub struct Graph<R: Rhi, S> {
@@ -46,7 +46,7 @@ impl<R: Rhi, S> Graph<R, S> {
         &mut self,
         command_buffer: &mut R::CommandBuffer,
         snapshot: &S,
-        readback_scope: &mut ReadbackScope,
+        readback_scope: &mut ReadbackScope<R>,
         metric_scope: &mut MetricScope<'_>,
     ) -> Result<()> {
         let gpu_to_cpu_buffer = self.buffer_slice_scope.gpu_to_cpu_heap.buffer();
@@ -76,6 +76,8 @@ impl<R: Rhi, S> Graph<R, S> {
 
             executed
         });
+
+        gpu_to_cpu_buffer.access(command_buffer, 0, gpu_to_cpu_buffer.size(), BufferAccess::HostRead);
 
         self.image_scope.release();
 

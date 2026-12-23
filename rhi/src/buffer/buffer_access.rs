@@ -5,4 +5,5 @@ pub enum BufferAccess {
     GraphicsRead,
     IndirectRead,
     IndexRead,
+    HostRead,
 }

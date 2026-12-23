@@ -9,7 +9,7 @@ pub struct FeatureContext<'frame, R: Rhi, S> {
 
     pub image_scope: &'frame ImageScope<R>,
     pub buffer_slice_scope: &'frame BufferSliceScope<R>,
-    pub readback_scope: &'frame mut ReadbackScope,
+    pub readback_scope: &'frame mut ReadbackScope<R>,
 
     pub snapshot: &'frame S,
 

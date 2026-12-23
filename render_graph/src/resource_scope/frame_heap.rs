@@ -4,7 +4,7 @@ use rollback::rollback;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use utils::Original;
 
-pub(crate) struct FrameHeap<R: Rhi> {
+pub struct FrameHeap<R: Rhi> {
     buffers: Vec<R::Buffer>,
 
     slot: AtomicUsize,

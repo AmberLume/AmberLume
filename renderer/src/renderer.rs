@@ -49,7 +49,7 @@ pub struct Renderer<R: Rhi> {
     materials: GpuStore<MaterialBackend<R>>,
     meshes: GpuStore<MeshBackend<R>>,
 
-    readback_scope: ReadbackScope,
+    readback_scope: ReadbackScope<R>,
 }
 
 impl<R: Rhi> Renderer<R> {
@@ -161,7 +161,10 @@ impl<R: Rhi> Renderer<R> {
             meshes.destroy()
         );
 
-        let readback_scope = ReadbackScope::create(settings.rhi.frames_in_flight);
+        let readback_scope = ReadbackScope::create(
+            settings.rhi.frames_in_flight,
+            graph.buffer_slice_scope().gpu_to_cpu_heap.duplicate("readback scope"),
+        );
 
         info!(
             "Renderer created: {} ({:?})",
@@ -497,9 +500,11 @@ impl<R: Rhi> Render for Renderer<R> {
             textures,
             materials,
             meshes,
+            readback_scope,
             ..
         } = *self;
 
+        readback_scope.destroy();
         graph.destroy();
         meshes.destroy();
         materials.destroy();

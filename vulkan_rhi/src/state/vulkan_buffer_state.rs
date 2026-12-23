@@ -49,6 +49,11 @@ impl VulkanBufferState {
         stage: PipelineStageFlags2::INDEX_INPUT,
     };
 
+    pub const HOST_READ: Self = Self {
+        access: AccessFlags2::HOST_READ,
+        stage: PipelineStageFlags2::HOST,
+    };
+
     pub const FILL: Self = Self {
         access: AccessFlags2::TRANSFER_WRITE,
         stage: PipelineStageFlags2::CLEAR,

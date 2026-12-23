@@ -111,6 +111,17 @@ impl<R: Rhi> Feature<R, FrameSnapshot> for EntityCommandsFeature<R> {
         let draw_submeshes = context.buffer_slice_scope.get_physical(self.draw_list.draw_submeshes);
         let metrics = context.buffer_slice_scope.get_physical(self.metrics);
 
+        if let Some(written_metrics) = context.readback_scope.get::<CullingMetrics>(self.metrics) {
+            context.metric_scope.push(MetricNode::Count {
+                name: "rendered".into(),
+                value: written_metrics.rendered,
+            });
+            context.metric_scope.push(MetricNode::Count {
+                name: "culled".into(),
+                value: written_metrics.culled,
+            });
+        }
+
         culling_view.write(bytes_of(&view));
         entities.write(cast_slice(&records));
         commands.reserve(self.draws as u64 * size_of::<DrawIndexedIndirectCommand>() as u64);
