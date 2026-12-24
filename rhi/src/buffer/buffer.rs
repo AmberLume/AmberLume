@@ -14,6 +14,8 @@ pub trait Buffer<R: Rhi>: Sized + Send + Sync {
 
     fn write(&self, offset: u64, data: &[u8]);
 
+    fn read(&self, offset: u64, size: u64) -> &[u8];
+
     fn copy(
         &self,
         command_buffer: &mut R::CommandBuffer,

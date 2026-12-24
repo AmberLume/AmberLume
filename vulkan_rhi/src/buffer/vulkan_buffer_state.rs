@@ -8,5 +8,6 @@ pub(crate) fn vulkan_buffer_state(access: BufferAccess) -> VulkanBufferState {
         BufferAccess::GraphicsRead => VulkanBufferState::GRAPHICS_READ,
         BufferAccess::IndirectRead => VulkanBufferState::INDIRECT_READ,
         BufferAccess::IndexRead => VulkanBufferState::INDEX_READ,
+        BufferAccess::HostRead => VulkanBufferState::HOST_READ,
     }
 }

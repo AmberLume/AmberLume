@@ -6,3 +6,4 @@ pub(crate) mod frame_heap;
 pub(crate) mod image_resource;
 pub(crate) mod image_resource_source;
 pub(crate) mod image_scope;
+pub(crate) mod readback_scope;

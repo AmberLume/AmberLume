@@ -14,6 +14,7 @@ pub struct BufferSliceScope<R: Rhi> {
     slices: HashMap<VirtualSlice, BufferSlice<R>>,
     pub(crate) cpu_to_gpu_heap: Original<FrameHeap<R>>,
     pub(crate) gpu_only_heap: Original<FrameHeap<R>>,
+    pub gpu_to_cpu_heap: Original<FrameHeap<R>>,
 
     next_slice_id: u32,
 }
@@ -65,10 +66,31 @@ impl<R: Rhi> BufferSliceScope<R> {
             gpu_only_heap.destroy()
         );
 
+        let gpu_to_cpu_heap = rollback!(
+            FrameHeap::create(
+                device,
+                frames_in_flight,
+                BufferDescription {
+                    size: settings.initial_gpu_to_cpu_heap_size,
+                    usage: BufferUsage {
+                        storage: true,
+                        index: false,
+                        indirect: false,
+                        copy_source: false,
+                        copy_destination: true,
+                    },
+                    location: MemoryLocation::GpuToCpu,
+                },
+                "gpu to cpu heap",
+            )?,
+            gpu_to_cpu_heap.destroy()
+        );
+
         Ok(Self {
             slices: HashMap::new(),
             cpu_to_gpu_heap: Original::create(cpu_to_gpu_heap),
             gpu_only_heap: Original::create(gpu_only_heap),
+            gpu_to_cpu_heap: Original::create(gpu_to_cpu_heap),
 
             next_slice_id: 0,
         })
@@ -137,11 +159,33 @@ impl<R: Rhi> BufferSliceScope<R> {
         handle
     }
 
+    pub fn get_gpu_to_cpu_placeholder(&mut self, label: &'static str) -> VirtualSlice {
+        let handle = VirtualSlice::create(self.next_slice_id);
+
+        self.next_slice_id += 1;
+
+        self.slices.insert(
+            handle,
+            BufferSlice {
+                label,
+                source: BufferSliceSource::Transient {
+                    heap: self.gpu_to_cpu_heap.duplicate("buffer slice"),
+                },
+
+                allocation: OnceLock::new(),
+            },
+        );
+
+        handle
+    }
+
     pub fn begin_frame(&mut self, frame_number: u64) {
         self.cpu_to_gpu_heap.reset();
         self.cpu_to_gpu_heap.set_frame(frame_number);
         self.gpu_only_heap.reset();
         self.gpu_only_heap.set_frame(frame_number);
+        self.gpu_to_cpu_heap.reset();
+        self.gpu_to_cpu_heap.set_frame(frame_number);
 
         self.slices
             .values_mut()
@@ -160,5 +204,6 @@ impl<R: Rhi> BufferSliceScope<R> {
 
         self.cpu_to_gpu_heap.unwrap().destroy();
         self.gpu_only_heap.unwrap().destroy();
+        self.gpu_to_cpu_heap.unwrap().destroy();
     }
 }

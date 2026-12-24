@@ -16,7 +16,9 @@ The frame as a sequence of features. The graph keeps the features in the order t
 - **The graph does not know Vulkan.** It is generic over `R: Rhi` to hand the RHI's parts to the features; the backend is picked once, by the renderer, and every call is static.
 - **The graph measures every feature.** `execute` gets a scope of [`metric_store`](../metric_store/README.md) and, for each feature, opens a scope in it named by the feature's `name()`, starts a `Stopwatch`, runs the feature, stops the stopwatch and pushes the time into that scope as `execute`. The feature's scope goes to it in the context as `metric_scope`.
 - **A feature measures its passes the same way, with the same calls.** Before a pass it opens a scope in `context.metric_scope` and starts a `Stopwatch`; after the pass it stops the stopwatch and pushes the time into the pass's scope as `execute`. There is nothing between the feature and these calls: no wrapper runs a pass. So the pass lies inside its feature in the tree.
-- **The graph tells how much of its heaps a frame took.** After the features `execute` opens two scopes in the scope it was given, `cpu to gpu heap` and `gpu only heap`, and each heap writes its own numbers there, in bytes: `size` of its buffer and `used`, what was handed out this frame. The heap is one buffer per frame with a top that only grows, so there are no blocks and no peak to tell.
+- **The GPU-to-CPU heap starts a frame zeroed.** `execute` fills the heap's buffer of the frame with zeros with one command before the features, so a shader adds to its counters from zero and no feature zeroes its own slice there. The command runs on the GPU with the frame, so the CPU still sees what the buffer held.
+- **Where a slice of the GPU-to-CPU heap lay is remembered apart from the graph.** Such a slice is taken anew every frame, so its place changes, and what the GPU wrote there is ready only when the frame slot comes around. `ReadbackScope` keeps the places by handle, each the slice's allocation, its offset and size: `bind(handle, slice)` remembers where the slice lies in the frame being recorded, `get::<T>(handle)` gives the record `T` that lay at the handle's place when this frame slot was used last, or none: it reads that range of the heap's buffer with the RHI's `Buffer::read` and turns the bytes into `T`. `begin_frame(frame_number)` takes the frame's slot. There is one map of places per slot: `get` reads the slot's map and `bind` writes over it, so in a frame a feature reads first and binds after; a `get` after the `bind` would give the place of the frame being recorded. A handle that was never bound gives none, and one that is bound no more keeps its last place. The scope keeps places and reads by them; it reserves nothing. It holds a duplicate of the GPU-to-CPU heap, given to `create`: whoever makes the scope takes it from the buffer slice scope's `gpu_to_cpu_heap` field with its own label, as every duplicate is taken by the one who holds it. So a reader passes only the handle and cannot read another buffer, and the heap gives the buffer of the frame's slot: the heap has a buffer per frame in flight, which is why the scope holds the heap and not one buffer. `destroy` lets the duplicate go, and has to come before the graph is destroyed, since the buffer slice scope unwraps the heap. After the features `execute` states `BufferAccess::HostRead` over the buffer of the GPU-to-CPU heap, so what the GPU wrote this frame is visible to the CPU when the slot comes around. The graph does not own it: whoever runs the graph keeps the scope, begins its frames and hands it to `execute`, which puts it into each feature's context.
+- **The graph tells how much of its heaps a frame took.** After the features `execute` opens a scope for each heap in the scope it was given, `cpu to gpu heap`, `gpu only heap` and `gpu to cpu heap`, and each heap writes its own numbers there, in bytes: `size` of its buffer and `used`, what was handed out this frame. The heap is one buffer per frame with a top that only grows, so there are no blocks and no peak to tell.
 - **The name says what it is.** A feature is named `… feature`, a pass `… pass`: `main feature` holds `main pass`. A reader of the tree tells them apart without knowing the graph.
 - **The graph does not know the snapshot.** It is generic over the snapshot type `S` as well: the renderer names it, `FrameSnapshot`, and the context carries it to the features. So the graph does not depend on `render`, and `render` nests `GraphSettings` into its own settings.
 
@@ -25,7 +27,7 @@ The frame as a sequence of features. The graph keeps the features in the order t
 ## How
 
 ```rust
-let mut graph = Graph::<VulkanRhi, FrameSnapshot>::create(&device, frames_in_flight, GraphSettings { initial_cpu_to_gpu_heap_size, initial_gpu_only_heap_size })?;
+let mut graph = Graph::<VulkanRhi, FrameSnapshot>::create(&device, frames_in_flight, GraphSettings { initial_cpu_to_gpu_heap_size, initial_gpu_only_heap_size, initial_gpu_to_cpu_heap_size })?;
 let target_image = graph.image_scope().get_placeholder("target");
 let main_image = graph.image_scope().create_from_description("main", blueprint);
 let parameters = graph.buffer_slice_scope().get_cpu_to_gpu_placeholder("parameters");
@@ -35,7 +37,7 @@ graph.add(EnvironmentFeature::create(target_image));
 graph.buffer_slice_scope().begin_frame(snapshot.frame_number);
 graph.image_scope().set_target_size(image.image().size())?;
 graph.image_scope().bind(target_image, image.image().duplicate("image scope"));
-graph.execute(command_buffer, &snapshot, &mut metric_scope)?;
+graph.execute(command_buffer, &snapshot, &mut readback_scope, &mut metric_scope)?;
 
 graph.destroy();
 ```
@@ -66,14 +68,16 @@ pass_scope.push(MetricNode::Measurement {
 | Type | What it is |
 |---|---|
 | `Graph<R, S>` | The features in the order they were added, the image scope and the buffer slice scope |
-| `GraphSettings` | `initial_cpu_to_gpu_heap_size`: the size of each buffer of the CPU-to-GPU heap; `initial_gpu_only_heap_size`: the size of each buffer of the GPU-only heap |
+| `GraphSettings` | `initial_cpu_to_gpu_heap_size`: the size of each buffer of the CPU-to-GPU heap; `initial_gpu_only_heap_size`: the size of each buffer of the GPU-only heap; `initial_gpu_to_cpu_heap_size`: the size of each buffer of the GPU-to-CPU heap |
 | `Feature<R, S>` | `name()`: the name of its metric scope, `… feature`; `execute(&mut self, context)` every frame; `destroy(self: Box<Self>)` once |
-| `FeatureContext<'frame, R, S>` | One feature's run in one frame, made by `execute` for each feature: the command buffer, both scopes, the snapshot of type `S`, the feature's `metric_scope` |
+| `FeatureContext<'frame, R, S>` | One feature's run in one frame, made by `execute` for each feature: the command buffer, both scopes, the readback scope it was handed, the snapshot of type `S`, the feature's `metric_scope` |
+| `ReadbackScope<R>` | The places of slices by handle, a map per frame slot, and a duplicate of the heap they lie in: `create(frames_in_flight, heap)`, `begin_frame`, `get`, which reads the record at the place the slot's map holds, `bind`, which writes the new place over it, `destroy` |
 | `ImageScope<R>` | The images by handle, as the legacy scope: `get_placeholder`, `create_from_description`, `bind`, `set_target_size`, `get_physical` |
 | `ImageBlueprint` | An image the scope creates: its size, format, usage, mip levels and layers |
 | `ImageSize` | `Target { pow }`: the target's size shifted right by `pow` (half, quarter); `Absolute { extent }`: a fixed size (shadow cascades) |
 | `VirtualImage` | The handle of an image |
-| `BufferSliceScope<R>` | The slices by handle, the CPU-to-GPU heap and the GPU-only heap: `import`, `get_cpu_to_gpu_placeholder`, `get_gpu_only_placeholder`, `begin_frame`, `get_physical` |
+| `BufferSliceScope<R>` | The slices by handle and the three heaps: `import`, `get_cpu_to_gpu_placeholder`, `get_gpu_only_placeholder`, `get_gpu_to_cpu_placeholder`, `begin_frame`, `get_physical`; the field `gpu_to_cpu_heap`, from which the readback scope's duplicate is taken |
+| `FrameHeap<R>` | One heap of the buffer slice scope, a buffer per frame in flight. Outside the crate it is only passed on, as the duplicate `ReadbackScope::create` takes |
 | `BufferSlice<R>` | A slice of a buffer: `buffer`, `write`, `offset`, `size` |
 | `VirtualSlice` | The handle of a slice |
 | `DrawList` | The handles of one indirect draw: `commands`, `draw_count`, `draw_submeshes` |
@@ -94,10 +98,12 @@ pass_scope.push(MetricNode::Measurement {
 ### Slices
 
 - The slices live in one map by handle, and `get_physical` gives a reference to the slice itself. A `BufferSlice` keeps its label, its source and its allocation: the offset and the size of the data in its buffer. The allocation says the data is there.
-- The source is where the memory comes from: `Imported` holds a duplicate of the imported buffer, `Transient` a duplicate of one of the two heaps, the CPU-to-GPU heap or the GPU-only heap. The heaps are not seen from outside the graph: a feature gets the memory with `buffer()`, the imported buffer or the heap's current one.
+- The source is where the memory comes from: `Imported` holds a duplicate of the imported buffer, `Transient` a duplicate of one of the three heaps. A heap's methods are the crate's own: a feature gets the memory with `buffer()`, the imported buffer or the heap's current one.
 - `import(label, duplicate)` gives a handle for a whole buffer whose data is known before the frames: static data, such as terrain or entities. Its slice has the allocation from the start, offset 0 and the buffer's size, and keeps the duplicate until `destroy`, across frames; rebinding an import comes when it is needed.
 - `get_cpu_to_gpu_placeholder(label)` gives a handle for data of one frame the CPU writes: a `Transient` slice of the CPU-to-GPU heap with no allocation.
 - `get_gpu_only_placeholder(label)` gives a handle for data of one frame the GPU writes, such as indirect commands: a `Transient` slice of the GPU-only heap with no allocation. The two methods are legacy `create_upload_buffer` and `create_device_buffer`.
+- `get_gpu_to_cpu_placeholder(label)` gives a handle for data of one frame the GPU writes and the CPU is to read: a `Transient` slice of the GPU-to-CPU heap with no allocation, taken with `reserve` as a slice of the GPU-only heap.
+- `gpu_to_cpu_heap` is a public field of the scope: whoever makes a `ReadbackScope` takes a duplicate of the heap from it, `gpu_to_cpu_heap.duplicate(label)`. `FrameHeap` is exported so that the duplicate has a type to be named by; its methods stay inside the crate, so outside it the heap is only passed on.
 - `BufferSlice::write(data)` takes bytes, as the RHI's `Buffer::write` does: a feature turns its records into them with `bytemuck::cast_slice`. It panics on an imported slice: where its memory lives is not the graph's to know, and the write would spoil data within the frame. On a slice of the GPU-only heap the RHI's `Buffer::write` panics: the CPU cannot reach that memory. A transient slice takes a piece of exactly the data's size from its heap, sets its allocation and copies the data into the heap's current buffer. A second write in a frame panics: the first piece would be lost.
 - `offset` and `size` read the allocation; a slice with none panics with its label: there is nothing to read.
 - Several slices are held and written at once by `&`: the allocation is a `OnceLock`, set once in a frame; the heap's frame and top are atomics; the RHI's `Buffer::write` takes the buffer by `&`. Nothing is added to the map during a frame, so it is a plain `HashMap`. The context holds both scopes by `&`.
@@ -105,7 +111,7 @@ pass_scope.push(MetricNode::Measurement {
 - Pieces are aligned to 16 bytes: a shader reads a slice by its address, which must be aligned for the largest type in it, a `float4` (a `float4x4` is four of them); the legacy heap took the same. Where buffers are bound with offsets, as in WebGPU, the alignment will come from the device.
 - Slices go by scope. The renderer makes the slices several features share and passes their handles in; a slice only one feature uses, such as scratch data between its passes, the feature makes itself in `create` from the `&mut BufferSliceScope` it gets, and keeps the handle.
 - `BufferSlice::reserve(size)` takes a piece of the slice's heap and sets its allocation without copying anything: the GPU writes it within the frame. It panics on an imported slice and on a second reserve in a frame.
-- The two heaps are one type, `FrameHeap`, made with two descriptions, as legacy's upload and device heaps are one `DynamicHeap`, and named by their memory: the CPU-to-GPU heap is `CpuToGpu` storage of `initial_cpu_to_gpu_heap_size`, the GPU-only heap `GpuOnly` with `storage`, `indirect` and `copy_destination` of `initial_gpu_only_heap_size`. Each has a buffer per frame in flight; `begin_frame` resets both and takes the frame's buffer in each.
+- The three heaps are one type, `FrameHeap`, made with three descriptions, as legacy's upload and device heaps are one `DynamicHeap`, and named by their memory: the CPU-to-GPU heap is `CpuToGpu` storage of `initial_cpu_to_gpu_heap_size`, the GPU-only heap `GpuOnly` with `storage`, `indirect` and `copy_destination` of `initial_gpu_only_heap_size`, the GPU-to-CPU heap `GpuToCpu` with `storage` and `copy_destination` of `initial_gpu_to_cpu_heap_size`. Each has a buffer per frame in flight; `begin_frame` resets all three and takes the frame's buffer in each.
 - A full heap panics. Growth comes later.
 - `DrawList` keeps the three handles of an indirect draw together: the commands, the draw count and the per-draw records. The features that build commands take it whole and the one that draws takes it whole, so a draw cannot get the commands of one list and the count of another. The graph only carries it, as the legacy graph carried `DrawBucket`.
 

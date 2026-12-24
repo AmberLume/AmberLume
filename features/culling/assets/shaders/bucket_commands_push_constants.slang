@@ -13,6 +13,7 @@ struct BucketCommandsPushConstants {
     ReadWriteBuffer<VisibleSubmesh> visible_submeshes;
     ReadWriteBuffer<uint> visible_count;
     ReadWriteBuffer<DrawSubmesh> draw_submeshes;
+    ReadWriteBuffer<CullingMetrics> metrics;
 
     uint entity_count;
     uint command_count;
