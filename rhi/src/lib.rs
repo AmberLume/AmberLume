@@ -18,6 +18,7 @@ mod rhi_error;
 mod sampler;
 mod settings;
 mod target;
+mod timeline_scope;
 
 pub use atomic_writes::atomic_writes::AtomicWrites;
 pub use bindless::bindless::Bindless;
@@ -98,3 +99,6 @@ pub use target::present_settings::PresentSettings;
 pub use target::target::Target;
 pub use target::target_error::TargetError;
 pub use target::target_image::TargetImage;
+pub use timeline_scope::timeline_scope::TimelineScope;
+pub use timeline_scope::timeline_scope_error::TimelineScopeError;
+pub use timeline_scope::timestamp_stage::TimestampStage;

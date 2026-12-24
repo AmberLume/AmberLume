@@ -19,6 +19,7 @@ mod semaphore;
 mod state;
 mod swapchain;
 mod target;
+mod timeline_scope;
 mod vulkan_rhi;
 
 pub use vulkan_rhi::VulkanRhi;

@@ -17,6 +17,7 @@ use crate::render_surface::vulkan_window_render_surface::VulkanWindowRenderSurfa
 use crate::sampler::vulkan_sampler::VulkanSampler;
 use crate::target::vulkan_target::VulkanTarget;
 use crate::target::vulkan_target_image::VulkanTargetImage;
+use crate::timeline_scope::vulkan_timeline_scope::VulkanTimelineScope;
 use rhi::{RenderSurfaceError, Rhi, RhiError, RhiSettings};
 use surface::Surface;
 use utils::Original;
@@ -44,6 +45,7 @@ impl Rhi for VulkanRhi {
     type Pipeline = VulkanPipeline;
     type ComputePass = VulkanComputePass;
     type ComputePipeline = VulkanComputePipeline;
+    type TimelineScope = VulkanTimelineScope;
 
     fn create(settings: RhiSettings) -> Result<Self, RhiError> {
         let instance = VulkanInstance::create(settings)?;
