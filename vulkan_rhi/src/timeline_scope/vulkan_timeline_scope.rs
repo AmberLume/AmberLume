@@ -108,6 +108,10 @@ impl TimelineScope<VulkanRhi> for VulkanTimelineScope {
         }
     }
 
+    fn milliseconds(&self, timestamp: u64) -> f64 {
+        timestamp as f64 * self.device.physical_device.timestamp_period as f64 / 1_000_000.0
+    }
+
     fn destroy(self) {
         unsafe { self.device.handle.destroy_query_pool(self.handle, None) };
     }

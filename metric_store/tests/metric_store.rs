@@ -287,7 +287,7 @@ fn every_kind_of_node_keeps_its_value() {
         });
         main.push(MetricNode::Timestamp {
             name: "start".into(),
-            value: 183_408_732_440_375,
+            value: 183_408.75,
         });
     }
 
@@ -304,7 +304,7 @@ fn every_kind_of_node_keeps_its_value() {
     assert!(matches!(&main[2], MetricNode::Number { value, .. } if *value == 37.5));
     assert!(matches!(&main[3], MetricNode::Boolean { value: true, .. }));
     assert!(matches!(&main[4], MetricNode::Bytes { value: 4096, .. }));
-    assert!(matches!(&main[5], MetricNode::Timestamp { value: 183_408_732_440_375, .. }));
+    assert!(matches!(&main[5], MetricNode::Timestamp { value, .. } if *value == 183_408.75));
 }
 
 #[test]

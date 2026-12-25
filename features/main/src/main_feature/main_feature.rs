@@ -167,7 +167,7 @@ impl<R: Rhi> Feature<R, FrameSnapshot> for MainFeature<R> {
         if let Some(written_start_timestamp) = context.readback_scope.get::<u64>(self.start_timestamp) {
             context.metric_scope.push(MetricNode::Timestamp {
                 name: "start timestamp".into(),
-                value: written_start_timestamp,
+                value: context.timeline_scope.milliseconds(written_start_timestamp),
             });
         }
 

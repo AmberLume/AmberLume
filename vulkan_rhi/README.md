@@ -23,7 +23,7 @@ let renderer = Renderer::<vulkan_rhi::VulkanRhi>::create(settings, reader, meshe
 | Part | Type | Holds |
 |---|---|---|
 | `Rhi` | `VulkanRhi` | `Original<VulkanInstance>`: entry, instance, surface loader, enabled extensions, the debug messenger with validation, `frames_in_flight` |
-| `PhysicalDevice` | `VulkanPhysicalDevice` | a duplicate of the instance, the `VkPhysicalDevice`, its name, kind, queue families, the extensions its device enables and whether it has `drawIndirectCount` |
+| `PhysicalDevice` | `VulkanPhysicalDevice` | a duplicate of the instance, the `VkPhysicalDevice`, its name, kind, queue families, the extensions its device enables, whether it has `drawIndirectCount` and its `timestampPeriod` |
 | `Device` | `VulkanDevice` | a duplicate of its card, the `VkDevice`, the swapchain loader, `DebugUtils`, `VulkanQueues`, the memory allocator behind a lock, the `VulkanResourceStateTracker`, the bindless limits, the `BindlessLayoutHandle` and the `PipelineLayoutHandle` every pipeline uses |
 | `RenderSurface` | `VulkanWindowRenderSurface` | a duplicate of the instance, the window's `VkSurfaceKHR`, the size the swapchain is built for |
 | `Target` | `VulkanTarget` | a duplicate of the device, its render surface, the settings, the `VulkanSwapchain` in an `Original` once it is built, the `AcquireSemaphoreRing`, the out-of-date flag |
@@ -185,6 +185,7 @@ Files follow the parts: `instance/`, `device/`, `queue/`, `semaphore/`, `render_
 - `reset` records `vkCmdResetQueryPool` over the whole pool and clears the destinations: a query has to be reset before it is written again, and the command is not allowed inside a pass.
 - `write` takes the query's index from the number of destinations it holds, so the scope keeps no counter beside the list; it panics when the scope is full. It moves the 8 bytes of the destination into `COPY_DESTINATION` through the tracker right there, while it has the buffer: `copy` holds only handles. Then it records `vkCmdWriteTimestamp2` at the stage from `vulkan_timestamp_stage`, `TOP_OF_PIPE` for `Top` and `BOTTOM_OF_PIPE` for `Bottom`, and remembers the buffer's handle and the offset.
 - `copy` writes the kept barriers with `flush`, then records a `vkCmdCopyQueryPoolResults` per mark: one query, 64 bits, with `WAIT`, since the copy may run before the mark is written. Vulkan copies only a run of queries into one buffer at an even stride, and the marks of a frame go where their writers said, so every mark gets its own command.
+- `milliseconds` multiplies a result by the card's `timestampPeriod`, the nanoseconds in one tick, and divides by a million. The physical device keeps the period from `VkPhysicalDeviceLimits`, and the scope reads it through its device.
 
 ### Resource states
 
