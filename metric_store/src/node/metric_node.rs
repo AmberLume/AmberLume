@@ -26,4 +26,8 @@ pub enum MetricNode {
         name: Cow<'static, str>,
         value: u64,
     },
+    Timestamp {
+        name: Cow<'static, str>,
+        value: u64,
+    },
 }

@@ -6,12 +6,13 @@ use logger::info;
 use metric_store::MetricNode;
 use math::Offset2D;
 use render::{FrameSnapshot, RenderFormats};
-use render_graph::{FeatureContext, DrawList, Feature, VirtualImage, VirtualSlice};
+use render_graph::{FeatureContext, DrawList, Feature, Graph, VirtualImage, VirtualSlice};
 use resources::ResourceReader;
 use rhi::{
     Buffer, BufferAccess, ColorAttachment, ColorWriteMask, CompareOp, CullMode, DepthAttachment,
     FrontFace, Image, LoadOp, Pass, Pipeline, PipelineDescription, PipelineStage,
     PolygonMode, PrimitiveTopology, Rhi, SampleCount, SamplerIndex, ShaderStage, StoreOp,
+    TimelineScope, TimestampStage,
 };
 use utils::{Original, Stopwatch};
 
@@ -31,12 +32,14 @@ pub struct MainFeature<R: Rhi> {
     normal_tangents: VirtualSlice,
     uvs: VirtualSlice,
     indices: VirtualSlice,
+    start_timestamp: VirtualSlice,
     draw_list: DrawList,
 }
 
 impl<R: Rhi> MainFeature<R> {
     pub fn create(
         device: &Original<R::Device>,
+        render_graph: &mut Graph<R, FrameSnapshot>,
         formats: &RenderFormats,
         reader: &dyn ResourceReader,
         target: VirtualImage,
@@ -103,6 +106,10 @@ impl<R: Rhi> MainFeature<R> {
 
         let pipeline = R::Pipeline::create(device, description)?;
 
+        let start_timestamp = render_graph
+            .buffer_slice_scope()
+            .get_gpu_to_cpu_placeholder("main start timestamp");
+
         info!("Main feature created");
 
         Ok(Self {
@@ -121,6 +128,7 @@ impl<R: Rhi> MainFeature<R> {
             normal_tangents,
             uvs,
             indices,
+            start_timestamp,
             draw_list,
         })
     }
@@ -154,9 +162,21 @@ impl<R: Rhi> Feature<R, FrameSnapshot> for MainFeature<R> {
         let draw_count = context
             .buffer_slice_scope
             .get_physical(self.draw_list.draw_count);
+        let start_timestamp = context.buffer_slice_scope.get_physical(self.start_timestamp);
+
+        if let Some(written_start_timestamp) = context.readback_scope.get::<u64>(self.start_timestamp) {
+            context.metric_scope.push(MetricNode::Timestamp {
+                name: "start timestamp".into(),
+                value: written_start_timestamp,
+            });
+        }
 
         let max_draw_count =
             (commands.size() / size_of::<DrawIndexedIndirectCommand>() as u64) as u32;
+
+        start_timestamp.reserve(size_of::<u64>() as u64);
+
+        context.readback_scope.bind(self.start_timestamp, start_timestamp);
 
         commands.buffer().access(
             context.command_buffer,
@@ -204,6 +224,13 @@ impl<R: Rhi> Feature<R, FrameSnapshot> for MainFeature<R> {
             load: LoadOp::Load,
             store: StoreOp::DontCare,
         };
+
+        context.timeline_scope.write(
+            context.command_buffer,
+            TimestampStage::Top,
+            start_timestamp.buffer(),
+            start_timestamp.offset(),
+        );
 
         let mut pass_scope = context.metric_scope.open_scope("main pass");
         let stopwatch = Stopwatch::start();

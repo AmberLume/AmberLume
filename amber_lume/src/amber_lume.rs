@@ -150,6 +150,7 @@ impl AmberLume {
             anisotropy: 16.0,
             draws: limits.render.resource_limits.max_draw_calls,
             compute_group_size: limits.render.compute_group_size,
+            gpu_timestamp_count: 256,
 
             rhi: rhi_settings,
             graph: graph_settings,
