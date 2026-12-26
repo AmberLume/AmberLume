@@ -18,7 +18,7 @@ The frame as a sequence of features. The graph keeps the features in the order t
 - **A feature measures its passes the same way, with the same calls.** Before a pass it opens a scope in `context.metric_scope` and starts a `Stopwatch`; after the pass it stops the stopwatch and pushes the time into the pass's scope as `execute`. There is nothing between the feature and these calls: no wrapper runs a pass. So the pass lies inside its feature in the tree.
 - **The GPU-to-CPU heap starts a frame zeroed.** `execute` fills the heap's buffer of the frame with zeros with one command before the features, so a shader adds to its counters from zero and no feature zeroes its own slice there. The command runs on the GPU with the frame, so the CPU still sees what the buffer held.
 - **Where a slice of the GPU-to-CPU heap lay is remembered apart from the graph.** Such a slice is taken anew every frame, so its place changes, and what the GPU wrote there is ready only when the frame slot comes around. `ReadbackScope` keeps the places by handle, each the slice's allocation, its offset and size: `bind(handle, slice)` remembers where the slice lies in the frame being recorded, `get::<T>(handle)` gives the record `T` that lay at the handle's place when this frame slot was used last, or none: it reads that range of the heap's buffer with the RHI's `Buffer::read` and turns the bytes into `T`. `begin_frame(frame_number)` takes the frame's slot. There is one map of places per slot: `get` reads the slot's map and `bind` writes over it, so in a frame a feature reads first and binds after; a `get` after the `bind` would give the place of the frame being recorded. A handle that was never bound gives none, and one that is bound no more keeps its last place. The scope keeps places and reads by them; it reserves nothing. It holds a duplicate of the GPU-to-CPU heap, given to `create`: whoever makes the scope takes it from the buffer slice scope's `gpu_to_cpu_heap` field with its own label, as every duplicate is taken by the one who holds it. So a reader passes only the handle and cannot read another buffer, and the heap gives the buffer of the frame's slot: the heap has a buffer per frame in flight, which is why the scope holds the heap and not one buffer. `destroy` lets the duplicate go, and has to come before the graph is destroyed, since the buffer slice scope unwraps the heap. After the features `execute` states `BufferAccess::HostRead` over the buffer of the GPU-to-CPU heap, so what the GPU wrote this frame is visible to the CPU when the slot comes around. The graph does not own it: whoever runs the graph keeps the scope, begins its frames and hands it to `execute`, which puts it into each feature's context.
-- **Time on the GPU is marked in a timeline scope the graph is handed.** `execute` gets the RHI's `TimelineScope` beside the readback scope: it resets the scope before anything else, puts it into each feature's context, and after the features copies every mark to its place, before the `HostRead` over the GPU-to-CPU heap. A feature marks a moment with `context.timeline_scope.write`, naming the piece of a buffer the moment goes to: a slice of the GPU-to-CPU heap it reserved for that mark, eight bytes, and bound in the readback scope. So the moment is read as any other record the GPU wrote, a `u64` of the device's ticks, turned into milliseconds with `context.timeline_scope.milliseconds` and pushed into the metrics as a `Timestamp` node. A mark is one moment with a handle and a slice of its own; marks are not paired. The graph does not own the timeline scope, as it does not own the readback scope.
+- **Time on the GPU is marked in a timeline scope the graph is handed.** `execute` gets the RHI's `TimelineScope` beside the readback scope: it resets the scope before anything else, puts it into each feature's context, and after the features copies every mark to its place, before the `HostRead` over the GPU-to-CPU heap. A feature keeps its marks in one record, a `Pod` struct of the RHI's `TimestampField`s with a field per mark, lying in a slice of the GPU-to-CPU heap it reserves for the whole record every frame and binds in the readback scope. It marks a moment with `context.timeline_scope.write`, naming the record's type, the slice's buffer and offset, and the field the moment goes to with a closure, `|timestamps| &timestamps.start`. So the record is read as any other record the GPU wrote, whole and by the same type, with `context.readback_scope.get`; a field's `value` is the device's ticks, turned into milliseconds with `context.timeline_scope.milliseconds` and pushed into the metrics as a `Timestamp` node. A mark that was not written in a frame reads as zero, since the graph zeroes the heap. A mark is one moment with a field of its own; marks are not paired. The graph does not own the timeline scope, as it does not own the readback scope.
 - **The graph tells how much of its heaps a frame took.** After the features `execute` opens a scope for each heap in the scope it was given, `cpu to gpu heap`, `gpu only heap` and `gpu to cpu heap`, and each heap writes its own numbers there, in bytes: `size` of its buffer and `used`, what was handed out this frame. The heap is one buffer per frame with a top that only grows, so there are no blocks and no peak to tell.
 - **The name says what it is.** A feature is named `… feature`, a pass `… pass`: `main feature` holds `main pass`. A reader of the tree tells them apart without knowing the graph.
 - **The graph does not know the snapshot.** It is generic over the snapshot type `S` as well: the renderer names it, `FrameSnapshot`, and the context carries it to the features. So the graph does not depend on `render`, and `render` nests `GraphSettings` into its own settings.
@@ -66,27 +66,38 @@ pass_scope.push(MetricNode::Measurement {
 });
 ```
 
-A time mark. The moment the frame slot wrote last time is read first; then the slice is reserved and bound, and the mark is written where the moment is to be taken:
+Time marks. A feature's marks are the fields of its record:
 
 ```rust
-let start_timestamp = context.buffer_slice_scope.get_physical(self.start_timestamp);
+#[repr(C)]
+#[derive(Pod, Zeroable, Copy, Clone)]
+pub(crate) struct MainTimestamps {
+    pub start: TimestampField,
+}
+```
 
-if let Some(written_start_timestamp) = context.readback_scope.get::<u64>(self.start_timestamp) {
+The record the frame slot wrote last time is read first; then the slice of the record is reserved and bound, and a mark is written where its moment is to be taken, into the field the closure picks:
+
+```rust
+let timestamps = context.buffer_slice_scope.get_physical(self.timestamps);
+
+if let Some(written_timestamps) = context.readback_scope.get::<MainTimestamps>(self.timestamps) {
     context.metric_scope.push(MetricNode::Timestamp {
         name: "start timestamp".into(),
-        value: context.timeline_scope.milliseconds(written_start_timestamp),
+        value: context.timeline_scope.milliseconds(written_timestamps.start.value),
     });
 }
 
-start_timestamp.reserve(size_of::<u64>() as u64);
+timestamps.reserve(size_of::<MainTimestamps>() as u64);
 
-context.readback_scope.bind(self.start_timestamp, start_timestamp);
+context.readback_scope.bind(self.timestamps, timestamps);
 
-context.timeline_scope.write(
+context.timeline_scope.write::<MainTimestamps>(
     context.command_buffer,
     TimestampStage::Top,
-    start_timestamp.buffer(),
-    start_timestamp.offset(),
+    timestamps.buffer(),
+    timestamps.offset(),
+    |timestamps| &timestamps.start,
 );
 ```
 

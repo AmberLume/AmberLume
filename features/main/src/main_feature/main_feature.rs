@@ -1,3 +1,4 @@
+use crate::data::main_timestamps::MainTimestamps;
 use crate::push_constants::MainPushConstants;
 use crate::resource_manifest::shaders;
 use anyhow::Result;
@@ -32,7 +33,7 @@ pub struct MainFeature<R: Rhi> {
     normal_tangents: VirtualSlice,
     uvs: VirtualSlice,
     indices: VirtualSlice,
-    start_timestamp: VirtualSlice,
+    timestamps: VirtualSlice,
     draw_list: DrawList,
 }
 
@@ -106,9 +107,9 @@ impl<R: Rhi> MainFeature<R> {
 
         let pipeline = R::Pipeline::create(device, description)?;
 
-        let start_timestamp = render_graph
+        let timestamps = render_graph
             .buffer_slice_scope()
-            .get_gpu_to_cpu_placeholder("main start timestamp");
+            .get_gpu_to_cpu_placeholder("main timestamps");
 
         info!("Main feature created");
 
@@ -128,7 +129,7 @@ impl<R: Rhi> MainFeature<R> {
             normal_tangents,
             uvs,
             indices,
-            start_timestamp,
+            timestamps,
             draw_list,
         })
     }
@@ -162,21 +163,21 @@ impl<R: Rhi> Feature<R, FrameSnapshot> for MainFeature<R> {
         let draw_count = context
             .buffer_slice_scope
             .get_physical(self.draw_list.draw_count);
-        let start_timestamp = context.buffer_slice_scope.get_physical(self.start_timestamp);
+        let timestamps = context.buffer_slice_scope.get_physical(self.timestamps);
 
-        if let Some(written_start_timestamp) = context.readback_scope.get::<u64>(self.start_timestamp) {
+        if let Some(written_timestamps) = context.readback_scope.get::<MainTimestamps>(self.timestamps) {
             context.metric_scope.push(MetricNode::Timestamp {
                 name: "start timestamp".into(),
-                value: context.timeline_scope.milliseconds(written_start_timestamp),
+                value: context.timeline_scope.milliseconds(written_timestamps.start.value),
             });
         }
 
         let max_draw_count =
             (commands.size() / size_of::<DrawIndexedIndirectCommand>() as u64) as u32;
 
-        start_timestamp.reserve(size_of::<u64>() as u64);
+        timestamps.reserve(size_of::<MainTimestamps>() as u64);
 
-        context.readback_scope.bind(self.start_timestamp, start_timestamp);
+        context.readback_scope.bind(self.timestamps, timestamps);
 
         commands.buffer().access(
             context.command_buffer,
@@ -225,11 +226,12 @@ impl<R: Rhi> Feature<R, FrameSnapshot> for MainFeature<R> {
             store: StoreOp::DontCare,
         };
 
-        context.timeline_scope.write(
+        context.timeline_scope.write::<MainTimestamps>(
             context.command_buffer,
             TimestampStage::Top,
-            start_timestamp.buffer(),
-            start_timestamp.offset(),
+            timestamps.buffer(),
+            timestamps.offset(),
+            |timestamps| &timestamps.start,
         );
 
         let mut pass_scope = context.metric_scope.open_scope("main pass");

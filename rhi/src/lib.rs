@@ -101,4 +101,5 @@ pub use target::target_error::TargetError;
 pub use target::target_image::TargetImage;
 pub use timeline_scope::timeline_scope::TimelineScope;
 pub use timeline_scope::timeline_scope_error::TimelineScopeError;
+pub use timeline_scope::timestamp_field::TimestampField;
 pub use timeline_scope::timestamp_stage::TimestampStage;

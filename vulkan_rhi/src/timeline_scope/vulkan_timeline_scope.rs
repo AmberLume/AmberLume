@@ -7,7 +7,8 @@ use crate::timeline_scope::vulkan_timestamp_destination::VulkanTimestampDestinat
 use crate::timeline_scope::vulkan_timestamp_stage::vulkan_timestamp_stage;
 use crate::vulkan_rhi::VulkanRhi;
 use ash::vk::{DeviceSize, QueryPool, QueryPoolCreateInfo, QueryResultFlags, QueryType};
-use rhi::{TimelineScope, TimelineScopeError, TimestampStage};
+use bytemuck::Pod;
+use rhi::{TimelineScope, TimelineScopeError, TimestampField, TimestampStage};
 use utils::{Duplicate, Original};
 
 pub struct VulkanTimelineScope {
@@ -53,12 +54,13 @@ impl TimelineScope<VulkanRhi> for VulkanTimelineScope {
         self.destinations.clear();
     }
 
-    fn write(
+    fn write<T: Pod>(
         &mut self,
         command_buffer: &mut VulkanCommandBuffer,
         stage: TimestampStage,
         destination: &VulkanBuffer,
         destination_offset: u64,
+        field: impl FnOnce(&T) -> &TimestampField,
     ) {
         let index = self.destinations.len() as u32;
 
@@ -66,10 +68,12 @@ impl TimelineScope<VulkanRhi> for VulkanTimelineScope {
             panic!("Timeline scope is full: {} timestamps", self.capacity);
         }
 
+        let offset = destination_offset + TimestampField::offset(field);
+
         self.device.resource_state_tracker.transition_buffer(
             command_buffer,
             destination,
-            destination_offset,
+            offset,
             size_of::<u64>() as DeviceSize,
             VulkanBufferState::COPY_DESTINATION,
         );
@@ -85,7 +89,7 @@ impl TimelineScope<VulkanRhi> for VulkanTimelineScope {
 
         self.destinations.push(VulkanTimestampDestination {
             buffer: destination.handle,
-            offset: destination_offset,
+            offset,
         });
     }
 

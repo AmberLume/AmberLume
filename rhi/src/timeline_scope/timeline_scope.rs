@@ -1,6 +1,8 @@
 use crate::rhi::Rhi;
 use crate::timeline_scope::timeline_scope_error::TimelineScopeError;
+use crate::timeline_scope::timestamp_field::TimestampField;
 use crate::timeline_scope::timestamp_stage::TimestampStage;
+use bytemuck::Pod;
 use utils::Original;
 
 pub trait TimelineScope<R: Rhi>: Sized {
@@ -12,12 +14,13 @@ pub trait TimelineScope<R: Rhi>: Sized {
 
     fn reset(&mut self, command_buffer: &mut R::CommandBuffer);
 
-    fn write(
+    fn write<T: Pod>(
         &mut self,
         command_buffer: &mut R::CommandBuffer,
         stage: TimestampStage,
         destination: &R::Buffer,
         destination_offset: u64,
+        field: impl FnOnce(&T) -> &TimestampField,
     );
 
     fn copy(&self, command_buffer: &mut R::CommandBuffer);
