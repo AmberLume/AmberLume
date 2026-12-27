@@ -135,15 +135,7 @@ impl<R: Rhi> Feature<R, FrameSnapshot> for UiFeature<R> {
 
         let timestamps = context.buffer_slice_scope.get_physical(self.timestamps);
 
-        if let Some(written_timestamps) = context.readback_scope.get::<UiTimestamps>(self.timestamps) {
-            let start = context.timeline_scope.milliseconds(written_timestamps.start.value);
-            let end = context.timeline_scope.milliseconds(written_timestamps.end.value);
-
-            context.metric_scope.push(MetricNode::Timestamp {
-                name: "gpu time".into(),
-                value: end - start,
-            });
-        }
+        let written_timestamps = context.readback_scope.get::<UiTimestamps>(self.timestamps);
 
         timestamps.reserve(size_of::<UiTimestamps>() as u64);
 
@@ -247,6 +239,16 @@ impl<R: Rhi> Feature<R, FrameSnapshot> for UiFeature<R> {
             name: "execute".into(),
             range: execute,
         });
+
+        if let Some(written_timestamps) = written_timestamps {
+            let start = context.timeline_scope.milliseconds(written_timestamps.start.value);
+            let end = context.timeline_scope.milliseconds(written_timestamps.end.value);
+
+            pass_scope.push(MetricNode::Timestamp {
+                name: "gpu execute".into(),
+                value: end - start,
+            });
+        }
 
         context.timeline_scope.write::<UiTimestamps>(
             context.command_buffer,

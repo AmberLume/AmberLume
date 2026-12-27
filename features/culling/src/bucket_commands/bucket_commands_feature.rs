@@ -206,15 +206,7 @@ impl<R: Rhi> Feature<R, FrameSnapshot> for BucketCommandsFeature<R> {
             });
         }
 
-        if let Some(written_timestamps) = context.readback_scope.get::<CullingTimestamps>(self.timestamps) {
-            let start = context.timeline_scope.milliseconds(written_timestamps.start.value);
-            let end = context.timeline_scope.milliseconds(written_timestamps.end.value);
-
-            context.metric_scope.push(MetricNode::Timestamp {
-                name: "gpu time".into(),
-                value: end - start,
-            });
-        }
+        let written_timestamps = context.readback_scope.get::<CullingTimestamps>(self.timestamps);
 
         culling_view.write(bytes_of(&view));
         entities.write(cast_slice(&records));
@@ -301,6 +293,16 @@ impl<R: Rhi> Feature<R, FrameSnapshot> for BucketCommandsFeature<R> {
             name: "execute".into(),
             range: execute,
         });
+
+        if let Some(written_timestamps) = written_timestamps {
+            let start = context.timeline_scope.milliseconds(written_timestamps.start.value);
+            let end = context.timeline_scope.milliseconds(written_timestamps.end.value);
+
+            pass_scope.push(MetricNode::Timestamp {
+                name: "gpu execute".into(),
+                value: end - start,
+            });
+        }
 
         context.timeline_scope.write::<CullingTimestamps>(
             context.command_buffer,

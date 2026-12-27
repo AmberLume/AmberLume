@@ -165,15 +165,7 @@ impl<R: Rhi> Feature<R, FrameSnapshot> for MainFeature<R> {
             .get_physical(self.draw_list.draw_count);
         let timestamps = context.buffer_slice_scope.get_physical(self.timestamps);
 
-        if let Some(written_timestamps) = context.readback_scope.get::<MainTimestamps>(self.timestamps) {
-            let start = context.timeline_scope.milliseconds(written_timestamps.start.value);
-            let end = context.timeline_scope.milliseconds(written_timestamps.end.value);
-
-            context.metric_scope.push(MetricNode::Timestamp {
-                name: "gpu time".into(),
-                value: end - start,
-            });
-        }
+        let written_timestamps = context.readback_scope.get::<MainTimestamps>(self.timestamps);
 
         let max_draw_count =
             (commands.size() / size_of::<DrawIndexedIndirectCommand>() as u64) as u32;
@@ -271,6 +263,16 @@ impl<R: Rhi> Feature<R, FrameSnapshot> for MainFeature<R> {
             name: "execute".into(),
             range: execute,
         });
+
+        if let Some(written_timestamps) = written_timestamps {
+            let start = context.timeline_scope.milliseconds(written_timestamps.start.value);
+            let end = context.timeline_scope.milliseconds(written_timestamps.end.value);
+
+            pass_scope.push(MetricNode::Timestamp {
+                name: "gpu execute".into(),
+                value: end - start,
+            });
+        }
 
         context.timeline_scope.write::<MainTimestamps>(
             context.command_buffer,

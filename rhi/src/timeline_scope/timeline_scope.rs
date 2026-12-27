@@ -25,6 +25,8 @@ pub trait TimelineScope<R: Rhi>: Sized {
 
     fn copy(&self, command_buffer: &mut R::CommandBuffer);
 
+    fn free(&self) -> u32;
+
     fn milliseconds(&self, timestamp: u64) -> f64;
 
     fn destroy(self);

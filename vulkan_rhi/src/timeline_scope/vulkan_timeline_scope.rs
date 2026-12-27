@@ -112,6 +112,10 @@ impl TimelineScope<VulkanRhi> for VulkanTimelineScope {
         }
     }
 
+    fn free(&self) -> u32 {
+        self.capacity - self.destinations.len() as u32
+    }
+
     fn milliseconds(&self, timestamp: u64) -> f64 {
         timestamp as f64 * self.device.physical_device.timestamp_period as f64 / 1_000_000.0
     }

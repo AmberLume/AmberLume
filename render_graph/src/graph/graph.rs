@@ -91,6 +91,11 @@ impl<R: Rhi, S> Graph<R, S> {
         self.buffer_slice_scope.gpu_only_heap.write_metrics(&mut metric_scope.open_scope("gpu only heap"));
         self.buffer_slice_scope.gpu_to_cpu_heap.write_metrics(&mut metric_scope.open_scope("gpu to cpu heap"));
 
+        metric_scope.open_scope("timeline scope").push(MetricNode::Count {
+            name: "free".into(),
+            value: timeline_scope.free(),
+        });
+
         executed
     }
 
