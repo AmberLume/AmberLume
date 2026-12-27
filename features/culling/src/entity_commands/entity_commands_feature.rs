@@ -1,4 +1,5 @@
 use crate::data::culling_metrics::CullingMetrics;
+use crate::data::culling_timestamps::CullingTimestamps;
 use crate::push_constants::EntityCommandsPushConstants;
 use crate::resource_manifest::shaders;
 use anyhow::Result;
@@ -9,7 +10,7 @@ use metric_store::MetricNode;
 use render::{FrameSnapshot, view_projection};
 use render_graph::{FeatureContext, DrawList, Feature, Graph, VirtualImage, VirtualSlice};
 use resources::ResourceReader;
-use rhi::{Buffer, ComputePass, ComputePipeline, ComputePipelineDescription, Image, Rhi, SpecializationConstant};
+use rhi::{Buffer, ComputePass, ComputePipeline, ComputePipelineDescription, Image, Rhi, SpecializationConstant, TimelineScope, TimestampStage};
 use utils::{Original, Stopwatch};
 
 pub struct EntityCommandsFeature<R: Rhi> {
@@ -28,6 +29,7 @@ pub struct EntityCommandsFeature<R: Rhi> {
     materials: VirtualSlice,
     draw_list: DrawList,
     metrics: VirtualSlice,
+    timestamps: VirtualSlice,
 }
 
 impl<R: Rhi> EntityCommandsFeature<R> {
@@ -59,6 +61,7 @@ impl<R: Rhi> EntityCommandsFeature<R> {
 
         let culling_view = render_graph.buffer_slice_scope().get_cpu_to_gpu_placeholder("culling view");
         let metrics = render_graph.buffer_slice_scope().get_gpu_to_cpu_placeholder("culling metrics");
+        let timestamps = render_graph.buffer_slice_scope().get_gpu_to_cpu_placeholder("culling timestamps");
 
         info!("Entity commands feature created");
 
@@ -78,6 +81,7 @@ impl<R: Rhi> EntityCommandsFeature<R> {
             materials,
             draw_list,
             metrics,
+            timestamps,
         })
     }
 }
@@ -110,6 +114,7 @@ impl<R: Rhi> Feature<R, FrameSnapshot> for EntityCommandsFeature<R> {
         let draw_count = context.buffer_slice_scope.get_physical(self.draw_list.draw_count);
         let draw_submeshes = context.buffer_slice_scope.get_physical(self.draw_list.draw_submeshes);
         let metrics = context.buffer_slice_scope.get_physical(self.metrics);
+        let timestamps = context.buffer_slice_scope.get_physical(self.timestamps);
 
         if let Some(written_metrics) = context.readback_scope.get::<CullingMetrics>(self.metrics) {
             context.metric_scope.push(MetricNode::Count {
@@ -122,14 +127,18 @@ impl<R: Rhi> Feature<R, FrameSnapshot> for EntityCommandsFeature<R> {
             });
         }
 
+        let written_timestamps = context.readback_scope.get::<CullingTimestamps>(self.timestamps);
+
         culling_view.write(bytes_of(&view));
         entities.write(cast_slice(&records));
         commands.reserve(self.draws as u64 * size_of::<DrawIndexedIndirectCommand>() as u64);
         draw_count.reserve(size_of::<u32>() as u64);
         draw_submeshes.reserve(self.draws as u64 * size_of::<DrawSubmesh>() as u64);
         metrics.reserve(size_of::<CullingMetrics>() as u64);
+        timestamps.reserve(size_of::<CullingTimestamps>() as u64);
 
         context.readback_scope.bind(self.metrics, metrics);
+        context.readback_scope.bind(self.timestamps, timestamps);
 
         commands.buffer().fill(context.command_buffer, commands.offset(), commands.size(), 0);
 
@@ -151,6 +160,14 @@ impl<R: Rhi> Feature<R, FrameSnapshot> for EntityCommandsFeature<R> {
             draw_capacity: self.draws,
         };
 
+        context.timeline_scope.write::<CullingTimestamps>(
+            context.command_buffer,
+            TimestampStage::Top,
+            timestamps.buffer(),
+            timestamps.offset(),
+            |timestamps| &timestamps.start,
+        );
+
         let mut pass_scope = context.metric_scope.open_scope("entity commands pass");
         let stopwatch = Stopwatch::start();
 
@@ -169,6 +186,24 @@ impl<R: Rhi> Feature<R, FrameSnapshot> for EntityCommandsFeature<R> {
             name: "execute".into(),
             range: execute,
         });
+
+        if let Some(written_timestamps) = written_timestamps {
+            let start = context.timeline_scope.milliseconds(written_timestamps.start.value);
+            let end = context.timeline_scope.milliseconds(written_timestamps.end.value);
+
+            pass_scope.push(MetricNode::Timestamp {
+                name: "gpu execute".into(),
+                value: end - start,
+            });
+        }
+
+        context.timeline_scope.write::<CullingTimestamps>(
+            context.command_buffer,
+            TimestampStage::Bottom,
+            timestamps.buffer(),
+            timestamps.offset(),
+            |timestamps| &timestamps.end,
+        );
 
         Ok(())
     }

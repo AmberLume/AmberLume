@@ -1,3 +1,4 @@
+mod data;
 mod depth_prepass;
 mod push_constants;
 mod resource_manifest;

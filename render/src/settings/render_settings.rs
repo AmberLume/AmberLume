@@ -12,6 +12,7 @@ pub struct RenderSettings {
     pub anisotropy: f32,
     pub draws: u32,
     pub compute_group_size: u32,
+    pub gpu_timestamp_count: u32,
 
     pub rhi: RhiSettings,
     pub graph: GraphSettings,

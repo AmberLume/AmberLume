@@ -8,7 +8,8 @@ fn name(node: &MetricNode) -> &str {
         | MetricNode::Count { name, .. }
         | MetricNode::Number { name, .. }
         | MetricNode::Boolean { name, .. }
-        | MetricNode::Bytes { name, .. } => name,
+        | MetricNode::Bytes { name, .. }
+        | MetricNode::Timestamp { name, .. } => name,
     }
 }
 
@@ -284,6 +285,10 @@ fn every_kind_of_node_keeps_its_value() {
             name: "uploaded".into(),
             value: 4096,
         });
+        main.push(MetricNode::Timestamp {
+            name: "start".into(),
+            value: 183_408.75,
+        });
     }
 
     let snapshot = store.take_snapshot();
@@ -299,6 +304,7 @@ fn every_kind_of_node_keeps_its_value() {
     assert!(matches!(&main[2], MetricNode::Number { value, .. } if *value == 37.5));
     assert!(matches!(&main[3], MetricNode::Boolean { value: true, .. }));
     assert!(matches!(&main[4], MetricNode::Bytes { value: 4096, .. }));
+    assert!(matches!(&main[5], MetricNode::Timestamp { value, .. } if *value == 183_408.75));
 }
 
 #[test]

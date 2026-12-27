@@ -1,3 +1,4 @@
+use crate::data::ui_timestamps::UiTimestamps;
 use crate::push_constants::UiPushConstants;
 use crate::resource_manifest::shaders;
 use crate::ui_feature::ui_draw::UiDraw;
@@ -13,7 +14,7 @@ use resources::ResourceReader;
 use rhi::{
     BlendConfig, BlendFactor, BlendOp, Buffer, BufferAccess, ColorAttachment, ColorWriteMask, CompareOp, CullMode,
     FrontFace, Image, LoadOp, Pass, Pipeline, PipelineDescription, PipelineStage, PolygonMode, PrimitiveTopology, Rhi,
-    SampleCount, SamplerIndex, ShaderStage, StoreOp,
+    SampleCount, SamplerIndex, ShaderStage, StoreOp, TimelineScope, TimestampStage,
 };
 use utils::{Original, Stopwatch};
 
@@ -26,6 +27,7 @@ pub struct UiFeature<R: Rhi> {
     vertices: VirtualSlice,
     indices: VirtualSlice,
     draws: VirtualSlice,
+    timestamps: VirtualSlice,
 }
 
 impl<R: Rhi> UiFeature<R> {
@@ -96,6 +98,7 @@ impl<R: Rhi> UiFeature<R> {
         let vertices = render_graph.buffer_slice_scope().get_cpu_to_gpu_placeholder("ui vertices");
         let indices = render_graph.buffer_slice_scope().get_cpu_to_gpu_placeholder("ui indices");
         let draws = render_graph.buffer_slice_scope().get_cpu_to_gpu_placeholder("ui draws");
+        let timestamps = render_graph.buffer_slice_scope().get_gpu_to_cpu_placeholder("ui timestamps");
 
         info!("UI feature created");
 
@@ -108,6 +111,7 @@ impl<R: Rhi> UiFeature<R> {
             vertices,
             indices,
             draws,
+            timestamps,
         })
     }
 }
@@ -128,6 +132,14 @@ impl<R: Rhi> Feature<R, FrameSnapshot> for UiFeature<R> {
             name: "indices".into(),
             value: frame.indices.len() as u32,
         });
+
+        let timestamps = context.buffer_slice_scope.get_physical(self.timestamps);
+
+        let written_timestamps = context.readback_scope.get::<UiTimestamps>(self.timestamps);
+
+        timestamps.reserve(size_of::<UiTimestamps>() as u64);
+
+        context.readback_scope.bind(self.timestamps, timestamps);
 
         if frame.draw_calls.is_empty() {
             return Ok(());
@@ -179,6 +191,14 @@ impl<R: Rhi> Feature<R, FrameSnapshot> for UiFeature<R> {
             store: StoreOp::Store,
         }];
 
+        context.timeline_scope.write::<UiTimestamps>(
+            context.command_buffer,
+            TimestampStage::Top,
+            timestamps.buffer(),
+            timestamps.offset(),
+            |timestamps| &timestamps.start,
+        );
+
         let mut pass_scope = context.metric_scope.open_scope("ui pass");
         let stopwatch = Stopwatch::start();
 
@@ -219,6 +239,24 @@ impl<R: Rhi> Feature<R, FrameSnapshot> for UiFeature<R> {
             name: "execute".into(),
             range: execute,
         });
+
+        if let Some(written_timestamps) = written_timestamps {
+            let start = context.timeline_scope.milliseconds(written_timestamps.start.value);
+            let end = context.timeline_scope.milliseconds(written_timestamps.end.value);
+
+            pass_scope.push(MetricNode::Timestamp {
+                name: "gpu execute".into(),
+                value: end - start,
+            });
+        }
+
+        context.timeline_scope.write::<UiTimestamps>(
+            context.command_buffer,
+            TimestampStage::Bottom,
+            timestamps.buffer(),
+            timestamps.offset(),
+            |timestamps| &timestamps.end,
+        );
 
         Ok(())
     }

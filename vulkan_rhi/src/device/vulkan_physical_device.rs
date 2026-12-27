@@ -26,6 +26,7 @@ pub struct VulkanPhysicalDevice {
     pub(crate) draw_indirect_count: bool,
     pub(crate) texture_compression_bc: bool,
     pub(crate) texture_compression_astc_ldr: bool,
+    pub(crate) timestamp_period: f32,
 }
 
 impl VulkanPhysicalDevice {
@@ -84,6 +85,7 @@ impl VulkanPhysicalDevice {
                 draw_indirect_count: features_1_2.draw_indirect_count == vk::TRUE,
                 texture_compression_bc,
                 texture_compression_astc_ldr,
+                timestamp_period: properties.limits.timestamp_period,
             });
         }
 

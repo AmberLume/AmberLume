@@ -18,7 +18,7 @@ use resources::ResourceReader;
 use rhi::{
     AtomicWrites, Bindless, ColorSpace, CommandBuffer, Device, DirectStorage, Frame, FrameRing, Image,
     ImageUsage, PhysicalDevice, PhysicalDeviceKind, PresentFormat, PresentSettings, RenderSurface,
-    Rhi, Target, TargetImage,
+    Rhi, Target, TargetImage, TimelineScope,
 };
 use rollback::rollback;
 use std::sync::Arc;
@@ -38,6 +38,7 @@ pub struct Renderer<R: Rhi> {
     bindless: Original<R::Bindless>,
     samplers: Samplers<R>,
     frame_ring: R::FrameRing,
+    timeline_scope: R::TimelineScope,
     target: Option<R::Target>,
 
     graph: Graph<R, FrameSnapshot>,
@@ -97,6 +98,11 @@ impl<R: Rhi> Renderer<R> {
             if let Err(destroy_error) = frame_ring.destroy() {
                 warn!("Failed to destroy the frame ring after a failed create: {}", destroy_error);
             }
+        );
+
+        let timeline_scope = rollback!(
+            R::TimelineScope::create(&device, settings.gpu_timestamp_count, "timeline scope")?,
+            timeline_scope.destroy()
         );
 
         let resource_buffers = rollback!(
@@ -184,6 +190,7 @@ impl<R: Rhi> Renderer<R> {
             bindless,
             samplers,
             frame_ring,
+            timeline_scope,
             target: None,
 
             graph,
@@ -265,7 +272,10 @@ impl<R: Rhi> Renderer<R> {
         };
 
         graph.add(FrameStagingFeature::create(depth, camera, scene));
-        graph.add(EnvironmentFeature::create(target));
+
+        let environment = EnvironmentFeature::create(graph, target);
+
+        graph.add(environment);
 
         if physical_device.supports_draw_indirect_count() {
             let entity_commands = EntityCommandsFeature::<R>::create(
@@ -304,8 +314,9 @@ impl<R: Rhi> Renderer<R> {
             graph.add(bucket_commands)
         }
 
-        graph.add(DepthPrepassFeature::<R>::create(
+        let depth_prepass = DepthPrepassFeature::<R>::create(
             device,
+            graph,
             &settings.formats,
             reader,
             depth,
@@ -314,10 +325,13 @@ impl<R: Rhi> Renderer<R> {
             positions,
             indices,
             draw_list,
-        )?);
+        )?;
 
-        graph.add(MainFeature::<R>::create(
+        graph.add(depth_prepass);
+
+        let main = MainFeature::<R>::create(
             device,
+            graph,
             &settings.formats,
             reader,
             target,
@@ -333,7 +347,9 @@ impl<R: Rhi> Renderer<R> {
             uvs,
             indices,
             draw_list,
-        )?);
+        )?;
+
+        graph.add(main);
 
         let ui = UiFeature::<R>::create(
             device,
@@ -468,7 +484,7 @@ impl<R: Rhi> Render for Renderer<R> {
             value: snapshot.snapshot.debug_lines.len() as u32,
         });
 
-        self.graph.execute(command_buffer, &snapshot, &mut self.readback_scope, metric_scope)?;
+        self.graph.execute(command_buffer, &snapshot, &mut self.readback_scope, &mut self.timeline_scope, metric_scope)?;
 
         frame.submit(&image)?;
 
@@ -495,6 +511,7 @@ impl<R: Rhi> Render for Renderer<R> {
             bindless,
             samplers,
             frame_ring,
+            timeline_scope,
             graph,
             resource_buffers,
             textures,
@@ -513,6 +530,7 @@ impl<R: Rhi> Render for Renderer<R> {
         resource_buffers.destroy();
         samplers.destroy();
         bindless.unwrap().destroy();
+        timeline_scope.destroy();
 
         let frame_ring = frame_ring.destroy().map_err(Error::from);
         let direct_storage = direct_storage.unwrap().destroy().map_err(Error::from);

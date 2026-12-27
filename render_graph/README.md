@@ -18,6 +18,7 @@ The frame as a sequence of features. The graph keeps the features in the order t
 - **A feature measures its passes the same way, with the same calls.** Before a pass it opens a scope in `context.metric_scope` and starts a `Stopwatch`; after the pass it stops the stopwatch and pushes the time into the pass's scope as `execute`. There is nothing between the feature and these calls: no wrapper runs a pass. So the pass lies inside its feature in the tree.
 - **The GPU-to-CPU heap starts a frame zeroed.** `execute` fills the heap's buffer of the frame with zeros with one command before the features, so a shader adds to its counters from zero and no feature zeroes its own slice there. The command runs on the GPU with the frame, so the CPU still sees what the buffer held.
 - **Where a slice of the GPU-to-CPU heap lay is remembered apart from the graph.** Such a slice is taken anew every frame, so its place changes, and what the GPU wrote there is ready only when the frame slot comes around. `ReadbackScope` keeps the places by handle, each the slice's allocation, its offset and size: `bind(handle, slice)` remembers where the slice lies in the frame being recorded, `get::<T>(handle)` gives the record `T` that lay at the handle's place when this frame slot was used last, or none: it reads that range of the heap's buffer with the RHI's `Buffer::read` and turns the bytes into `T`. `begin_frame(frame_number)` takes the frame's slot. There is one map of places per slot: `get` reads the slot's map and `bind` writes over it, so in a frame a feature reads first and binds after; a `get` after the `bind` would give the place of the frame being recorded. A handle that was never bound gives none, and one that is bound no more keeps its last place. The scope keeps places and reads by them; it reserves nothing. It holds a duplicate of the GPU-to-CPU heap, given to `create`: whoever makes the scope takes it from the buffer slice scope's `gpu_to_cpu_heap` field with its own label, as every duplicate is taken by the one who holds it. So a reader passes only the handle and cannot read another buffer, and the heap gives the buffer of the frame's slot: the heap has a buffer per frame in flight, which is why the scope holds the heap and not one buffer. `destroy` lets the duplicate go, and has to come before the graph is destroyed, since the buffer slice scope unwraps the heap. After the features `execute` states `BufferAccess::HostRead` over the buffer of the GPU-to-CPU heap, so what the GPU wrote this frame is visible to the CPU when the slot comes around. The graph does not own it: whoever runs the graph keeps the scope, begins its frames and hands it to `execute`, which puts it into each feature's context.
+- **Time on the GPU is marked in a timeline scope the graph is handed.** `execute` gets the RHI's `TimelineScope` beside the readback scope: it resets the scope before anything else, puts it into each feature's context, and after the features copies every mark to its place, before the `HostRead` over the GPU-to-CPU heap. Last it tells how many marks the frame left unwritten: the scope's `free()`, as the count `free` in the metric scope `timeline scope`. A feature keeps its marks in one record, a `Pod` struct of the RHI's `TimestampField`s with a field per mark, lying in a slice of the GPU-to-CPU heap it reserves for the whole record every frame and binds in the readback scope. It marks a moment with `context.timeline_scope.write`, naming the record's type, the slice's buffer and offset, and the field the moment goes to with a closure, `|timestamps| &timestamps.start`. So the record is read as any other record the GPU wrote, whole and by the same type, with `context.readback_scope.get`; a field's `value` is the device's ticks, turned into milliseconds with `context.timeline_scope.milliseconds`. What a feature tells is the time between two of its marks: it subtracts them itself and pushes the difference as a `Timestamp` node into the metric scope of the pass the marks bound, next to the time the CPU took to record that pass. A mark that was not written in a frame reads as zero, since the graph zeroes the heap. A mark is one moment with a field of its own; marks are not paired, and the feature that reads them says which two bound a span. The graph does not own the timeline scope, as it does not own the readback scope.
 - **The graph tells how much of its heaps a frame took.** After the features `execute` opens a scope for each heap in the scope it was given, `cpu to gpu heap`, `gpu only heap` and `gpu to cpu heap`, and each heap writes its own numbers there, in bytes: `size` of its buffer and `used`, what was handed out this frame. The heap is one buffer per frame with a top that only grows, so there are no blocks and no peak to tell.
 - **The name says what it is.** A feature is named `… feature`, a pass `… pass`: `main feature` holds `main pass`. A reader of the tree tells them apart without knowing the graph.
 - **The graph does not know the snapshot.** It is generic over the snapshot type `S` as well: the renderer names it, `FrameSnapshot`, and the context carries it to the features. So the graph does not depend on `render`, and `render` nests `GraphSettings` into its own settings.
@@ -32,12 +33,13 @@ let target_image = graph.image_scope().get_placeholder("target");
 let main_image = graph.image_scope().create_from_description("main", blueprint);
 let parameters = graph.buffer_slice_scope().get_cpu_to_gpu_placeholder("parameters");
 let commands = graph.buffer_slice_scope().get_gpu_only_placeholder("commands");
-graph.add(EnvironmentFeature::create(target_image));
+let environment = EnvironmentFeature::create(&mut graph, target_image);
+graph.add(environment);
 
 graph.buffer_slice_scope().begin_frame(snapshot.frame_number);
 graph.image_scope().set_target_size(image.image().size())?;
 graph.image_scope().bind(target_image, image.image().duplicate("image scope"));
-graph.execute(command_buffer, &snapshot, &mut readback_scope, &mut metric_scope)?;
+graph.execute(command_buffer, &snapshot, &mut readback_scope, &mut timeline_scope, &mut metric_scope)?;
 
 graph.destroy();
 ```
@@ -65,12 +67,65 @@ pass_scope.push(MetricNode::Measurement {
 });
 ```
 
+Time marks. A feature's marks are the fields of its record:
+
+```rust
+#[repr(C)]
+#[derive(Pod, Zeroable, Copy, Clone)]
+pub(crate) struct MainTimestamps {
+    pub start: TimestampField,
+    pub end: TimestampField,
+}
+```
+
+The record the frame slot wrote last time is read first; then the slice of the record is reserved and bound, and a mark is written where its moment is to be taken, into the field the closure picks:
+
+```rust
+let timestamps = context.buffer_slice_scope.get_physical(self.timestamps);
+
+let written_timestamps = context.readback_scope.get::<MainTimestamps>(self.timestamps);
+
+timestamps.reserve(size_of::<MainTimestamps>() as u64);
+
+context.readback_scope.bind(self.timestamps, timestamps);
+
+context.timeline_scope.write::<MainTimestamps>(
+    context.command_buffer,
+    TimestampStage::Top,
+    timestamps.buffer(),
+    timestamps.offset(),
+    |timestamps| &timestamps.start,
+);
+```
+
+After the pass, the time between the two marks of the record that was read goes into the pass's scope, next to `execute`, and the mark of the pass's end is written:
+
+```rust
+if let Some(written_timestamps) = written_timestamps {
+    let start = context.timeline_scope.milliseconds(written_timestamps.start.value);
+    let end = context.timeline_scope.milliseconds(written_timestamps.end.value);
+
+    pass_scope.push(MetricNode::Timestamp {
+        name: "gpu execute".into(),
+        value: end - start,
+    });
+}
+
+context.timeline_scope.write::<MainTimestamps>(
+    context.command_buffer,
+    TimestampStage::Bottom,
+    timestamps.buffer(),
+    timestamps.offset(),
+    |timestamps| &timestamps.end,
+);
+```
+
 | Type | What it is |
 |---|---|
 | `Graph<R, S>` | The features in the order they were added, the image scope and the buffer slice scope |
 | `GraphSettings` | `initial_cpu_to_gpu_heap_size`: the size of each buffer of the CPU-to-GPU heap; `initial_gpu_only_heap_size`: the size of each buffer of the GPU-only heap; `initial_gpu_to_cpu_heap_size`: the size of each buffer of the GPU-to-CPU heap |
 | `Feature<R, S>` | `name()`: the name of its metric scope, `… feature`; `execute(&mut self, context)` every frame; `destroy(self: Box<Self>)` once |
-| `FeatureContext<'frame, R, S>` | One feature's run in one frame, made by `execute` for each feature: the command buffer, both scopes, the readback scope it was handed, the snapshot of type `S`, the feature's `metric_scope` |
+| `FeatureContext<'frame, R, S>` | One feature's run in one frame, made by `execute` for each feature: the command buffer, both scopes, the readback scope and the timeline scope it was handed, the snapshot of type `S`, the feature's `metric_scope` |
 | `ReadbackScope<R>` | The places of slices by handle, a map per frame slot, and a duplicate of the heap they lie in: `create(frames_in_flight, heap)`, `begin_frame`, `get`, which reads the record at the place the slot's map holds, `bind`, which writes the new place over it, `destroy` |
 | `ImageScope<R>` | The images by handle, as the legacy scope: `get_placeholder`, `create_from_description`, `bind`, `set_target_size`, `get_physical` |
 | `ImageBlueprint` | An image the scope creates: its size, format, usage, mip levels and layers |

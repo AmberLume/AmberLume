@@ -11,6 +11,7 @@ render_graph = { path = "../../render_graph" }
 rhi = { path = "../../rhi" }
 utils = { path = "../../utils" }
 anyhow = { workspace = true }
+bytemuck = { workspace = true }
 
 [lib]
 path = "src/lib.rs"

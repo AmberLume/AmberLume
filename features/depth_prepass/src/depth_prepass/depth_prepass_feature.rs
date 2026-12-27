@@ -1,3 +1,4 @@
+use crate::data::depth_prepass_timestamps::DepthPrepassTimestamps;
 use crate::push_constants::DepthPrepassPushConstants;
 use crate::resource_manifest::shaders;
 use anyhow::Result;
@@ -6,9 +7,9 @@ use logger::info;
 use metric_store::MetricNode;
 use math::Offset2D;
 use render::{FrameSnapshot, RenderFormats};
-use render_graph::{FeatureContext, DrawList, Feature, VirtualImage, VirtualSlice};
+use render_graph::{FeatureContext, DrawList, Feature, Graph, VirtualImage, VirtualSlice};
 use resources::ResourceReader;
-use rhi::{Buffer, BufferAccess, ColorWriteMask, CompareOp, CullMode, DepthAttachment, FrontFace, Image, LoadOp, Pass, Pipeline, PipelineDescription, PipelineStage, PolygonMode, PrimitiveTopology, Rhi, SampleCount, ShaderStage, StoreOp};
+use rhi::{Buffer, BufferAccess, ColorWriteMask, CompareOp, CullMode, DepthAttachment, FrontFace, Image, LoadOp, Pass, Pipeline, PipelineDescription, PipelineStage, PolygonMode, PrimitiveTopology, Rhi, SampleCount, ShaderStage, StoreOp, TimelineScope, TimestampStage};
 use utils::{Original, Stopwatch};
 
 pub struct DepthPrepassFeature<R: Rhi> {
@@ -20,12 +21,14 @@ pub struct DepthPrepassFeature<R: Rhi> {
     entities: VirtualSlice,
     positions: VirtualSlice,
     indices: VirtualSlice,
+    timestamps: VirtualSlice,
     draw_list: DrawList,
 }
 
 impl<R: Rhi> DepthPrepassFeature<R> {
     pub fn create(
         device: &Original<R::Device>,
+        render_graph: &mut Graph<R, FrameSnapshot>,
         formats: &RenderFormats,
         reader: &dyn ResourceReader,
         depth: VirtualImage,
@@ -76,6 +79,8 @@ impl<R: Rhi> DepthPrepassFeature<R> {
 
         let pipeline = R::Pipeline::create(device, description)?;
 
+        let timestamps = render_graph.buffer_slice_scope().get_gpu_to_cpu_placeholder("depth prepass timestamps");
+
         info!("Depth prepass feature created");
 
         Ok(Self {
@@ -87,6 +92,7 @@ impl<R: Rhi> DepthPrepassFeature<R> {
             entities,
             positions,
             indices,
+            timestamps,
             draw_list,
         })
     }
@@ -108,8 +114,15 @@ impl<R: Rhi> Feature<R, FrameSnapshot> for DepthPrepassFeature<R> {
         let indices = context.buffer_slice_scope.get_physical(self.indices);
         let commands = context.buffer_slice_scope.get_physical(self.draw_list.commands);
         let draw_count = context.buffer_slice_scope.get_physical(self.draw_list.draw_count);
+        let timestamps = context.buffer_slice_scope.get_physical(self.timestamps);
+
+        let written_timestamps = context.readback_scope.get::<DepthPrepassTimestamps>(self.timestamps);
 
         let max_draw_count = (commands.size() / size_of::<DrawIndexedIndirectCommand>() as u64) as u32;
+
+        timestamps.reserve(size_of::<DepthPrepassTimestamps>() as u64);
+
+        context.readback_scope.bind(self.timestamps, timestamps);
 
         commands.buffer().access(context.command_buffer, commands.offset(), commands.size(), BufferAccess::IndirectRead);
         draw_count.buffer().access(context.command_buffer, draw_count.offset(), draw_count.size(), BufferAccess::IndirectRead);
@@ -128,6 +141,14 @@ impl<R: Rhi> Feature<R, FrameSnapshot> for DepthPrepassFeature<R> {
             load: LoadOp::Clear(0.0),
             store: StoreOp::Store,
         };
+
+        context.timeline_scope.write::<DepthPrepassTimestamps>(
+            context.command_buffer,
+            TimestampStage::Top,
+            timestamps.buffer(),
+            timestamps.offset(),
+            |timestamps| &timestamps.start,
+        );
 
         let mut pass_scope = context.metric_scope.open_scope("depth pass");
         let stopwatch = Stopwatch::start();
@@ -157,6 +178,24 @@ impl<R: Rhi> Feature<R, FrameSnapshot> for DepthPrepassFeature<R> {
             name: "execute".into(),
             range: execute,
         });
+
+        if let Some(written_timestamps) = written_timestamps {
+            let start = context.timeline_scope.milliseconds(written_timestamps.start.value);
+            let end = context.timeline_scope.milliseconds(written_timestamps.end.value);
+
+            pass_scope.push(MetricNode::Timestamp {
+                name: "gpu execute".into(),
+                value: end - start,
+            });
+        }
+
+        context.timeline_scope.write::<DepthPrepassTimestamps>(
+            context.command_buffer,
+            TimestampStage::Bottom,
+            timestamps.buffer(),
+            timestamps.offset(),
+            |timestamps| &timestamps.end,
+        );
 
         Ok(())
     }

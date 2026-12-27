@@ -19,6 +19,7 @@ use crate::sampler::sampler::Sampler;
 use crate::settings::rhi_settings::RhiSettings;
 use crate::target::target::Target;
 use crate::target::target_image::TargetImage;
+use crate::timeline_scope::timeline_scope::TimelineScope;
 use surface::Surface;
 
 pub trait Rhi: Sized + 'static {
@@ -40,6 +41,7 @@ pub trait Rhi: Sized + 'static {
     type Pipeline: Pipeline<Self>;
     type ComputePass: ComputePass<Self>;
     type ComputePipeline: ComputePipeline<Self>;
+    type TimelineScope: TimelineScope<Self>;
 
     fn create(settings: RhiSettings) -> Result<Self, RhiError>;
 

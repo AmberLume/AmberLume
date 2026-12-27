@@ -709,6 +709,7 @@ fn metric_nodes(nodes: &[MetricNode], depth: usize) {
             MetricNode::Number { name, value } => format!("{}{}: {:.3}", indent, name, value),
             MetricNode::Boolean { name, value } => format!("{}{}: {}", indent, name, value),
             MetricNode::Bytes { name, value } => format!("{}{}: {}", indent, name, grouped(*value)),
+            MetricNode::Timestamp { name, value } => format!("{}{}: {:.3}ms", indent, name, value),
         };
 
         let mut text = Text::new(16.0, line);

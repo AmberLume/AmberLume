@@ -9,7 +9,7 @@ A tree of named values collected while a piece of work runs: how long a step too
 ## Why
 
 - **A tree, because the work is nested.** A frame holds the render, the render its features, a feature its passes. A value belongs to the step that produced it, so it lies in that step's container, and the container lies in the container of the step that started it. A parent knows its children, not the other way round.
-- **A node is a name and one value.** `MetricNode` is a container with children, a measured `TimeRange`, a count, a number, a boolean or a size in bytes. Steps differ in what they have to tell: culling has what it culled and its cascades, an upload has its bytes. Each pushes only what it has, one node per value, so there is no common structure that every step has to fit.
+- **A node is a name and one value.** `MetricNode` is a container with children, a measured `TimeRange`, a count, a number, a boolean, a size in bytes or a timestamp: a time in milliseconds of the clock that wrote it, a moment or the span between two, as between two time marks of the GPU. Steps differ in what they have to tell: culling has what it culled and its cascades, an upload has its bytes. Each pushes only what it has, one node per value, so there is no common structure that every step has to fit.
 - **A container is structure only.** It has a name and children and no time of its own. A time is a `Measurement` node, pushed by whoever measured. A container that only groups values measures nothing.
 - **A name is a label, not a key.** Nothing is found by name. Nodes lie in the order they were pushed, two nodes of one container may share a name, and a reader shows them as they lie. Most names are `&'static str`; one that carries a number, such as a mip level, is a built `String`.
 - **A store is made for one thing that is measured and names its root.** `MetricStore::create(name)` takes the name: the render, the world. `open_scope()` on the store gives the root scope, which carries that name, so nobody down the tree chooses it. The store starts empty: the root lies in it as a `Container` once the root scope is dropped. Opening the root scope again puts a second root with the same name next to the first.
@@ -74,3 +74,4 @@ render
 | `Number` | `name`, `value: f32` |
 | `Boolean` | `name`, `value: bool` |
 | `Bytes` | `name`, `value: u64` |
+| `Timestamp` | `name`, `value: f64` |

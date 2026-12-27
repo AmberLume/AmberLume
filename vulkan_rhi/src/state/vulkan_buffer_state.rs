@@ -63,4 +63,9 @@ impl VulkanBufferState {
         access: AccessFlags2::TRANSFER_WRITE,
         stage: PipelineStageFlags2::CLEAR,
     };
+
+    pub const COPY_DESTINATION: Self = Self {
+        access: AccessFlags2::TRANSFER_WRITE,
+        stage: PipelineStageFlags2::COPY,
+    };
 }

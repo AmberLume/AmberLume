@@ -6,7 +6,7 @@ use crate::resource_scope::image_scope::ImageScope;
 use crate::resource_scope::readback_scope::ReadbackScope;
 use anyhow::Result;
 use metric_store::{MetricNode, MetricScope};
-use rhi::{Buffer, BufferAccess, BufferError, Rhi};
+use rhi::{Buffer, BufferAccess, BufferError, Rhi, TimelineScope};
 use utils::{Original, Stopwatch};
 
 pub struct Graph<R: Rhi, S> {
@@ -47,8 +47,11 @@ impl<R: Rhi, S> Graph<R, S> {
         command_buffer: &mut R::CommandBuffer,
         snapshot: &S,
         readback_scope: &mut ReadbackScope<R>,
+        timeline_scope: &mut R::TimelineScope,
         metric_scope: &mut MetricScope<'_>,
     ) -> Result<()> {
+        timeline_scope.reset(command_buffer);
+
         let gpu_to_cpu_buffer = self.buffer_slice_scope.gpu_to_cpu_heap.buffer();
         gpu_to_cpu_buffer.fill(command_buffer, 0, gpu_to_cpu_buffer.size(), 0);
 
@@ -59,6 +62,7 @@ impl<R: Rhi, S> Graph<R, S> {
                 image_scope: &self.image_scope,
                 buffer_slice_scope: &self.buffer_slice_scope,
                 readback_scope: &mut *readback_scope,
+                timeline_scope: &mut *timeline_scope,
 
                 snapshot,
 
@@ -77,6 +81,8 @@ impl<R: Rhi, S> Graph<R, S> {
             executed
         });
 
+        timeline_scope.copy(command_buffer);
+
         gpu_to_cpu_buffer.access(command_buffer, 0, gpu_to_cpu_buffer.size(), BufferAccess::HostRead);
 
         self.image_scope.release();
@@ -84,6 +90,11 @@ impl<R: Rhi, S> Graph<R, S> {
         self.buffer_slice_scope.cpu_to_gpu_heap.write_metrics(&mut metric_scope.open_scope("cpu to gpu heap"));
         self.buffer_slice_scope.gpu_only_heap.write_metrics(&mut metric_scope.open_scope("gpu only heap"));
         self.buffer_slice_scope.gpu_to_cpu_heap.write_metrics(&mut metric_scope.open_scope("gpu to cpu heap"));
+
+        metric_scope.open_scope("timeline scope").push(MetricNode::Count {
+            name: "free".into(),
+            value: timeline_scope.free(),
+        });
 
         executed
     }
