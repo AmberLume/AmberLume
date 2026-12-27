@@ -16,9 +16,11 @@ The environment of the frame: a feature of [`render_graph`](../../render_graph/R
 ## How
 
 ```rust
-graph.add(EnvironmentFeature::create(target));
+let environment = EnvironmentFeature::create(graph, target);
+graph.add(environment);
 ```
 
-- `create` takes the `VirtualImage` of the target.
+- `create` takes the graph and the `VirtualImage` of the target. From the graph it makes the slice of its time marks in the GPU-to-CPU heap, `environment timestamps`.
 - `execute` calls `clear`: a pass into the target with `LoadOp::Clear` and `StoreOp::Store`. The color follows the snapshot's time and cycles every 6 seconds, so it is visible that frames keep coming while the window is resized.
+- `clear` measures how long the pass took on the GPU, as [`main_feature`](../main/README.md) does. Its marks are the fields of `EnvironmentTimestamps` (`data/environment_timestamps.rs`), a `Pod` record of the RHI's `TimestampField`s: `start` and `end`. It reads the record the frame slot wrote last time with `context.readback_scope.get` and pushes the time between the two marks, in milliseconds, into the feature's metric scope as the `Timestamp` node `gpu time`; then it reserves the slice for the record and binds it in the readback scope. Right before the pass it writes a `Top` mark into `start` with `context.timeline_scope.write`, and after the pass a `Bottom` mark into `end`.
 - `create` and `destroy` log the feature's lifetime.

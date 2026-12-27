@@ -776,6 +776,7 @@ name = "environment_feature"
 version = "0.0.1"
 dependencies = [
  "anyhow",
+ "bytemuck",
  "logger",
  "metric_store",
  "render",

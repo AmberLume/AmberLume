@@ -18,10 +18,12 @@ Draws the depth of a frame's models before anything shades them, as legacy `Dept
 ## How
 
 ```rust
-graph.add(DepthPrepassFeature::<R>::create(&device, &settings.formats, reader, depth, camera, entities, positions, indices, draw_list)?);
+let depth_prepass = DepthPrepassFeature::<R>::create(&device, graph, &settings.formats, reader, depth, camera, entities, positions, indices, draw_list)?;
+graph.add(depth_prepass);
 ```
 
-- `create` reads `shaders/depth_prepass.shader` and builds the pipeline: one vertex stage `main`, no color targets, depth of `formats.depth` with test and write, `Greater` for reverse-z, back faces culled, counter-clockwise front, the push constants of `DepthPrepassPushConstants`.
+- `create` reads `shaders/depth_prepass.shader` and builds the pipeline: one vertex stage `main`, no color targets, depth of `formats.depth` with test and write, `Greater` for reverse-z, back faces culled, counter-clockwise front, the push constants of `DepthPrepassPushConstants`. It takes the graph to make the slice of its time marks in the GPU-to-CPU heap, `depth prepass timestamps`.
+- `execute` measures how long the pass took on the GPU, as [`main_feature`](../main/README.md) does. Its marks are the fields of `DepthPrepassTimestamps` (`data/depth_prepass_timestamps.rs`), a `Pod` record of the RHI's `TimestampField`s: `start` and `end`. It reads the record the frame slot wrote last time with `context.readback_scope.get` and pushes the time between the two marks, in milliseconds, into the feature's metric scope as the `Timestamp` node `gpu time`; then it reserves the slice for the record and binds it in the readback scope. Right before the pass it writes a `Top` mark into `start` with `context.timeline_scope.write`, and after the pass a `Bottom` mark into `end`.
 - `execute` states the reads of the draw with `access` before the pass: the commands and the draw count as indirect, the indices as an index buffer. The camera, the entities, the draw submeshes and the positions go into `DepthPrepassPushConstants` as slices; the pass's `push_constants` before `begin` states them as graphics reads and pushes their addresses.
 - The pass clears the depth to 0 (reverse-z far) and stores it. Viewport and scissor cover the depth image. It binds the pipeline, binds the indices, and draws with `draw_indexed_indirect_count` up to the commands slice's size.
 - The vertex shader finds the entity through the `DrawSubmesh` record of its instance and transforms the position by the entity's transform and the camera's view-projection.

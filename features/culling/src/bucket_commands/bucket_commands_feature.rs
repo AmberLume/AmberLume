@@ -1,5 +1,6 @@
 use crate::bucket_commands::visible_submesh::VisibleSubmesh;
 use crate::data::culling_metrics::CullingMetrics;
+use crate::data::culling_timestamps::CullingTimestamps;
 use crate::push_constants::BucketCommandsPushConstants;
 use crate::resource_manifest::shaders;
 use anyhow::Result;
@@ -12,7 +13,7 @@ use render_graph::{FeatureContext, DrawList, Feature, Graph, VirtualImage, Virtu
 use resources::ResourceReader;
 use rhi::{
     Buffer, ComputePass, ComputePipeline, ComputePipelineDescription, Image, Rhi,
-    SpecializationConstant,
+    SpecializationConstant, TimelineScope, TimestampStage,
 };
 use rollback::rollback;
 use utils::{Original, Stopwatch};
@@ -38,6 +39,7 @@ pub struct BucketCommandsFeature<R: Rhi> {
     visible_submeshes: VirtualSlice,
     visible_count: VirtualSlice,
     metrics: VirtualSlice,
+    timestamps: VirtualSlice,
 }
 
 impl<R: Rhi> BucketCommandsFeature<R> {
@@ -116,6 +118,9 @@ impl<R: Rhi> BucketCommandsFeature<R> {
         let metrics = render_graph
             .buffer_slice_scope()
             .get_gpu_to_cpu_placeholder("culling metrics");
+        let timestamps = render_graph
+            .buffer_slice_scope()
+            .get_gpu_to_cpu_placeholder("culling timestamps");
 
         info!("Bucket commands feature created");
 
@@ -140,6 +145,7 @@ impl<R: Rhi> BucketCommandsFeature<R> {
             visible_submeshes,
             visible_count,
             metrics,
+            timestamps,
         })
     }
 }
@@ -187,6 +193,7 @@ impl<R: Rhi> Feature<R, FrameSnapshot> for BucketCommandsFeature<R> {
             .buffer_slice_scope
             .get_physical(self.draw_list.draw_submeshes);
         let metrics = context.buffer_slice_scope.get_physical(self.metrics);
+        let timestamps = context.buffer_slice_scope.get_physical(self.timestamps);
 
         if let Some(written_metrics) = context.readback_scope.get::<CullingMetrics>(self.metrics) {
             context.metric_scope.push(MetricNode::Count {
@@ -199,6 +206,16 @@ impl<R: Rhi> Feature<R, FrameSnapshot> for BucketCommandsFeature<R> {
             });
         }
 
+        if let Some(written_timestamps) = context.readback_scope.get::<CullingTimestamps>(self.timestamps) {
+            let start = context.timeline_scope.milliseconds(written_timestamps.start.value);
+            let end = context.timeline_scope.milliseconds(written_timestamps.end.value);
+
+            context.metric_scope.push(MetricNode::Timestamp {
+                name: "gpu time".into(),
+                value: end - start,
+            });
+        }
+
         culling_view.write(bytes_of(&view));
         entities.write(cast_slice(&records));
         commands.reserve(self.command_count as u64 * size_of::<DrawIndexedIndirectCommand>() as u64);
@@ -207,8 +224,10 @@ impl<R: Rhi> Feature<R, FrameSnapshot> for BucketCommandsFeature<R> {
         draw_count.reserve(size_of::<u32>() as u64);
         draw_submeshes.reserve(self.draws as u64 * size_of::<DrawSubmesh>() as u64);
         metrics.reserve(size_of::<CullingMetrics>() as u64);
+        timestamps.reserve(size_of::<CullingTimestamps>() as u64);
 
         context.readback_scope.bind(self.metrics, metrics);
+        context.readback_scope.bind(self.timestamps, timestamps);
 
         commands.buffer().fill(
             context.command_buffer,
@@ -247,6 +266,14 @@ impl<R: Rhi> Feature<R, FrameSnapshot> for BucketCommandsFeature<R> {
             draw_capacity: self.draws,
         };
 
+        context.timeline_scope.write::<CullingTimestamps>(
+            context.command_buffer,
+            TimestampStage::Top,
+            timestamps.buffer(),
+            timestamps.offset(),
+            |timestamps| &timestamps.start,
+        );
+
         let mut pass_scope = context.metric_scope.open_scope("bucket commands pass");
         let stopwatch = Stopwatch::start();
 
@@ -274,6 +301,14 @@ impl<R: Rhi> Feature<R, FrameSnapshot> for BucketCommandsFeature<R> {
             name: "execute".into(),
             range: execute,
         });
+
+        context.timeline_scope.write::<CullingTimestamps>(
+            context.command_buffer,
+            TimestampStage::Bottom,
+            timestamps.buffer(),
+            timestamps.offset(),
+            |timestamps| &timestamps.end,
+        );
 
         Ok(())
     }

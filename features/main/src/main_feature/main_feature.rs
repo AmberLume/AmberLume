@@ -166,9 +166,12 @@ impl<R: Rhi> Feature<R, FrameSnapshot> for MainFeature<R> {
         let timestamps = context.buffer_slice_scope.get_physical(self.timestamps);
 
         if let Some(written_timestamps) = context.readback_scope.get::<MainTimestamps>(self.timestamps) {
+            let start = context.timeline_scope.milliseconds(written_timestamps.start.value);
+            let end = context.timeline_scope.milliseconds(written_timestamps.end.value);
+
             context.metric_scope.push(MetricNode::Timestamp {
-                name: "start timestamp".into(),
-                value: context.timeline_scope.milliseconds(written_timestamps.start.value),
+                name: "gpu time".into(),
+                value: end - start,
             });
         }
 
@@ -268,6 +271,14 @@ impl<R: Rhi> Feature<R, FrameSnapshot> for MainFeature<R> {
             name: "execute".into(),
             range: execute,
         });
+
+        context.timeline_scope.write::<MainTimestamps>(
+            context.command_buffer,
+            TimestampStage::Bottom,
+            timestamps.buffer(),
+            timestamps.offset(),
+            |timestamps| &timestamps.end,
+        );
 
         Ok(())
     }

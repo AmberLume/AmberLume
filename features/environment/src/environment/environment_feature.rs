@@ -1,21 +1,30 @@
+use crate::data::environment_timestamps::EnvironmentTimestamps;
 use std::f32::consts::TAU;
 use anyhow::Result;
 use logger::info;
 use metric_store::MetricNode;
 use render::FrameSnapshot;
-use render_graph::{FeatureContext, Feature, VirtualImage};
-use rhi::{ClearColor, ColorAttachment, LoadOp, Pass, Rhi, StoreOp};
+use render_graph::{FeatureContext, Feature, Graph, VirtualImage, VirtualSlice};
+use rhi::{ClearColor, ColorAttachment, LoadOp, Pass, Rhi, StoreOp, TimelineScope, TimestampStage};
 use utils::Stopwatch;
 
 pub struct EnvironmentFeature {
     target: VirtualImage,
+
+    timestamps: VirtualSlice,
 }
 
 impl EnvironmentFeature {
-    pub fn create(target: VirtualImage) -> Self {
+    pub fn create<R: Rhi>(render_graph: &mut Graph<R, FrameSnapshot>, target: VirtualImage) -> Self {
+        let timestamps = render_graph.buffer_slice_scope().get_gpu_to_cpu_placeholder("environment timestamps");
+
         info!("Environment feature created");
 
-        Self { target }
+        Self {
+            target,
+
+            timestamps,
+        }
     }
 
     fn clear<R: Rhi>(&self, context: &mut FeatureContext<'_, R, FrameSnapshot>) {
@@ -30,12 +39,36 @@ impl EnvironmentFeature {
 
         let image = context.image_scope.get_physical(self.target);
 
+        let timestamps = context.buffer_slice_scope.get_physical(self.timestamps);
+
+        if let Some(written_timestamps) = context.readback_scope.get::<EnvironmentTimestamps>(self.timestamps) {
+            let start = context.timeline_scope.milliseconds(written_timestamps.start.value);
+            let end = context.timeline_scope.milliseconds(written_timestamps.end.value);
+
+            context.metric_scope.push(MetricNode::Timestamp {
+                name: "gpu time".into(),
+                value: end - start,
+            });
+        }
+
+        timestamps.reserve(size_of::<EnvironmentTimestamps>() as u64);
+
+        context.readback_scope.bind(self.timestamps, timestamps);
+
         let attachment = ColorAttachment {
             image,
             mip: 0,
             load: LoadOp::Clear(color),
             store: StoreOp::Store,
         };
+
+        context.timeline_scope.write::<EnvironmentTimestamps>(
+            context.command_buffer,
+            TimestampStage::Top,
+            timestamps.buffer(),
+            timestamps.offset(),
+            |timestamps| &timestamps.start,
+        );
 
         let mut pass_scope = context.metric_scope.open_scope("clear pass");
         let stopwatch = Stopwatch::start();
@@ -51,6 +84,14 @@ impl EnvironmentFeature {
             name: "execute".into(),
             range: execute,
         });
+
+        context.timeline_scope.write::<EnvironmentTimestamps>(
+            context.command_buffer,
+            TimestampStage::Bottom,
+            timestamps.buffer(),
+            timestamps.offset(),
+            |timestamps| &timestamps.end,
+        );
     }
 }
 

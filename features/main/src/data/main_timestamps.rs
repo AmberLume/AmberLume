@@ -5,4 +5,5 @@ use rhi::TimestampField;
 #[derive(Pod, Zeroable, Copy, Clone)]
 pub(crate) struct MainTimestamps {
     pub start: TimestampField,
+    pub end: TimestampField,
 }

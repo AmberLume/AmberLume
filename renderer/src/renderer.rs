@@ -272,7 +272,10 @@ impl<R: Rhi> Renderer<R> {
         };
 
         graph.add(FrameStagingFeature::create(depth, camera, scene));
-        graph.add(EnvironmentFeature::create(target));
+
+        let environment = EnvironmentFeature::create(graph, target);
+
+        graph.add(environment);
 
         if physical_device.supports_draw_indirect_count() {
             let entity_commands = EntityCommandsFeature::<R>::create(
@@ -311,8 +314,9 @@ impl<R: Rhi> Renderer<R> {
             graph.add(bucket_commands)
         }
 
-        graph.add(DepthPrepassFeature::<R>::create(
+        let depth_prepass = DepthPrepassFeature::<R>::create(
             device,
+            graph,
             &settings.formats,
             reader,
             depth,
@@ -321,7 +325,9 @@ impl<R: Rhi> Renderer<R> {
             positions,
             indices,
             draw_list,
-        )?);
+        )?;
+
+        graph.add(depth_prepass);
 
         let main = MainFeature::<R>::create(
             device,
