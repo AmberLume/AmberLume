@@ -1,0 +1,18 @@
+[package]
+name = "cascade_shadows_feature"
+version = "0.0.1"
+edition = "2024"
+
+[dependencies]
+logger = { path = "../../logger" }
+metric_store = { path = "../../metric_store" }
+render = { path = "../../render" }
+render_graph = { path = "../../render_graph" }
+resources = { path = "../../resources" }
+rhi = { path = "../../rhi" }
+utils = { path = "../../utils" }
+anyhow = { workspace = true }
+bytemuck = { workspace = true }
+
+[lib]
+path = "src/lib.rs"

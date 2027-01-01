@@ -1,5 +1,6 @@
 use crate::samplers::samplers::Samplers;
 use anyhow::{Error, Result, anyhow};
+use cascade_shadows_feature::DepthReduceFeature;
 use culling_feature::{BucketCommandsFeature, EntityCommandsFeature};
 use depth_prepass_feature::DepthPrepassFeature;
 use environment_feature::EnvironmentFeature;
@@ -241,7 +242,7 @@ impl<R: Rhi> Renderer<R> {
                     depth_attachment: true,
                     copy_destination: false,
                     upload: false,
-                    sampled: false,
+                    sampled: true,
                     storage: false,
                 },
                 mip_levels: 1,
@@ -264,6 +265,7 @@ impl<R: Rhi> Renderer<R> {
         let commands = graph.buffer_slice_scope().get_gpu_only_placeholder("commands");
         let draw_count = graph.buffer_slice_scope().get_gpu_only_placeholder("draw count");
         let draw_submeshes = graph.buffer_slice_scope().get_gpu_only_placeholder("draw submeshes");
+        let depth_reduce_result = graph.buffer_slice_scope().get_gpu_only_placeholder("depth reduce result");
 
         let draw_list = DrawList {
             commands,
@@ -328,6 +330,10 @@ impl<R: Rhi> Renderer<R> {
         )?;
 
         graph.add(depth_prepass);
+
+        let depth_reduce = DepthReduceFeature::<R>::create(device, graph, reader, depth, depth_reduce_result)?;
+
+        graph.add(depth_reduce);
 
         let main = MainFeature::<R>::create(
             device,
