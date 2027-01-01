@@ -170,7 +170,7 @@ impl<R: Rhi> Feature<R, FrameSnapshot> for BucketCommandsFeature<R> {
 
         let view = CullingView::create(view_projection(
             &context.snapshot.snapshot.camera,
-            depth.size(),
+            depth.image().size(),
         ));
 
         let culling_view = context.buffer_slice_scope.get_physical(self.culling_view);

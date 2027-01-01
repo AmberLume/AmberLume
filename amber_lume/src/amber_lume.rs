@@ -51,7 +51,7 @@ use crate::world::unique::user_input_unique::UserInputUnique;
 use crate::world::unique::world_time_unique::WorldTimeUnique;
 use crate::rhi::rhi_settings::rhi_settings;
 use renderer::Renderer;
-use render_graph::GraphSettings;
+use render_graph::{GraphSettings, ImageCounts};
 use render::{FrameSnapshot, PresentMode, Render, RenderFormats, RenderSettings};
 use metric_store::MetricStore;
 use resource_buffers::ResourceBufferLimits;
@@ -119,11 +119,17 @@ impl AmberLume {
         let deferred_destroy = Arc::new(DeferredDestroy::new(limits.render.frames_in_flight, frame_counter.clone()));
         let input = Some(InputHandler::new());
 
+        let image_counts = ImageCounts {
+            textures: limits.render.resource_limits.max_texture_descriptors,
+            sampled: limits.render.resource_limits.max_graph_texture_descriptors,
+            storage: limits.render.resource_limits.max_storage_image_descriptors,
+        };
         let rhi_settings = rhi_settings(
             &layers,
             &validation_features,
             limits.render.frames_in_flight,
             limits.render.staging_size,
+            image_counts,
         );
         let graph_settings = GraphSettings {
             initial_cpu_to_gpu_heap_size: 4 * 1024 * 1024,
@@ -155,6 +161,7 @@ impl AmberLume {
             rhi: rhi_settings,
             graph: graph_settings,
             limits: resource_buffer_limits,
+            images: image_counts,
             formats: render_formats,
         };
 
@@ -260,7 +267,6 @@ impl AmberLume {
                 let (renderer, meshes, materials, textures) = Self::create_vulkan_render(
                     render_settings,
                     resource_reader,
-                    limits.render.resource_limits.max_texture_descriptors,
                 )?;
 
                 (Some(renderer), Some(meshes), Some(materials), Some(textures))
@@ -326,7 +332,6 @@ impl AmberLume {
     fn create_vulkan_render(
         render_settings: RenderSettings,
         resource_reader: Arc<dyn ResourceReader>,
-        max_textures: u32,
     ) -> Result<(Box<dyn Render>, Original<Store>, Original<Store>, Original<Store>)> {
         let meshes = rollback!(
             Original::create(Store::create(Mesh::DEFAULT_INDEX + 1, render_settings.limits.meshes - 1)),
@@ -337,7 +342,7 @@ impl AmberLume {
             materials.unwrap().destroy()
         );
         let textures = rollback!(
-            Original::create(Store::create(0, max_textures)),
+            Original::create(Store::create(0, render_settings.images.textures)),
             textures.unwrap().destroy()
         );
 

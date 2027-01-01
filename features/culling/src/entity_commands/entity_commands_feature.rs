@@ -102,7 +102,7 @@ impl<R: Rhi> Feature<R, FrameSnapshot> for EntityCommandsFeature<R> {
 
         let depth = context.image_scope.get_physical(self.depth);
 
-        let view = CullingView::create(view_projection(&context.snapshot.snapshot.camera, depth.size()));
+        let view = CullingView::create(view_projection(&context.snapshot.snapshot.camera, depth.image().size()));
 
         let culling_view = context.buffer_slice_scope.get_physical(self.culling_view);
         let entities = context.buffer_slice_scope.get_physical(self.entities);

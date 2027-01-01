@@ -143,7 +143,7 @@ impl<R: Rhi> Feature<R, FrameSnapshot> for MainFeature<R> {
     fn execute(&mut self, context: &mut FeatureContext<'_, R, FrameSnapshot>) -> Result<()> {
         let target = context.image_scope.get_physical(self.target);
         let depth = context.image_scope.get_physical(self.depth);
-        let size = target.size();
+        let size = target.image().size();
 
         let camera = context.buffer_slice_scope.get_physical(self.camera);
         let scene = context.buffer_slice_scope.get_physical(self.scene);
@@ -209,14 +209,14 @@ impl<R: Rhi> Feature<R, FrameSnapshot> for MainFeature<R> {
         };
 
         let colors = [ColorAttachment {
-            image: target,
+            image: target.image(),
             mip: 0,
             load: LoadOp::Load,
             store: StoreOp::Store,
         }];
 
         let depth = DepthAttachment {
-            image: depth,
+            image: depth.image(),
             load: LoadOp::Load,
             store: StoreOp::DontCare,
         };

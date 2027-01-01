@@ -11,7 +11,7 @@ The frame as a sequence of features. The graph keeps the features in the order t
 - **A feature is a block of work, not a pass.** Environment, shadows, culling: each holds its own state and logic and decides every frame what to run. Some never draw.
 - **No nodes and no list of them.** A step of a feature is its private method; `execute` calls the steps needed this frame. Nothing is sorted, so nothing is collected: the order of the frame is the order of the calls.
 - **A feature is on when it is added.** The renderer builds the graph once with the features it needs; there is no `is_enabled`. A feature with nothing to do this frame (bloom at zero) calls nothing, and the graph is not rebuilt.
-- **Images come by handle, as in the legacy graph.** The graph's image scope, reached with `image_scope()`, gives a `VirtualImage` for a placeholder or for an image it creates from a description, and keeps the physical image under it. Whoever got the handle passes it to the features that use it; an imported image is bound every frame. A feature gets the physical image with `get_physical`.
+- **Images come by handle, as in the legacy graph.** The graph's image scope, reached with `image_scope()`, gives a `VirtualImage` for a placeholder or for an image it creates from a description, and keeps the physical image under it. Whoever got the handle passes it to the features that use it; an imported image is bound every frame. A feature gets the image's record with `get_physical`, an `ImageResource`, and everything about the image comes from it, as a slice's buffer and place come from its `BufferSlice`. An image a shader reads or writes is found there by its place in the bindless set, and those places are the ways the image is seen, so they lie with the image: a blueprint whose usage says `sampled` takes one place among the sampled images, for the whole image, and one that says `storage` takes a place among the storage images per mip. Places are taken only for what the usage asks. A feature asks the record for the image of the RHI with `image()` and for its places with `sampled()` and `storage(mip)`, and sends the places to its shader in the push constants.
 - **Data comes by slice.** A buffer of the RHI is one buffer with no offset; the graph hands out slices of buffers: the whole of an imported buffer, a piece of the CPU-to-GPU heap the CPU writes, or a piece of the GPU-only heap the GPU writes, the same `BufferSlice` for all. The buffer slice scope, reached with `buffer_slice_scope()`, gives a `VirtualSlice` for each; a feature gets the slice with `get_physical` and writes its data into it, or reserves it for the GPU. The graph keeps the memory and the handles; the copy is the slice's and the RHI's.
 - **The graph does not know Vulkan.** It is generic over `R: Rhi` to hand the RHI's parts to the features; the backend is picked once, by the renderer, and every call is static.
 - **The graph measures every feature.** `execute` gets a scope of [`metric_store`](../metric_store/README.md) and, for each feature, opens a scope in it named by the feature's `name()`, starts a `Stopwatch`, runs the feature, stops the stopwatch and pushes the time into that scope as `execute`. The feature's scope goes to it in the context as `metric_scope`.
@@ -28,7 +28,7 @@ The frame as a sequence of features. The graph keeps the features in the order t
 ## How
 
 ```rust
-let mut graph = Graph::<VulkanRhi, FrameSnapshot>::create(&device, frames_in_flight, GraphSettings { initial_cpu_to_gpu_heap_size, initial_gpu_only_heap_size, initial_gpu_to_cpu_heap_size })?;
+let mut graph = Graph::<VulkanRhi, FrameSnapshot>::create(&device, &bindless, frames_in_flight, GraphSettings { initial_cpu_to_gpu_heap_size, initial_gpu_only_heap_size, initial_gpu_to_cpu_heap_size }, ImageCounts { textures, sampled, storage })?;
 let target_image = graph.image_scope().get_placeholder("target");
 let main_image = graph.image_scope().create_from_description("main", blueprint);
 let parameters = graph.buffer_slice_scope().get_cpu_to_gpu_placeholder("parameters");
@@ -47,7 +47,8 @@ graph.destroy();
 Inside a feature:
 
 ```rust
-let image = context.image_scope.get_physical(self.target);
+let target = context.image_scope.get_physical(self.target);
+let image = target.image();
 let parameters = context.buffer_slice_scope.get_physical(self.parameters);
 parameters.write(&[values]);
 
@@ -124,10 +125,12 @@ context.timeline_scope.write::<MainTimestamps>(
 |---|---|
 | `Graph<R, S>` | The features in the order they were added, the image scope and the buffer slice scope |
 | `GraphSettings` | `initial_cpu_to_gpu_heap_size`: the size of each buffer of the CPU-to-GPU heap; `initial_gpu_only_heap_size`: the size of each buffer of the GPU-only heap; `initial_gpu_to_cpu_heap_size`: the size of each buffer of the GPU-to-CPU heap |
+| `ImageCounts` | How many images the engine has, in the order of their places in the bindless set: `textures`, the textures of the store, first among the sampled images; `sampled`, the images of the graph a shader samples, after them; `storage`, the images of the graph a shader writes. The graph is handed the whole object and counts its own places from it |
 | `Feature<R, S>` | `name()`: the name of its metric scope, `… feature`; `execute(&mut self, context)` every frame; `destroy(self: Box<Self>)` once |
 | `FeatureContext<'frame, R, S>` | One feature's run in one frame, made by `execute` for each feature: the command buffer, both scopes, the readback scope and the timeline scope it was handed, the snapshot of type `S`, the feature's `metric_scope` |
 | `ReadbackScope<R>` | The places of slices by handle, a map per frame slot, and a duplicate of the heap they lie in: `create(frames_in_flight, heap)`, `begin_frame`, `get`, which reads the record at the place the slot's map holds, `bind`, which writes the new place over it, `destroy` |
 | `ImageScope<R>` | The images by handle, as the legacy scope: `get_placeholder`, `create_from_description`, `bind`, `set_target_size`, `get_physical` |
+| `ImageResource<R>` | One image of the scope, what `get_physical` gives: `image()`, the image of the RHI; `sampled()`, its place among the sampled images of the bindless set; `storage(mip)`, the place of a mip among the storage images |
 | `ImageBlueprint` | An image the scope creates: its size, format, usage, mip levels and layers |
 | `ImageSize` | `Target { pow }`: the target's size shifted right by `pow` (half, quarter); `Absolute { extent }`: a fixed size (shadow cascades) |
 | `VirtualImage` | The handle of an image |
@@ -146,7 +149,10 @@ context.timeline_scope.write::<MainTimestamps>(
 - `bind(handle, duplicate)` puts the duplicate into an imported image. Binding a transient image panics: its image is the scope's.
 - The scope creates its images in `set_target_size`, which the renderer calls every frame with the target's size. It goes over the transient images: one with no image, or whose size is not its blueprint's size for this target, is made again. No last size is kept: the image's own size is compared, so an absolute image is made once and a failed one is tried again the next frame. The old image is destroyed at once: the size changes only after a swapchain rebuild, which has waited for the queue to be idle.
 - Creating an image takes a duplicate of the device, so the scope keeps one, taken in `Graph::create`.
-- `get_physical` gives a reference to the physical image; an image with none panics with its label.
+- The scope hands out the places of its images in the bindless set. It is handed the `ImageCounts` of the engine whole, through `Graph::create`, and counts its two runs from them in order: the sampled ones begin at the offset `textures`, the count of the places before them, and count `sampled`; the storage ones begin at zero and count `storage`. A counter goes over each run. Nothing is given back: an image of the graph lives as long as the graph.
+- `create_from_description` takes the places the blueprint's usage asks for: one sampled place for the whole image when it says `sampled`, a storage place per mip when it says `storage`. The `ImageResource` keeps them: `sampled`, an `Option`, and `storage`, a list by mip. Running out of places panics with the image's label. An imported image takes none: no shader reads one yet.
+- The descriptors are written where a physical image appears: right after `set_target_size` creates one, with `bind_sampled` and `bind_storage` of the bindless set, so an image made again lands in the same places. The scope keeps a duplicate of the bindless set for that, taken in `Graph::create`.
+- `get_physical` gives a reference to the image's record itself, as the buffer slice scope gives the slice. The record answers for the image: `image()` gives the image of the RHI, and a record with none in this frame panics with its label; `sampled()` gives the sampled place and `storage(mip)` the storage place of a mip, and an image without one panics with its label. The places are not asked from the scope apart from the image.
 - An imported image is bound for one `execute`: at its end `release` clears the image of every `Imported` one, dropping the duplicates, so the owner can destroy or rebuild the image between frames (the swapchain does on resize). Transient images keep theirs.
 - A pool by label, to keep the images across a rebuild of the graph, comes with the rebuild.
 

@@ -111,7 +111,7 @@ impl<R: Rhi> Renderer<R> {
         );
 
         let mut graph = rollback!(
-            Graph::create(&device, settings.rhi.frames_in_flight, settings.graph)?,
+            Graph::create(&device, &bindless, settings.rhi.frames_in_flight, settings.graph, settings.images)?,
             graph.destroy()
         );
 

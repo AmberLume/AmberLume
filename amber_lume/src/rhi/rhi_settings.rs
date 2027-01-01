@@ -1,4 +1,5 @@
 use gpu::{ValidationFeatures, VulkanLayer};
+use render_graph::ImageCounts;
 use rhi::{BindlessLimits, RhiSettings, Validation};
 
 pub fn rhi_settings(
@@ -6,6 +7,7 @@ pub fn rhi_settings(
     validation_features: &[ValidationFeatures],
     frames_in_flight: u32,
     staging_size: u64,
+    image_counts: ImageCounts,
 ) -> RhiSettings {
     let validation = Validation {
         api: layers.contains(&VulkanLayer::Validation),
@@ -16,8 +18,8 @@ pub fn rhi_settings(
 
     let bindless = BindlessLimits {
         samplers: 64,
-        sampled_images: 4096,
-        storage_images: 512,
+        sampled_images: image_counts.textures + image_counts.sampled,
+        storage_images: image_counts.storage,
     };
 
     RhiSettings {

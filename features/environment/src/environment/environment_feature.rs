@@ -37,7 +37,7 @@ impl EnvironmentFeature {
             alpha: 1.0,
         };
 
-        let image = context.image_scope.get_physical(self.target);
+        let image = context.image_scope.get_physical(self.target).image();
 
         let timestamps = context.buffer_slice_scope.get_physical(self.timestamps);
 

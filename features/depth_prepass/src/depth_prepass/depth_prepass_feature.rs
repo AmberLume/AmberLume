@@ -105,7 +105,7 @@ impl<R: Rhi> Feature<R, FrameSnapshot> for DepthPrepassFeature<R> {
 
     fn execute(&mut self, context: &mut FeatureContext<'_, R, FrameSnapshot>) -> Result<()> {
         let depth = context.image_scope.get_physical(self.depth);
-        let size = depth.size();
+        let size = depth.image().size();
 
         let camera = context.buffer_slice_scope.get_physical(self.camera);
         let entities = context.buffer_slice_scope.get_physical(self.entities);
@@ -137,7 +137,7 @@ impl<R: Rhi> Feature<R, FrameSnapshot> for DepthPrepassFeature<R> {
         };
 
         let depth = DepthAttachment {
-            image: depth,
+            image: depth.image(),
             load: LoadOp::Clear(0.0),
             store: StoreOp::Store,
         };

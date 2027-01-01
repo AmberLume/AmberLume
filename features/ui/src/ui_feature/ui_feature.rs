@@ -165,7 +165,7 @@ impl<R: Rhi> Feature<R, FrameSnapshot> for UiFeature<R> {
             .collect::<Vec<_>>();
 
         let target = context.image_scope.get_physical(self.target);
-        let size = target.size();
+        let size = target.image().size();
 
         let vertices = context.buffer_slice_scope.get_physical(self.vertices);
         let indices = context.buffer_slice_scope.get_physical(self.indices);
@@ -185,7 +185,7 @@ impl<R: Rhi> Feature<R, FrameSnapshot> for UiFeature<R> {
         };
 
         let colors = [ColorAttachment {
-            image: target,
+            image: target.image(),
             mip: 0,
             load: LoadOp::Load,
             store: StoreOp::Store,
