@@ -5,7 +5,7 @@ use crate::resource_manifest::shaders;
 use anyhow::Result;
 use logger::info;
 use metric_store::MetricNode;
-use render::FrameSnapshot;
+use render::{FrameSnapshot, ShadowSettings};
 use render_graph::{Feature, FeatureContext, Graph, VirtualImage, VirtualSlice};
 use resources::ResourceReader;
 use rhi::{
@@ -19,6 +19,8 @@ const GROUP_SIZE: u32 = 16;
 pub struct DepthReduceFeature<R: Rhi> {
     pipeline: R::ComputePipeline,
 
+    settings: ShadowSettings,
+
     depth: VirtualImage,
 
     result: VirtualSlice,
@@ -29,6 +31,7 @@ impl<R: Rhi> DepthReduceFeature<R> {
     pub fn create(
         device: &Original<R::Device>,
         render_graph: &mut Graph<R, FrameSnapshot>,
+        settings: &ShadowSettings,
         reader: &dyn ResourceReader,
         depth: VirtualImage,
         result: VirtualSlice,
@@ -48,6 +51,8 @@ impl<R: Rhi> DepthReduceFeature<R> {
 
         Ok(Self {
             pipeline,
+
+            settings: *settings,
 
             depth,
 
@@ -71,7 +76,7 @@ impl<R: Rhi> Feature<R, FrameSnapshot> for DepthReduceFeature<R> {
 
         let written_timestamps = context.readback_scope.get::<DepthReduceTimestamps>(self.timestamps);
 
-        let stride = 1;
+        let stride = self.settings.z_far_sample_stride;
 
         result.reserve(size_of::<DepthReduceResult>() as u64);
         timestamps.reserve(size_of::<DepthReduceTimestamps>() as u64);

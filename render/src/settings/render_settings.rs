@@ -1,5 +1,6 @@
 use crate::settings::present_mode::PresentMode;
 use crate::settings::render_formats::RenderFormats;
+use crate::settings::shadow_settings::ShadowSettings;
 use render_graph::{GraphSettings, ImageCounts};
 use resource_buffers::ResourceBufferLimits;
 use rhi::RhiSettings;
@@ -19,4 +20,5 @@ pub struct RenderSettings {
     pub limits: ResourceBufferLimits,
     pub images: ImageCounts,
     pub formats: RenderFormats,
+    pub shadows: ShadowSettings,
 }

@@ -9,6 +9,7 @@ pub use render::Render;
 pub use settings::present_mode::PresentMode;
 pub use settings::render_formats::RenderFormats;
 pub use settings::render_settings::RenderSettings;
+pub use settings::shadow_settings::ShadowSettings;
 pub use ui::clip_area::ClipArea;
 pub use ui::ui_draw_call::UiDrawCall;
 pub use ui::ui_frame::UiFrame;

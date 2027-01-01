@@ -456,7 +456,9 @@ version = "0.0.1"
 dependencies = [
  "anyhow",
  "bytemuck",
+ "gpu_layout",
  "logger",
+ "math",
  "metric_store",
  "render",
  "render_graph",

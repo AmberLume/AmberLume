@@ -52,7 +52,7 @@ use crate::world::unique::world_time_unique::WorldTimeUnique;
 use crate::rhi::rhi_settings::rhi_settings;
 use renderer::Renderer;
 use render_graph::{GraphSettings, ImageCounts};
-use render::{FrameSnapshot, PresentMode, Render, RenderFormats, RenderSettings};
+use render::{FrameSnapshot, PresentMode, Render, RenderFormats, RenderSettings, ShadowSettings};
 use metric_store::MetricStore;
 use resource_buffers::ResourceBufferLimits;
 use rhi::Format;
@@ -149,6 +149,17 @@ impl AmberLume {
             target: Format::Bgra8UnormSrgb,
             depth: Format::D32Float,
         };
+        let shadow_settings = ShadowSettings {
+            cascade_count: limits.render.shadow_map_limits.cascade_count,
+            max_distance: limits.render.shadow_map_limits.max_distance,
+
+            resolution: limits.render.shadow_map_limits.resolution,
+
+            split_lambda: limits.render.shadow_map_limits.split_lambda,
+            shadow_caster_extension: limits.render.shadow_map_limits.shadow_caster_extension,
+
+            z_far_sample_stride: limits.render.shadow_map_limits.z_far_sample_stride,
+        };
         let render_settings = RenderSettings {
             present_mode: PresentMode::Fifo,
             hdr: false,
@@ -163,6 +174,7 @@ impl AmberLume {
             limits: resource_buffer_limits,
             images: image_counts,
             formats: render_formats,
+            shadows: shadow_settings,
         };
 
         let context_profile = ContextProfile::from(display_handle, layers, validation_features)?;

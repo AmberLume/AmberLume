@@ -1,6 +1,6 @@
 use crate::samplers::samplers::Samplers;
 use anyhow::{Error, Result, anyhow};
-use cascade_shadows_feature::DepthReduceFeature;
+use cascade_shadows_feature::{CascadeComputeFeature, DepthReduceFeature};
 use culling_feature::{BucketCommandsFeature, EntityCommandsFeature};
 use depth_prepass_feature::DepthPrepassFeature;
 use environment_feature::EnvironmentFeature;
@@ -266,6 +266,8 @@ impl<R: Rhi> Renderer<R> {
         let draw_count = graph.buffer_slice_scope().get_gpu_only_placeholder("draw count");
         let draw_submeshes = graph.buffer_slice_scope().get_gpu_only_placeholder("draw submeshes");
         let depth_reduce_result = graph.buffer_slice_scope().get_gpu_only_placeholder("depth reduce result");
+        let cascade_culling_views = graph.buffer_slice_scope().get_gpu_only_placeholder("cascade culling views");
+        let shadow_cascades = graph.buffer_slice_scope().get_gpu_only_placeholder("shadow cascades");
 
         let draw_list = DrawList {
             commands,
@@ -331,9 +333,30 @@ impl<R: Rhi> Renderer<R> {
 
         graph.add(depth_prepass);
 
-        let depth_reduce = DepthReduceFeature::<R>::create(device, graph, reader, depth, depth_reduce_result)?;
+        let depth_reduce = DepthReduceFeature::<R>::create(
+            device,
+            graph,
+            &settings.shadows,
+            reader,
+            depth,
+            depth_reduce_result,
+        )?;
 
         graph.add(depth_reduce);
+
+        let cascade_compute = CascadeComputeFeature::<R>::create(
+            device,
+            graph,
+            &settings.shadows,
+            reader,
+            scene,
+            camera,
+            depth_reduce_result,
+            cascade_culling_views,
+            shadow_cascades,
+        )?;
+
+        graph.add(cascade_compute);
 
         let main = MainFeature::<R>::create(
             device,

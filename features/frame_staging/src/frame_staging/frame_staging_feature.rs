@@ -33,7 +33,12 @@ impl<R: Rhi> Feature<R, FrameSnapshot> for FrameStagingFeature {
         let camera = context.buffer_slice_scope.get_physical(self.camera);
         let scene = context.buffer_slice_scope.get_physical(self.scene);
 
-        let camera_record = Camera::create(view_projection(&snapshot.camera, depth.image().size()), snapshot.camera.position);
+        let camera_record = Camera::create(
+            view_projection(&snapshot.camera, depth.image().size()),
+            snapshot.camera.position,
+            snapshot.camera.near,
+            snapshot.camera.far,
+        );
         let scene_record = Scene::create(
             snapshot.global_shadows_direction,
             snapshot.global_shadows_color,
