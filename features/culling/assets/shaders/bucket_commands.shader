@@ -11,6 +11,7 @@ void count_instances(uint3 id : SV_DispatchThreadID) {
         return;
     }
 
+    CullingView view = push_constants.views.value[push_constants.view_index];
     Entity entity = push_constants.entities.value[id.x];
     Mesh mesh = push_constants.meshes.value[entity.mesh_index];
 
@@ -28,9 +29,7 @@ void count_instances(uint3 id : SV_DispatchThreadID) {
         float3 world_max;
         transform_aabb(entity.transform, bounds.min, bounds.max, world_min, world_max);
 
-        uint view_mask = visible_views(push_constants.views.value, push_constants.view_count, world_min, world_max);
-
-        if (view_mask == 0) {
+        if (!is_visible(view, world_min, world_max)) {
             InterlockedAdd(push_constants.metrics.value.culled, 1);
 
             continue;
@@ -52,7 +51,6 @@ void count_instances(uint3 id : SV_DispatchThreadID) {
         visible_submesh.entity_index = id.x;
         visible_submesh.submesh_index = slot;
         visible_submesh.index_in_slot = index_in_slot;
-        visible_submesh.view_mask = view_mask;
 
         push_constants.visible_submeshes.value[visible_index] = visible_submesh;
     }
@@ -99,7 +97,6 @@ void write_draw_submeshes(uint3 id : SV_DispatchThreadID) {
     DrawSubmesh draw_submesh;
     draw_submesh.entity_index = visible_submesh.entity_index;
     draw_submesh.submesh_index = visible_submesh.submesh_index;
-    draw_submesh.view_mask = visible_submesh.view_mask;
 
     uint position = push_constants.commands.value[visible_submesh.submesh_index].first_instance + visible_submesh.index_in_slot;
 

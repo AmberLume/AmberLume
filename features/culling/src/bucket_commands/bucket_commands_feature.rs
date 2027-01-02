@@ -27,7 +27,7 @@ pub struct BucketCommandsFeature<R: Rhi> {
     compute_group_size: u32,
     command_count: u32,
     draws: u32,
-    view_count: u32,
+    view_index: u32,
 
     views: VirtualSlice,
     entities: VirtualSlice,
@@ -51,7 +51,7 @@ impl<R: Rhi> BucketCommandsFeature<R> {
         compute_group_size: u32,
         command_count: u32,
         draws: u32,
-        view_count: u32,
+        view_index: u32,
         reader: &dyn ResourceReader,
         views: VirtualSlice,
         entities: VirtualSlice,
@@ -133,7 +133,7 @@ impl<R: Rhi> BucketCommandsFeature<R> {
             compute_group_size,
             command_count,
             draws,
-            view_count,
+            view_index,
 
             views,
             entities,
@@ -238,7 +238,7 @@ impl<R: Rhi> Feature<R, FrameSnapshot> for BucketCommandsFeature<R> {
             draw_submeshes,
             metrics,
 
-            view_count: self.view_count,
+            view_index: self.view_index,
             entity_count,
             command_count: self.command_count,
             draw_capacity: self.draws,

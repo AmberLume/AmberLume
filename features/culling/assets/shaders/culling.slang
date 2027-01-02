@@ -4,7 +4,6 @@ struct VisibleSubmesh {
     uint entity_index;
     uint submesh_index;
     uint index_in_slot;
-    uint view_mask;
 };
 
 struct CullingMetrics {
@@ -37,16 +36,4 @@ bool is_visible(CullingView view, float3 bounds_min, float3 bounds_max) {
         }
     }
     return true;
-}
-
-uint visible_views(Ptr<CullingView, Access.Read> views, uint view_count, float3 bounds_min, float3 bounds_max) {
-    uint view_mask = 0;
-
-    for (uint view = 0; view < view_count; view++) {
-        if (is_visible(views[view], bounds_min, bounds_max)) {
-            view_mask |= (1u << view);
-        }
-    }
-
-    return view_mask;
 }

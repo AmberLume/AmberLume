@@ -10,6 +10,6 @@ pub(crate) fn vulkan_aspect(format: Format) -> ImageAspectFlags {
         | Format::Bc7Srgb
         | Format::Astc4x4Unorm
         | Format::Astc4x4Srgb => ImageAspectFlags::COLOR,
-        Format::D32Float => ImageAspectFlags::DEPTH,
+        Format::D16Unorm | Format::D32Float => ImageAspectFlags::DEPTH,
     }
 }

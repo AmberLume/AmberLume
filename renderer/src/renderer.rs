@@ -1,6 +1,6 @@
 use crate::samplers::samplers::Samplers;
 use anyhow::{Error, Result, anyhow};
-use cascade_shadows_feature::{CascadeComputeFeature, DepthReduceFeature};
+use cascade_shadows_feature::{CascadeComputeFeature, CascadeShadowsFeature, DepthReduceFeature};
 use culling_feature::{BucketCommandsFeature, EntityCommandsFeature};
 use depth_prepass_feature::DepthPrepassFeature;
 use environment_feature::EnvironmentFeature;
@@ -249,6 +249,28 @@ impl<R: Rhi> Renderer<R> {
                 array_layers: 1,
             },
         );
+        let shadow_map_blueprint = ImageBlueprint {
+            size: ImageSize::Absolute {
+                extent: Extent2D {
+                    width: settings.shadows.resolution,
+                    height: settings.shadows.resolution,
+                },
+            },
+            format: settings.formats.shadow_map,
+            usage: ImageUsage {
+                color_attachment: false,
+                depth_attachment: true,
+                copy_destination: false,
+                upload: false,
+                sampled: false,
+                storage: false,
+            },
+            mip_levels: 1,
+            array_layers: 1,
+        };
+        let shadow_maps = (0..settings.shadows.cascade_count)
+            .map(|_| graph.image_scope().create_from_description("shadow map", shadow_map_blueprint))
+            .collect::<Vec<_>>();
 
         let mesh_table = graph.buffer_slice_scope().import("meshes", resource_buffers.meshes.duplicate("graph"));
         let submeshes = graph.buffer_slice_scope().import("submeshes", resource_buffers.submeshes.duplicate("graph"));
@@ -269,20 +291,25 @@ impl<R: Rhi> Renderer<R> {
         let depth_reduce_result = graph.buffer_slice_scope().get_gpu_only_placeholder("depth reduce result");
         let cascade_culling_views = graph.buffer_slice_scope().get_gpu_only_placeholder("cascade culling views");
         let shadow_cascades = graph.buffer_slice_scope().get_gpu_only_placeholder("shadow cascades");
-        let shadow_commands = graph.buffer_slice_scope().get_gpu_only_placeholder("shadow commands");
-        let shadow_draw_count = graph.buffer_slice_scope().get_gpu_only_placeholder("shadow draw count");
-        let shadow_draw_submeshes = graph.buffer_slice_scope().get_gpu_only_placeholder("shadow draw submeshes");
 
         let draw_list = DrawList {
             commands,
             draw_count,
             draw_submeshes,
         };
-        let shadow_draw_list = DrawList {
-            commands: shadow_commands,
-            draw_count: shadow_draw_count,
-            draw_submeshes: shadow_draw_submeshes,
-        };
+        let shadow_draw_lists = (0..settings.shadows.cascade_count)
+            .map(|_| {
+                let commands = graph.buffer_slice_scope().get_gpu_only_placeholder("shadow commands");
+                let draw_count = graph.buffer_slice_scope().get_gpu_only_placeholder("shadow draw count");
+                let draw_submeshes = graph.buffer_slice_scope().get_gpu_only_placeholder("shadow draw submeshes");
+
+                DrawList {
+                    commands,
+                    draw_count,
+                    draw_submeshes,
+                }
+            })
+            .collect::<Vec<_>>();
 
         graph.add(FrameStagingFeature::create(depth, camera, scene, entities, camera_culling_view));
 
@@ -297,7 +324,7 @@ impl<R: Rhi> Renderer<R> {
                 "camera commands feature",
                 settings.compute_group_size,
                 settings.draws,
-                1,
+                0,
                 reader,
                 camera_culling_view,
                 entities,
@@ -317,7 +344,7 @@ impl<R: Rhi> Renderer<R> {
                 settings.compute_group_size,
                 settings.limits.submeshes,
                 settings.draws,
-                1,
+                0,
                 reader,
                 camera_culling_view,
                 entities,
@@ -371,46 +398,63 @@ impl<R: Rhi> Renderer<R> {
 
         graph.add(cascade_compute);
 
-        if physical_device.supports_draw_indirect_count() {
-            let cascade_commands = EntityCommandsFeature::<R>::create(
-                device,
-                graph,
-                "cascade commands feature",
-                settings.compute_group_size,
-                settings.draws,
-                settings.shadows.cascade_count,
-                reader,
-                cascade_culling_views,
-                entities,
-                mesh_table,
-                submeshes,
-                submesh_bounds,
-                materials,
-                shadow_draw_list,
-            )?;
+        for (cascade_index, shadow_draw_list) in shadow_draw_lists.iter().enumerate() {
+            if physical_device.supports_draw_indirect_count() {
+                let cascade_commands = EntityCommandsFeature::<R>::create(
+                    device,
+                    graph,
+                    "cascade commands feature",
+                    settings.compute_group_size,
+                    settings.draws,
+                    cascade_index as u32,
+                    reader,
+                    cascade_culling_views,
+                    entities,
+                    mesh_table,
+                    submeshes,
+                    submesh_bounds,
+                    materials,
+                    *shadow_draw_list,
+                )?;
 
-            graph.add(cascade_commands)
-        } else {
-            let cascade_commands = BucketCommandsFeature::<R>::create(
-                device,
-                graph,
-                "cascade commands feature",
-                settings.compute_group_size,
-                settings.limits.submeshes,
-                settings.draws,
-                settings.shadows.cascade_count,
-                reader,
-                cascade_culling_views,
-                entities,
-                mesh_table,
-                submeshes,
-                submesh_bounds,
-                materials,
-                shadow_draw_list,
-            )?;
+                graph.add(cascade_commands)
+            } else {
+                let cascade_commands = BucketCommandsFeature::<R>::create(
+                    device,
+                    graph,
+                    "cascade commands feature",
+                    settings.compute_group_size,
+                    settings.limits.submeshes,
+                    settings.draws,
+                    cascade_index as u32,
+                    reader,
+                    cascade_culling_views,
+                    entities,
+                    mesh_table,
+                    submeshes,
+                    submesh_bounds,
+                    materials,
+                    *shadow_draw_list,
+                )?;
 
-            graph.add(cascade_commands)
+                graph.add(cascade_commands)
+            }
         }
+
+        let cascade_shadows = CascadeShadowsFeature::<R>::create(
+            device,
+            graph,
+            &settings.formats,
+            reader,
+            shadow_maps,
+            entities,
+            positions,
+            indices,
+            shadow_cascades,
+            shadow_draw_lists,
+        )?;
+
+        graph.add(cascade_shadows);
 
         let main = MainFeature::<R>::create(
             device,

@@ -50,6 +50,7 @@ use crate::terrain::terrain::Terrain;
 use crate::world::unique::user_input_unique::UserInputUnique;
 use crate::world::unique::world_time_unique::WorldTimeUnique;
 use crate::rhi::rhi_settings::rhi_settings;
+use crate::rhi::shadow_map_format::shadow_map_format;
 use renderer::Renderer;
 use render_graph::{GraphSettings, ImageCounts};
 use render::{FrameSnapshot, PresentMode, Render, RenderFormats, RenderSettings, ShadowSettings};
@@ -133,7 +134,7 @@ impl AmberLume {
         );
         let graph_settings = GraphSettings {
             initial_cpu_to_gpu_heap_size: 4 * 1024 * 1024,
-            initial_gpu_only_heap_size: 8 * 1024 * 1024,
+            initial_gpu_only_heap_size: 16 * 1024 * 1024,
             initial_gpu_to_cpu_heap_size: 64 * 1024,
         };
         let resource_buffer_limits = ResourceBufferLimits {
@@ -148,6 +149,7 @@ impl AmberLume {
         let render_formats = RenderFormats {
             target: Format::Bgra8UnormSrgb,
             depth: Format::D32Float,
+            shadow_map: shadow_map_format(limits.render.shadow_map_limits.format),
         };
         let shadow_settings = ShadowSettings {
             cascade_count: limits.render.shadow_map_limits.cascade_count,

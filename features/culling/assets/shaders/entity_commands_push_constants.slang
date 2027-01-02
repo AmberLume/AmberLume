@@ -14,7 +14,7 @@ struct EntityCommandsPushConstants {
     ReadWriteBuffer<DrawSubmesh> draw_submeshes;
     ReadWriteBuffer<CullingMetrics> metrics;
 
-    uint view_count;
+    uint view_index;
     uint entity_count;
     uint draw_capacity;
 };

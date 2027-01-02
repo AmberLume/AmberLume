@@ -10,7 +10,7 @@ The data of a frame that many features read: a feature of [`render_graph`](../..
 
 - **Once a frame, for every reader.** The view-projection is built once, on the CPU, and the depth prepass and `main` read the same record by its address, so their clip positions match to the bit. `main` reads the camera's position and the sun of `scene` the same way.
 - **Only what has a reader.** `Camera` holds the view-projection and its inverse, the position and the near and far planes, `Scene` the sun: its direction, color and intensity from the snapshot. The inverse and the planes came with the cascades of the shadows, which split the camera's frustum. The rest of legacy `CameraGPU` and `SceneGPU` (the previous view-projection, the jitter, the IBL intensity, the time) comes with the features that read it.
-- **The entities and the camera's view are written here, not by the culling.** The culling is put twice, for the camera and for the cascades of the shadows, and both read the same entities, so a slice two features would write is written once, here, as legacy's frame staging does. The camera's `CullingView` is built from the same view-projection as the `Camera` record.
+- **The entities and the camera's view are written here, not by the culling.** The culling is put once for the camera and once for every cascade of the shadows, and all of them read the same entities, so a slice several features would write is written once, here, as legacy's frame staging does. The camera's `CullingView` is built from the same view-projection as the `Camera` record.
 - **Before its readers.** A slice of the CPU-to-GPU heap gets its place when it is written, so the renderer adds this feature first.
 
 ---
