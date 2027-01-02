@@ -151,12 +151,19 @@ impl AmberLume {
             depth: Format::D32Float,
             normal: Format::Rgba16Float,
             shadow_map: shadow_map_format(limits.render.shadow_map_limits.format),
+            shadow: Format::R16Float,
         };
         let shadow_settings = ShadowSettings {
             cascade_count: limits.render.shadow_map_limits.cascade_count,
             max_distance: limits.render.shadow_map_limits.max_distance,
 
             resolution: limits.render.shadow_map_limits.resolution,
+
+            bias: limits.render.shadow_map_limits.bias,
+            normal_bias: limits.render.shadow_map_limits.normal_bias,
+            pcf_sample_count: limits.render.shadow_map_limits.pcf_sample_count,
+            pcf_world_radius: limits.render.shadow_map_limits.pcf_world_radius,
+            cascade_blend_range: limits.render.shadow_map_limits.cascade_blend_range,
 
             split_lambda: limits.render.shadow_map_limits.split_lambda,
             shadow_caster_extension: limits.render.shadow_map_limits.shadow_caster_extension,

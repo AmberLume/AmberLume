@@ -1,4 +1,13 @@
 static const float PI = 3.14159265359;
+static const float TWO_PI = 6.283185307179586;
+static const float GOLDEN_RATIO = 0.6180339887498948482;
+static const float GOLDEN_ANGLE = 2.399963229728653;
+
+float3x3 inverse(float3x3 value) {
+    return spirv_asm {
+        OpExtInst $$float3x3 result glsl450 MatrixInverse $value
+    };
+}
 
 float3x3 normal_matrix(float4x4 transform) {
     float3x3 axes = transpose((float3x3)transform);

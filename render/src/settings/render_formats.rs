@@ -6,4 +6,5 @@ pub struct RenderFormats {
     pub depth: Format,
     pub normal: Format,
     pub shadow_map: Format,
+    pub shadow: Format,
 }

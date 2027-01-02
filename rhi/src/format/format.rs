@@ -3,6 +3,7 @@ pub enum Format {
     Bgra8UnormSrgb,
     Rgba8UnormSrgb,
     R8Unorm,
+    R16Float,
     Rgba16Float,
     D16Unorm,
     D32Float,

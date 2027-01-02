@@ -1,6 +1,6 @@
 use crate::samplers::samplers::Samplers;
 use anyhow::{Error, Result, anyhow};
-use cascade_shadows_feature::{CascadeComputeFeature, CascadeShadowsFeature, DepthReduceFeature};
+use cascade_shadows_feature::{CascadeComputeFeature, CascadeShadowsFeature, DepthReduceFeature, ShadowResolveFeature};
 use culling_feature::{BucketCommandsFeature, EntityCommandsFeature};
 use depth_prepass_feature::DepthPrepassFeature;
 use environment_feature::EnvironmentFeature;
@@ -281,11 +281,28 @@ impl<R: Rhi> Renderer<R> {
                     depth_attachment: true,
                     copy_destination: false,
                     upload: false,
-                    sampled: false,
+                    sampled: true,
                     storage: false,
                 },
                 mip_levels: 1,
                 array_layers: settings.shadows.cascade_count,
+            },
+        );
+        let shadow = graph.image_scope().create_from_description(
+            "shadow",
+            ImageBlueprint {
+                size: ImageSize::Target { pow: 0 },
+                format: settings.formats.shadow,
+                usage: ImageUsage {
+                    color_attachment: false,
+                    depth_attachment: false,
+                    copy_destination: false,
+                    upload: false,
+                    sampled: true,
+                    storage: true,
+                },
+                mip_levels: 1,
+                array_layers: 1,
             },
         );
 
@@ -474,6 +491,23 @@ impl<R: Rhi> Renderer<R> {
         )?;
 
         graph.add(cascade_shadows);
+
+        let shadow_resolve = ShadowResolveFeature::<R>::create(
+            device,
+            graph,
+            &settings.shadows,
+            reader,
+            depth,
+            normal,
+            shadow_maps,
+            shadow,
+            samplers.shadow(),
+            scene,
+            camera,
+            shadow_cascades,
+        )?;
+
+        graph.add(shadow_resolve);
 
         let main = MainFeature::<R>::create(
             device,
