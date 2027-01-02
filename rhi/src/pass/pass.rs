@@ -31,6 +31,15 @@ pub trait Pass<R: Rhi>: Sized {
 
     fn bind_index_buffer(&self, command_buffer: &mut R::CommandBuffer, buffer: &R::Buffer, offset: u64);
 
+    fn draw(
+        &self,
+        command_buffer: &mut R::CommandBuffer,
+        vertex_count: u32,
+        instance_count: u32,
+        first_vertex: u32,
+        first_instance: u32,
+    );
+
     fn draw_indexed(
         &self,
         command_buffer: &mut R::CommandBuffer,

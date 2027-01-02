@@ -795,9 +795,11 @@ dependencies = [
  "anyhow",
  "bytemuck",
  "logger",
+ "math",
  "metric_store",
  "render",
  "render_graph",
+ "resources",
  "rhi",
  "utils",
 ]

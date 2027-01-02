@@ -189,6 +189,25 @@ impl Pass<VulkanRhi> for VulkanPass {
         };
     }
 
+    fn draw(
+        &self,
+        command_buffer: &mut VulkanCommandBuffer,
+        vertex_count: u32,
+        instance_count: u32,
+        first_vertex: u32,
+        first_instance: u32,
+    ) {
+        unsafe {
+            command_buffer.device.handle.cmd_draw(
+                command_buffer.handle,
+                vertex_count,
+                instance_count,
+                first_vertex,
+                first_instance,
+            )
+        };
+    }
+
     fn draw_indexed(
         &self,
         command_buffer: &mut VulkanCommandBuffer,

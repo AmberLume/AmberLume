@@ -27,7 +27,7 @@ Resource data as it lies in GPU memory: plain `#[repr(C)]` + `Pod` types, one pe
 | `animation` | `Animation`, `AnimationFrame` |
 | `entity` | `Entity` |
 | `camera` | `Camera`: the view-projection of the frame's camera and its inverse, the position, the near and far planes |
-| `scene` | `Scene`: the sun of the frame, its direction, color and intensity |
+| `scene` | `Scene`: the sun of the frame, its direction, color and intensity, and the time of the frame in seconds |
 | `culling` | `CullingView`: the six planes of a view's frustum |
 | `draw` | `DrawIndexedIndirectCommand`, `DrawSubmesh`: one draw of one submesh by one entity |
 

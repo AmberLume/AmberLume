@@ -62,6 +62,7 @@ impl<R: Rhi> Feature<R, FrameSnapshot> for FrameStagingFeature {
             snapshot.global_shadows_direction,
             snapshot.global_shadows_color,
             snapshot.global_shadows_intensity,
+            snapshot.time,
         );
         let entity_records = snapshot
             .entities

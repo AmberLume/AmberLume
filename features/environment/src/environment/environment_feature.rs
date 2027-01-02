@@ -1,44 +1,121 @@
 use crate::data::environment_timestamps::EnvironmentTimestamps;
-use std::f32::consts::TAU;
+use crate::push_constants::EnvironmentPushConstants;
+use crate::resource_manifest::shaders;
 use anyhow::Result;
 use logger::info;
+use math::Offset2D;
 use metric_store::MetricNode;
-use render::FrameSnapshot;
-use render_graph::{FeatureContext, Feature, Graph, VirtualImage, VirtualSlice};
-use rhi::{ClearColor, ColorAttachment, LoadOp, Pass, Rhi, StoreOp, TimelineScope, TimestampStage};
-use utils::Stopwatch;
+use render::{FrameSnapshot, RenderFormats};
+use render_graph::{Feature, FeatureContext, Graph, VirtualImage, VirtualSlice};
+use resources::ResourceReader;
+use rhi::{
+    ClearColor, ColorAttachment, ColorWriteMask, CompareOp, CullMode, DepthAttachment, FrontFace, LoadOp, Pass,
+    Pipeline, PipelineDescription, PipelineStage, PolygonMode, PrimitiveTopology, Rhi, SampleCount, ShaderStage,
+    StoreOp, TimelineScope, TimestampStage,
+};
+use utils::{Original, Stopwatch};
 
-pub struct EnvironmentFeature {
+pub struct EnvironmentFeature<R: Rhi> {
+    pipeline: R::Pipeline,
+
     target: VirtualImage,
+    depth: VirtualImage,
 
+    scene: VirtualSlice,
+    camera: VirtualSlice,
     timestamps: VirtualSlice,
 }
 
-impl EnvironmentFeature {
-    pub fn create<R: Rhi>(render_graph: &mut Graph<R, FrameSnapshot>, target: VirtualImage) -> Self {
+impl<R: Rhi> EnvironmentFeature<R> {
+    pub fn create(
+        device: &Original<R::Device>,
+        render_graph: &mut Graph<R, FrameSnapshot>,
+        formats: &RenderFormats,
+        reader: &dyn ResourceReader,
+        target: VirtualImage,
+        depth: VirtualImage,
+        scene: VirtualSlice,
+        camera: VirtualSlice,
+    ) -> Result<Self> {
+        let code = reader.get_resource(shaders::ENVIRONMENT.key)?;
+
+        let description = PipelineDescription {
+            label: "environment".to_string(),
+
+            stages: vec![
+                PipelineStage {
+                    code,
+                    fn_name: "main".to_string(),
+                    stage: ShaderStage::Vertex,
+                },
+                PipelineStage {
+                    code,
+                    fn_name: "main".to_string(),
+                    stage: ShaderStage::Fragment,
+                },
+            ],
+
+            color_formats: vec![formats.target],
+            depth_format: Some(formats.depth),
+            view_mask: 0,
+
+            cull_mode: CullMode::None,
+            polygon_mode: PolygonMode::Fill,
+            front_face: FrontFace::CounterClockwise,
+            primitive_topology: PrimitiveTopology::TriangleList,
+
+            depth_bias_enable: false,
+            depth_bias_constant_factor: 0.0,
+            depth_bias_slope_factor: 0.0,
+
+            depth_test: true,
+            depth_write: false,
+            depth_compare_op: CompareOp::GreaterOrEqual,
+
+            msaa_samples: SampleCount::One,
+
+            blend_enabled: false,
+            color_blend: None,
+            alpha_blend: None,
+            color_write_mask: ColorWriteMask {
+                red: true,
+                green: true,
+                blue: true,
+                alpha: true,
+            },
+        };
+
+        let pipeline = R::Pipeline::create(device, description)?;
+
         let timestamps = render_graph.buffer_slice_scope().get_gpu_to_cpu_placeholder("environment timestamps");
 
         info!("Environment feature created");
 
-        Self {
-            target,
+        Ok(Self {
+            pipeline,
 
+            target,
+            depth,
+
+            scene,
+            camera,
             timestamps,
-        }
+        })
+    }
+}
+
+impl<R: Rhi> Feature<R, FrameSnapshot> for EnvironmentFeature<R> {
+    fn name(&self) -> &'static str {
+        "environment feature"
     }
 
-    fn clear<R: Rhi>(&self, context: &mut FeatureContext<'_, R, FrameSnapshot>) {
-        let phase = context.snapshot.snapshot.time / 6.0 * TAU;
-
-        let color = ClearColor {
-            red: 0.5 + 0.5 * phase.sin(),
-            green: 0.5 + 0.5 * (phase + TAU / 3.0).sin(),
-            blue: 0.5 + 0.5 * (phase + TAU * 2.0 / 3.0).sin(),
-            alpha: 1.0,
-        };
-
+    fn execute(&mut self, context: &mut FeatureContext<'_, R, FrameSnapshot>) -> Result<()> {
         let target = context.image_scope.get_physical(self.target);
+        let depth = context.image_scope.get_physical(self.depth);
+        let size = target.size();
 
+        let scene = context.buffer_slice_scope.get_physical(self.scene);
+        let camera = context.buffer_slice_scope.get_physical(self.camera);
         let timestamps = context.buffer_slice_scope.get_physical(self.timestamps);
 
         let written_timestamps = context.readback_scope.get::<EnvironmentTimestamps>(self.timestamps);
@@ -47,9 +124,25 @@ impl EnvironmentFeature {
 
         context.readback_scope.bind(self.timestamps, timestamps);
 
-        let attachment = ColorAttachment {
+        let push_constants = EnvironmentPushConstants {
+            scene,
+            camera,
+        };
+
+        let colors = [ColorAttachment {
             layer: &target.layers()[0],
-            load: LoadOp::Clear(color),
+            load: LoadOp::Clear(ClearColor {
+                red: 0.0,
+                green: 0.0,
+                blue: 0.0,
+                alpha: 1.0,
+            }),
+            store: StoreOp::Store,
+        }];
+
+        let depth = DepthAttachment {
+            layer: &depth.layers()[0],
+            load: LoadOp::Load,
             store: StoreOp::Store,
         };
 
@@ -61,12 +154,18 @@ impl EnvironmentFeature {
             |timestamps| &timestamps.start,
         );
 
-        let mut pass_scope = context.metric_scope.open_scope("clear pass");
+        let mut pass_scope = context.metric_scope.open_scope("environment pass");
         let stopwatch = Stopwatch::start();
 
         let pass = R::Pass::create();
 
-        pass.begin(context.command_buffer, &[attachment], None);
+        pass.push_constants(context.command_buffer, &push_constants);
+        pass.begin(context.command_buffer, &colors, Some(depth));
+
+        pass.set_viewport(context.command_buffer, Offset2D { x: 0, y: 0 }, size, 0.0, 1.0);
+        pass.set_scissor(context.command_buffer, Offset2D { x: 0, y: 0 }, size);
+        pass.bind_pipeline(context.command_buffer, &self.pipeline);
+        pass.draw(context.command_buffer, 3, 1, 0, 0);
         pass.end(context.command_buffer);
 
         let execute = stopwatch.stop();
@@ -93,21 +192,13 @@ impl EnvironmentFeature {
             timestamps.offset(),
             |timestamps| &timestamps.end,
         );
-    }
-}
-
-impl<R: Rhi> Feature<R, FrameSnapshot> for EnvironmentFeature {
-    fn name(&self) -> &'static str {
-        "environment feature"
-    }
-
-    fn execute(&mut self, context: &mut FeatureContext<'_, R, FrameSnapshot>) -> Result<()> {
-        self.clear(context);
 
         Ok(())
     }
 
     fn destroy(self: Box<Self>) {
+        self.pipeline.destroy();
+
         info!("Environment feature destroyed");
     }
 }

@@ -14,7 +14,7 @@ struct Scene {
     float light_intensity;
 
     float3 light_color;
-    uint _pad0;
+    float time;
 };
 
 struct CullingView {
