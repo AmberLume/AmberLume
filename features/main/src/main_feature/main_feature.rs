@@ -11,7 +11,7 @@ use render_graph::{FeatureContext, DrawList, Feature, Graph, VirtualImage, Virtu
 use resources::ResourceReader;
 use rhi::{
     Buffer, BufferAccess, ColorAttachment, ColorWriteMask, CompareOp, CullMode, DepthAttachment,
-    FrontFace, LoadOp, Pass, Pipeline, PipelineDescription, PipelineStage,
+    FrontFace, ImageAccess, LoadOp, Pass, Pipeline, PipelineDescription, PipelineStage,
     PolygonMode, PrimitiveTopology, Rhi, SampleCount, SamplerIndex, ShaderStage, StoreOp,
     TimelineScope, TimestampStage,
 };
@@ -22,6 +22,7 @@ pub struct MainFeature<R: Rhi> {
 
     target: VirtualImage,
     depth: VirtualImage,
+    shadow: VirtualImage,
     sampler: SamplerIndex,
 
     camera: VirtualSlice,
@@ -45,6 +46,7 @@ impl<R: Rhi> MainFeature<R> {
         reader: &dyn ResourceReader,
         target: VirtualImage,
         depth: VirtualImage,
+        shadow: VirtualImage,
         sampler: SamplerIndex,
         camera: VirtualSlice,
         scene: VirtualSlice,
@@ -118,6 +120,7 @@ impl<R: Rhi> MainFeature<R> {
 
             target,
             depth,
+            shadow,
             sampler,
 
             camera,
@@ -143,6 +146,7 @@ impl<R: Rhi> Feature<R, FrameSnapshot> for MainFeature<R> {
     fn execute(&mut self, context: &mut FeatureContext<'_, R, FrameSnapshot>) -> Result<()> {
         let target = context.image_scope.get_physical(self.target);
         let depth = context.image_scope.get_physical(self.depth);
+        let shadow = context.image_scope.get_physical(self.shadow);
         let size = target.size();
 
         let camera = context.buffer_slice_scope.get_physical(self.camera);
@@ -192,6 +196,7 @@ impl<R: Rhi> Feature<R, FrameSnapshot> for MainFeature<R> {
             indices.size(),
             BufferAccess::IndexRead,
         );
+        shadow.access(context.command_buffer, ImageAccess::GraphicsRead);
 
         let push_constants = MainPushConstants {
             camera,
@@ -205,6 +210,7 @@ impl<R: Rhi> Feature<R, FrameSnapshot> for MainFeature<R> {
             normal_tangents,
             uvs,
 
+            shadow: shadow.sampled().index,
             sampler: self.sampler.index,
         };
 

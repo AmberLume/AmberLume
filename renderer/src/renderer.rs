@@ -516,6 +516,7 @@ impl<R: Rhi> Renderer<R> {
             reader,
             target,
             depth,
+            shadow,
             samplers.linear_clamp(),
             camera,
             scene,

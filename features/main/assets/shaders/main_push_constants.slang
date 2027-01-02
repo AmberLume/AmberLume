@@ -13,6 +13,7 @@ struct MainPushConstants {
     ReadBuffer<VertexNormalTangent> normal_tangents;
     ReadBuffer<VertexUv> uvs;
 
+    uint shadow;
     uint sampler;
 };
 
