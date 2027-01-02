@@ -1,4 +1,4 @@
-import "math.slang";
+import "../../../../gpu_layout/assets/shaders/math.slang";
 
 static const float PBR_MIN_ROUGHNESS = 0.045;
 

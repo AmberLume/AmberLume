@@ -7,7 +7,7 @@ use crate::state::vulkan_image_state::VulkanImageState;
 use crate::vulkan_rhi::VulkanRhi;
 use ash::vk::{self, ClearColorValue, ClearDepthStencilValue, ClearValue, DrawIndexedIndirectCommand, IndexType, PipelineBindPoint, Rect2D, RenderingAttachmentInfo, RenderingInfo, ShaderStageFlags, Viewport};
 use math::{Extent2D, Offset2D};
-use rhi::{ColorAttachment, DepthAttachment, Image, LoadOp, Pass, PushConstants};
+use rhi::{ColorAttachment, DepthAttachment, LoadOp, Pass, PushConstants};
 use std::mem::size_of;
 
 pub struct VulkanPass;
@@ -26,21 +26,11 @@ impl Pass<VulkanRhi> for VulkanPass {
         let tracker = &command_buffer.device.resource_state_tracker;
 
         for color in colors {
-            tracker.transition_image(
-                command_buffer,
-                color.image,
-                color.mip..color.mip + 1,
-                VulkanImageState::COLOR_ATTACHMENT,
-            );
+            tracker.transition_layer(command_buffer, color.layer, VulkanImageState::COLOR_ATTACHMENT);
         }
 
         if let Some(depth) = &depth {
-            tracker.transition_image(
-                command_buffer,
-                depth.image,
-                0..depth.image.subresource_range.level_count,
-                VulkanImageState::DEPTH_ATTACHMENT,
-            );
+            tracker.transition_layer(command_buffer, depth.layer, VulkanImageState::DEPTH_ATTACHMENT);
         }
 
         tracker.flush(command_buffer);
@@ -58,7 +48,7 @@ impl Pass<VulkanRhi> for VulkanPass {
                 };
 
                 RenderingAttachmentInfo::default()
-                    .image_view(color.image.mip_views[color.mip as usize])
+                    .image_view(color.layer.mips[0].view)
                     .image_layout(VulkanImageState::COLOR_ATTACHMENT.layout)
                     .load_op(vulkan_load_op(&color.load))
                     .store_op(vulkan_store_op(color.store))
@@ -78,7 +68,7 @@ impl Pass<VulkanRhi> for VulkanPass {
             };
 
             RenderingAttachmentInfo::default()
-                .image_view(depth.image.view)
+                .image_view(depth.layer.mips[0].view)
                 .image_layout(VulkanImageState::DEPTH_ATTACHMENT.layout)
                 .load_op(vulkan_load_op(&depth.load))
                 .store_op(vulkan_store_op(depth.store))
@@ -87,11 +77,8 @@ impl Pass<VulkanRhi> for VulkanPass {
 
         let size = colors
             .first()
-            .map(|color| Extent2D {
-                width: (color.image.size().width >> color.mip).max(1),
-                height: (color.image.size().height >> color.mip).max(1),
-            })
-            .or(depth.as_ref().map(|depth| depth.image.size()))
+            .map(|color| color.layer.extent)
+            .or(depth.as_ref().map(|depth| depth.layer.extent))
             .expect("A pass draws into at least one image");
         let render_area = Rect2D {
             offset: vk::Offset2D { x: 0, y: 0 },

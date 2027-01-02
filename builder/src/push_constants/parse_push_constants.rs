@@ -46,7 +46,8 @@ pub(crate) fn parse_push_constants(reflection: &[u8]) -> Result<Vec<PushConstant
                 ("struct", Some("ReadBuffer"), _) => PushConstantKind::ReadBuffer,
                 ("struct", Some("ReadWriteBuffer"), _) => PushConstantKind::ReadWriteBuffer,
                 ("scalar", _, Some("uint32")) => PushConstantKind::U32,
-                _ => bail!("'{}.{}' is neither a ReadBuffer, a ReadWriteBuffer nor a uint", name, field.name),
+                ("scalar", _, Some("float32")) => PushConstantKind::F32,
+                _ => bail!("'{}.{}' is neither a ReadBuffer, a ReadWriteBuffer, a uint nor a float", name, field.name),
             };
 
             let Some(binding) = &field.binding else {

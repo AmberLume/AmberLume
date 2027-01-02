@@ -10,9 +10,9 @@ pub trait Bindless<R: Rhi>: Sized + Send + Sync {
 
     fn bind_sampled(&self, image: &R::Image, index: SampledImageIndex);
 
-    fn bind_sampled_mip(&self, image: &R::Image, mip: u32, index: SampledImageIndex);
+    fn bind_sampled_mip(&self, mip: &R::ImageMip, index: SampledImageIndex);
 
-    fn bind_storage(&self, image: &R::Image, mip: u32, index: StorageImageIndex);
+    fn bind_storage(&self, mip: &R::ImageMip, index: StorageImageIndex);
 
     fn bind_sampler(&self, sampler: &R::Sampler, index: SamplerIndex);
 

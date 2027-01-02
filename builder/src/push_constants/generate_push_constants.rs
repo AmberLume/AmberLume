@@ -10,6 +10,7 @@ use walkdir::WalkDir;
 
 const ADDRESS_SIZE: u64 = 8;
 const U32_SIZE: u64 = 4;
+const F32_SIZE: u64 = 4;
 
 pub fn generate_push_constants(paths: &BuildPaths, packages: &[Package]) -> Result<()> {
     for package in packages {
@@ -107,6 +108,7 @@ fn struct_source(description: &PushConstantsDescription) -> Result<String> {
             (PushConstantKind::ReadWriteBuffer, true) => bail!("'{}.{}' is written by graphics stages, BufferAccess has no graphics write", name, field_name),
             (PushConstantKind::ReadWriteBuffer, false) => Some("ComputeWrite"),
             (PushConstantKind::U32, _) => None,
+            (PushConstantKind::F32, _) => None,
         };
 
         let end = match access {
@@ -124,9 +126,14 @@ fn struct_source(description: &PushConstantsDescription) -> Result<String> {
                 end
             }
             None => {
-                let end = start + U32_SIZE;
+                let (scalar, scalar_size) = match field.kind {
+                    PushConstantKind::F32 => ("f32", F32_SIZE),
+                    _ => ("u32", U32_SIZE),
+                };
 
-                fields.push_str(&format!("    pub {field_name}: u32,\n"));
+                let end = start + scalar_size;
+
+                fields.push_str(&format!("    pub {field_name}: {scalar},\n"));
                 data.push_str(&format!("        data[{start}..{end}].copy_from_slice(bytes_of(&self.{field_name}));\n"));
 
                 end

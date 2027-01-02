@@ -50,9 +50,10 @@ use crate::terrain::terrain::Terrain;
 use crate::world::unique::user_input_unique::UserInputUnique;
 use crate::world::unique::world_time_unique::WorldTimeUnique;
 use crate::rhi::rhi_settings::rhi_settings;
+use crate::rhi::shadow_map_format::shadow_map_format;
 use renderer::Renderer;
-use render_graph::GraphSettings;
-use render::{FrameSnapshot, PresentMode, Render, RenderFormats, RenderSettings};
+use render_graph::{GraphSettings, ImageCounts};
+use render::{FrameSnapshot, PresentMode, Render, RenderFormats, RenderSettings, ShadowSettings};
 use metric_store::MetricStore;
 use resource_buffers::ResourceBufferLimits;
 use rhi::Format;
@@ -119,15 +120,21 @@ impl AmberLume {
         let deferred_destroy = Arc::new(DeferredDestroy::new(limits.render.frames_in_flight, frame_counter.clone()));
         let input = Some(InputHandler::new());
 
+        let image_counts = ImageCounts {
+            textures: limits.render.resource_limits.max_texture_descriptors,
+            sampled: limits.render.resource_limits.max_graph_texture_descriptors,
+            storage: limits.render.resource_limits.max_storage_image_descriptors,
+        };
         let rhi_settings = rhi_settings(
             &layers,
             &validation_features,
             limits.render.frames_in_flight,
             limits.render.staging_size,
+            image_counts,
         );
         let graph_settings = GraphSettings {
             initial_cpu_to_gpu_heap_size: 4 * 1024 * 1024,
-            initial_gpu_only_heap_size: 4 * 1024 * 1024,
+            initial_gpu_only_heap_size: 16 * 1024 * 1024,
             initial_gpu_to_cpu_heap_size: 64 * 1024,
         };
         let resource_buffer_limits = ResourceBufferLimits {
@@ -142,6 +149,26 @@ impl AmberLume {
         let render_formats = RenderFormats {
             target: Format::Bgra8UnormSrgb,
             depth: Format::D32Float,
+            normal: Format::Rgba16Float,
+            shadow_map: shadow_map_format(limits.render.shadow_map_limits.format),
+            shadow: Format::R16Float,
+        };
+        let shadow_settings = ShadowSettings {
+            cascade_count: limits.render.shadow_map_limits.cascade_count,
+            max_distance: limits.render.shadow_map_limits.max_distance,
+
+            resolution: limits.render.shadow_map_limits.resolution,
+
+            bias: limits.render.shadow_map_limits.bias,
+            normal_bias: limits.render.shadow_map_limits.normal_bias,
+            pcf_sample_count: limits.render.shadow_map_limits.pcf_sample_count,
+            pcf_world_radius: limits.render.shadow_map_limits.pcf_world_radius,
+            cascade_blend_range: limits.render.shadow_map_limits.cascade_blend_range,
+
+            split_lambda: limits.render.shadow_map_limits.split_lambda,
+            shadow_caster_extension: limits.render.shadow_map_limits.shadow_caster_extension,
+
+            z_far_sample_stride: limits.render.shadow_map_limits.z_far_sample_stride,
         };
         let render_settings = RenderSettings {
             present_mode: PresentMode::Fifo,
@@ -155,7 +182,9 @@ impl AmberLume {
             rhi: rhi_settings,
             graph: graph_settings,
             limits: resource_buffer_limits,
+            images: image_counts,
             formats: render_formats,
+            shadows: shadow_settings,
         };
 
         let context_profile = ContextProfile::from(display_handle, layers, validation_features)?;
@@ -260,7 +289,6 @@ impl AmberLume {
                 let (renderer, meshes, materials, textures) = Self::create_vulkan_render(
                     render_settings,
                     resource_reader,
-                    limits.render.resource_limits.max_texture_descriptors,
                 )?;
 
                 (Some(renderer), Some(meshes), Some(materials), Some(textures))
@@ -326,7 +354,6 @@ impl AmberLume {
     fn create_vulkan_render(
         render_settings: RenderSettings,
         resource_reader: Arc<dyn ResourceReader>,
-        max_textures: u32,
     ) -> Result<(Box<dyn Render>, Original<Store>, Original<Store>, Original<Store>)> {
         let meshes = rollback!(
             Original::create(Store::create(Mesh::DEFAULT_INDEX + 1, render_settings.limits.meshes - 1)),
@@ -337,7 +364,7 @@ impl AmberLume {
             materials.unwrap().destroy()
         );
         let textures = rollback!(
-            Original::create(Store::create(0, max_textures)),
+            Original::create(Store::create(0, render_settings.images.textures)),
             textures.unwrap().destroy()
         );
 

@@ -1,5 +1,6 @@
 use crate::samplers::samplers::Samplers;
 use anyhow::{Error, Result, anyhow};
+use cascade_shadows_feature::{CascadeComputeFeature, CascadeShadowsFeature, DepthReduceFeature, ShadowResolveFeature};
 use culling_feature::{BucketCommandsFeature, EntityCommandsFeature};
 use depth_prepass_feature::DepthPrepassFeature;
 use environment_feature::EnvironmentFeature;
@@ -111,7 +112,7 @@ impl<R: Rhi> Renderer<R> {
         );
 
         let mut graph = rollback!(
-            Graph::create(&device, settings.rhi.frames_in_flight, settings.graph)?,
+            Graph::create(&device, &bindless, settings.rhi.frames_in_flight, settings.graph, settings.images)?,
             graph.destroy()
         );
 
@@ -241,8 +242,64 @@ impl<R: Rhi> Renderer<R> {
                     depth_attachment: true,
                     copy_destination: false,
                     upload: false,
-                    sampled: false,
+                    sampled: true,
                     storage: false,
+                },
+                mip_levels: 1,
+                array_layers: 1,
+            },
+        );
+        let normal = graph.image_scope().create_from_description(
+            "normal",
+            ImageBlueprint {
+                size: ImageSize::Target { pow: 0 },
+                format: settings.formats.normal,
+                usage: ImageUsage {
+                    color_attachment: true,
+                    depth_attachment: false,
+                    copy_destination: false,
+                    upload: false,
+                    sampled: true,
+                    storage: false,
+                },
+                mip_levels: 1,
+                array_layers: 1,
+            },
+        );
+        let shadow_maps = graph.image_scope().create_from_description(
+            "shadow maps",
+            ImageBlueprint {
+                size: ImageSize::Absolute {
+                    extent: Extent2D {
+                        width: settings.shadows.resolution,
+                        height: settings.shadows.resolution,
+                    },
+                },
+                format: settings.formats.shadow_map,
+                usage: ImageUsage {
+                    color_attachment: false,
+                    depth_attachment: true,
+                    copy_destination: false,
+                    upload: false,
+                    sampled: true,
+                    storage: false,
+                },
+                mip_levels: 1,
+                array_layers: settings.shadows.cascade_count,
+            },
+        );
+        let shadow = graph.image_scope().create_from_description(
+            "shadow",
+            ImageBlueprint {
+                size: ImageSize::Target { pow: 0 },
+                format: settings.formats.shadow,
+                usage: ImageUsage {
+                    color_attachment: false,
+                    depth_attachment: false,
+                    copy_destination: false,
+                    upload: false,
+                    sampled: true,
+                    storage: true,
                 },
                 mip_levels: 1,
                 array_layers: 1,
@@ -261,17 +318,34 @@ impl<R: Rhi> Renderer<R> {
         let camera = graph.buffer_slice_scope().get_cpu_to_gpu_placeholder("camera");
         let scene = graph.buffer_slice_scope().get_cpu_to_gpu_placeholder("scene");
         let entities = graph.buffer_slice_scope().get_cpu_to_gpu_placeholder("entities");
+        let camera_culling_view = graph.buffer_slice_scope().get_cpu_to_gpu_placeholder("camera culling view");
         let commands = graph.buffer_slice_scope().get_gpu_only_placeholder("commands");
         let draw_count = graph.buffer_slice_scope().get_gpu_only_placeholder("draw count");
         let draw_submeshes = graph.buffer_slice_scope().get_gpu_only_placeholder("draw submeshes");
+        let depth_reduce_result = graph.buffer_slice_scope().get_gpu_only_placeholder("depth reduce result");
+        let cascade_culling_views = graph.buffer_slice_scope().get_gpu_only_placeholder("cascade culling views");
+        let shadow_cascades = graph.buffer_slice_scope().get_gpu_only_placeholder("shadow cascades");
 
         let draw_list = DrawList {
             commands,
             draw_count,
             draw_submeshes,
         };
+        let shadow_draw_lists = (0..settings.shadows.cascade_count)
+            .map(|_| {
+                let commands = graph.buffer_slice_scope().get_gpu_only_placeholder("shadow commands");
+                let draw_count = graph.buffer_slice_scope().get_gpu_only_placeholder("shadow draw count");
+                let draw_submeshes = graph.buffer_slice_scope().get_gpu_only_placeholder("shadow draw submeshes");
 
-        graph.add(FrameStagingFeature::create(depth, camera, scene));
+                DrawList {
+                    commands,
+                    draw_count,
+                    draw_submeshes,
+                }
+            })
+            .collect::<Vec<_>>();
+
+        graph.add(FrameStagingFeature::create(depth, camera, scene, entities, camera_culling_view));
 
         let environment = EnvironmentFeature::create(graph, target);
 
@@ -281,10 +355,12 @@ impl<R: Rhi> Renderer<R> {
             let entity_commands = EntityCommandsFeature::<R>::create(
                 device,
                 graph,
+                "camera commands feature",
                 settings.compute_group_size,
                 settings.draws,
+                0,
                 reader,
-                depth,
+                camera_culling_view,
                 entities,
                 mesh_table,
                 submeshes,
@@ -298,11 +374,13 @@ impl<R: Rhi> Renderer<R> {
             let bucket_commands = BucketCommandsFeature::<R>::create(
                 device,
                 graph,
+                "camera commands feature",
                 settings.compute_group_size,
                 settings.limits.submeshes,
                 settings.draws,
+                0,
                 reader,
-                depth,
+                camera_culling_view,
                 entities,
                 mesh_table,
                 submeshes,
@@ -320,14 +398,116 @@ impl<R: Rhi> Renderer<R> {
             &settings.formats,
             reader,
             depth,
+            normal,
             camera,
             entities,
             positions,
+            normal_tangents,
             indices,
             draw_list,
         )?;
 
         graph.add(depth_prepass);
+
+        let depth_reduce = DepthReduceFeature::<R>::create(
+            device,
+            graph,
+            &settings.shadows,
+            reader,
+            depth,
+            depth_reduce_result,
+        )?;
+
+        graph.add(depth_reduce);
+
+        let cascade_compute = CascadeComputeFeature::<R>::create(
+            device,
+            graph,
+            &settings.shadows,
+            reader,
+            scene,
+            camera,
+            depth_reduce_result,
+            cascade_culling_views,
+            shadow_cascades,
+        )?;
+
+        graph.add(cascade_compute);
+
+        for (cascade_index, shadow_draw_list) in shadow_draw_lists.iter().enumerate() {
+            if physical_device.supports_draw_indirect_count() {
+                let cascade_commands = EntityCommandsFeature::<R>::create(
+                    device,
+                    graph,
+                    "cascade commands feature",
+                    settings.compute_group_size,
+                    settings.draws,
+                    cascade_index as u32,
+                    reader,
+                    cascade_culling_views,
+                    entities,
+                    mesh_table,
+                    submeshes,
+                    submesh_bounds,
+                    materials,
+                    *shadow_draw_list,
+                )?;
+
+                graph.add(cascade_commands)
+            } else {
+                let cascade_commands = BucketCommandsFeature::<R>::create(
+                    device,
+                    graph,
+                    "cascade commands feature",
+                    settings.compute_group_size,
+                    settings.limits.submeshes,
+                    settings.draws,
+                    cascade_index as u32,
+                    reader,
+                    cascade_culling_views,
+                    entities,
+                    mesh_table,
+                    submeshes,
+                    submesh_bounds,
+                    materials,
+                    *shadow_draw_list,
+                )?;
+
+                graph.add(cascade_commands)
+            }
+        }
+
+        let cascade_shadows = CascadeShadowsFeature::<R>::create(
+            device,
+            graph,
+            &settings.formats,
+            reader,
+            shadow_maps,
+            entities,
+            positions,
+            indices,
+            shadow_cascades,
+            shadow_draw_lists,
+        )?;
+
+        graph.add(cascade_shadows);
+
+        let shadow_resolve = ShadowResolveFeature::<R>::create(
+            device,
+            graph,
+            &settings.shadows,
+            reader,
+            depth,
+            normal,
+            shadow_maps,
+            shadow,
+            samplers.shadow(),
+            scene,
+            camera,
+            shadow_cascades,
+        )?;
+
+        graph.add(shadow_resolve);
 
         let main = MainFeature::<R>::create(
             device,
@@ -336,6 +516,7 @@ impl<R: Rhi> Renderer<R> {
             reader,
             target,
             depth,
+            shadow,
             samplers.linear_clamp(),
             camera,
             scene,

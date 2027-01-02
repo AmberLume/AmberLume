@@ -1,6 +1,7 @@
 use crate::context::feature_context::FeatureContext;
 use crate::feature::feature::Feature;
 use crate::graph::graph_settings::GraphSettings;
+use crate::graph::image_counts::ImageCounts;
 use crate::resource_scope::buffer_slice_scope::BufferSliceScope;
 use crate::resource_scope::image_scope::ImageScope;
 use crate::resource_scope::readback_scope::ReadbackScope;
@@ -19,13 +20,19 @@ pub struct Graph<R: Rhi, S> {
 impl<R: Rhi, S> Graph<R, S> {
     pub fn create(
         device: &Original<R::Device>,
+        bindless: &Original<R::Bindless>,
         frames_in_flight: u32,
         settings: GraphSettings,
+        images: ImageCounts,
     ) -> Result<Self, BufferError> {
         Ok(Self {
             features: Vec::new(),
-            
-            image_scope: ImageScope::create(device.duplicate("image scope")),
+
+            image_scope: ImageScope::create(
+                device.duplicate("image scope"),
+                bindless.duplicate("image scope"),
+                images,
+            ),
             buffer_slice_scope: BufferSliceScope::create(device, frames_in_flight, settings)?,
         })
     }

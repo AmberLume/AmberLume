@@ -69,6 +69,7 @@ impl Device<VulkanRhi> for VulkanDevice {
             .sampler_anisotropy(true)
             .texture_compression_bc(physical_device.texture_compression_bc)
             .texture_compression_astc_ldr(physical_device.texture_compression_astc_ldr)
+            .shader_storage_image_extended_formats(true)
             .shader_sampled_image_array_dynamic_indexing(true)
             .shader_storage_image_array_dynamic_indexing(true);
         let mut features_1_2 = PhysicalDeviceVulkan12Features::default()

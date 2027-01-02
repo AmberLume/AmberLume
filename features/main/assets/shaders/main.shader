@@ -1,5 +1,6 @@
 import "../../../../gpu_layout/assets/shaders/gpu_layout.slang";
-import "math.slang";
+import "../../../../gpu_layout/assets/shaders/bindless.slang";
+import "../../../../gpu_layout/assets/shaders/math.slang";
 import "pbr.slang";
 import "sun.slang";
 import "material.slang";
@@ -53,13 +54,15 @@ float4 main(VertexOutput input) : SV_Target0 {
         discard;
     }
 
+    float shadow = textures[push_constants.shadow].Load(int3(int2(input.position.xy), 0)).r;
+
     float3 view_direction = normalize(camera.position - input.world_position);
     float3 sun_direction = normalize(-scene.light_direction);
     float n_dot_l = max(dot(surface.normal, sun_direction), 0.0);
 
     PbrResponse direct = pbr_direct(surface.normal, view_direction, sun_direction, surface.albedo.rgb, surface.roughness, surface.metallic);
 
-    float3 light = (direct.diffuse + direct.specular) * sun_irradiance(scene, n_dot_l);
+    float3 light = (direct.diffuse + direct.specular) * sun_irradiance(scene, n_dot_l) * shadow;
 
     return float4(light, surface.albedo.a);
 }

@@ -11,7 +11,7 @@ void main(uint3 id : SV_DispatchThreadID) {
         return;
     }
 
-    CullingView view = *push_constants.culling_view.value;
+    CullingView view = push_constants.views.value[push_constants.view_index];
     Entity entity = push_constants.entities.value[id.x];
     Mesh mesh = push_constants.meshes.value[entity.mesh_index];
 

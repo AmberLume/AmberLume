@@ -45,5 +45,12 @@ impl<R: Rhi> ReadbackScope<R> {
         Some(pod_read_unaligned(bytes))
     }
 
+    pub fn get_array<T: Pod>(&self, handle: VirtualSlice) -> Option<Vec<T>> {
+        let slice = self.allocations[self.frame_slot].get(&handle)?;
+        let bytes = self.heap.buffer().read(slice.offset, slice.size);
+
+        Some(bytes.chunks_exact(size_of::<T>()).map(pod_read_unaligned).collect())
+    }
+
     pub fn destroy(self) {}
 }

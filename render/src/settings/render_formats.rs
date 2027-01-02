@@ -4,4 +4,7 @@ use rhi::Format;
 pub struct RenderFormats {
     pub target: Format,
     pub depth: Format,
+    pub normal: Format,
+    pub shadow_map: Format,
+    pub shadow: Format,
 }

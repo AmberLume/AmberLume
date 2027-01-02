@@ -10,6 +10,7 @@ use crate::direct_storage::direct_storage::DirectStorage;
 use crate::frame::frame::Frame;
 use crate::frame::frame_ring::FrameRing;
 use crate::image::image::Image;
+use crate::image::image_layer::ImageLayer;
 use crate::pass::pass::Pass;
 use crate::pipeline::pipeline::Pipeline;
 use crate::render_surface::render_surface::RenderSurface;
@@ -29,6 +30,8 @@ pub trait Rhi: Sized + 'static {
     type Target: Target<Self>;
     type TargetImage: TargetImage<Self>;
     type Image: Image<Self>;
+    type ImageLayer: ImageLayer<Self>;
+    type ImageMip;
     type Sampler: Sampler<Self>;
     type Buffer: Buffer<Self>;
     type DirectStorage: DirectStorage<Self>;

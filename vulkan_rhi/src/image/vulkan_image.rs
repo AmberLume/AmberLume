@@ -5,6 +5,8 @@ use crate::format::vulkan_format::vulkan_format;
 use crate::image::image_error::{allocation_image_error, image_error};
 use crate::image::image_view_description::ImageViewDescription;
 use crate::image::vulkan_image_access::vulkan_image_access;
+use crate::image::vulkan_image_layer::VulkanImageLayer;
+use crate::image::vulkan_image_mip::VulkanImageMip;
 use crate::image::vulkan_image_usage::vulkan_image_usage;
 use crate::state::vulkan_image_state::VulkanImageState;
 use crate::vulkan_rhi::VulkanRhi;
@@ -28,7 +30,7 @@ pub struct VulkanImage {
 
     pub(crate) handle: vk::Image,
     pub(crate) view: ImageView,
-    pub(crate) mip_views: Vec<ImageView>,
+    layers: Vec<VulkanImageLayer>,
     allocation: Option<Allocation>,
 
     pub(crate) subresource_range: ImageSubresourceRange,
@@ -66,13 +68,17 @@ impl VulkanImage {
 
         device.name(view, &format!("{} view", label));
 
-        let mip_views: Vec<ImageView> = (0..description.mip_levels).map(|mip| {
+        let mip_views: Vec<ImageView> = (0..description.array_layers * description.mip_levels).map(|index| {
             let mip_range = ImageSubresourceRange {
-                base_mip_level: mip,
+                base_mip_level: index % description.mip_levels,
                 level_count: 1,
+                base_array_layer: index / description.mip_levels,
+                layer_count: 1,
                 ..subresource_range
             };
-            let mip_create_info = create_info.subresource_range(mip_range);
+            let mip_create_info = create_info
+                .view_type(ImageViewType::TYPE_2D)
+                .subresource_range(mip_range);
 
             rollback!(
                 unsafe { device.handle.create_image_view(&mip_create_info, None) }?,
@@ -80,9 +86,22 @@ impl VulkanImage {
             )
         }).collect();
 
-        for (mip, mip_view) in mip_views.iter().enumerate() {
-            device.name(*mip_view, &format!("{} mip {} view", label, mip));
+        for (index, mip_view) in mip_views.iter().enumerate() {
+            let layer = index as u32 / description.mip_levels;
+            let mip = index as u32 % description.mip_levels;
+
+            device.name(*mip_view, &format!("{} layer {} mip {} view", label, layer, mip));
         }
+
+        let layers = mip_views
+            .chunks(description.mip_levels as usize)
+            .map(|views| VulkanImageLayer {
+                image: handle,
+                format: description.format,
+                extent: description.extent,
+                mips: views.iter().map(|view| VulkanImageMip { view: *view }).collect(),
+            })
+            .collect();
 
         Ok(Self {
             device,
@@ -91,7 +110,7 @@ impl VulkanImage {
 
             handle,
             view,
-            mip_views,
+            layers,
             allocation: None,
 
             subresource_range,
@@ -216,11 +235,17 @@ impl Image<VulkanRhi> for VulkanImage {
         self.description.format
     }
 
+    fn layers(&self) -> &[VulkanImageLayer] {
+        &self.layers
+    }
+
     fn destroy(self) {
         self.device.resource_state_tracker.forget_image(&self);
 
-        for mip_view in &self.mip_views {
-            unsafe { self.device.handle.destroy_image_view(*mip_view, None) };
+        for layer in &self.layers {
+            for mip in &layer.mips {
+                unsafe { self.device.handle.destroy_image_view(mip.view, None) };
+            }
         }
 
         unsafe { self.device.handle.destroy_image_view(self.view, None) };

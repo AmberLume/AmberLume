@@ -1,10 +1,12 @@
 use crate::buffer::vulkan_buffer::VulkanBuffer;
 use crate::command::vulkan_command_buffer::VulkanCommandBuffer;
+use crate::format::vulkan_aspect::vulkan_aspect;
 use crate::image::vulkan_image::VulkanImage;
+use crate::image::vulkan_image_layer::VulkanImageLayer;
 use crate::state::vulkan_buffer_region_state::VulkanBufferRegionState;
 use crate::state::vulkan_buffer_state::VulkanBufferState;
 use crate::state::vulkan_image_state::VulkanImageState;
-use ash::vk::{Buffer, BufferMemoryBarrier2, DependencyInfo, DeviceSize, Image, ImageMemoryBarrier2, ImageSubresourceRange};
+use ash::vk::{Buffer, BufferMemoryBarrier2, DependencyInfo, DeviceSize, Image, ImageMemoryBarrier2, ImageSubresourceRange, REMAINING_ARRAY_LAYERS};
 use parking_lot::Mutex;
 use std::collections::HashMap;
 use std::ops::Range;
@@ -133,10 +135,38 @@ impl VulkanResourceStateTracker {
         mips: Range<u32>,
         state: VulkanImageState,
     ) {
+        self.transition(command_buffer, image.handle, image.subresource_range, mips, state);
+    }
+
+    pub fn transition_layer(
+        &self,
+        command_buffer: &VulkanCommandBuffer,
+        layer: &VulkanImageLayer,
+        state: VulkanImageState,
+    ) {
+        let subresource_range = ImageSubresourceRange {
+            aspect_mask: vulkan_aspect(layer.format),
+            base_mip_level: 0,
+            level_count: 1,
+            base_array_layer: 0,
+            layer_count: REMAINING_ARRAY_LAYERS,
+        };
+
+        self.transition(command_buffer, layer.image, subresource_range, 0..1, state);
+    }
+
+    fn transition(
+        &self,
+        command_buffer: &VulkanCommandBuffer,
+        handle: Image,
+        subresource_range: ImageSubresourceRange,
+        mips: Range<u32>,
+        state: VulkanImageState,
+    ) {
         let mut images = self.images.lock();
 
-        let Some(states) = images.get_mut(&image.handle) else {
-            panic!("Image {:?} is not registered", image.handle);
+        let Some(states) = images.get_mut(&handle) else {
+            panic!("Image {:?} is not registered", handle);
         };
 
         let redundant = |current: VulkanImageState| {
@@ -169,11 +199,11 @@ impl VulkanResourceStateTracker {
                         .dst_access_mask(state.access)
                         .old_layout(current.layout)
                         .new_layout(state.layout)
-                        .image(image.handle)
+                        .image(handle)
                         .subresource_range(ImageSubresourceRange {
                             base_mip_level: mip,
                             level_count: end - mip,
-                            ..image.subresource_range
+                            ..subresource_range
                         }),
                 );
 

@@ -3,7 +3,7 @@ import "../../../../gpu_layout/assets/shaders/buffers.slang";
 import "culling.slang";
 
 struct BucketCommandsPushConstants {
-    ReadBuffer<CullingView> culling_view;
+    ReadBuffer<CullingView> views;
     ReadBuffer<Entity> entities;
     ReadBuffer<Mesh> meshes;
     ReadBuffer<Submesh> submeshes;
@@ -15,6 +15,7 @@ struct BucketCommandsPushConstants {
     ReadWriteBuffer<DrawSubmesh> draw_submeshes;
     ReadWriteBuffer<CullingMetrics> metrics;
 
+    uint view_index;
     uint entity_count;
     uint command_count;
     uint draw_capacity;

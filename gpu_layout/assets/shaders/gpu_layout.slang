@@ -1,8 +1,12 @@
 struct Camera {
     float4x4 view_projection;
+    float4x4 inverse_view_projection;
 
     float3 position;
-    uint _pad0;
+    float near;
+
+    float far;
+    uint _pad0[3];
 };
 
 struct Scene {
