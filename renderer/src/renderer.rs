@@ -347,10 +347,6 @@ impl<R: Rhi> Renderer<R> {
 
         graph.add(FrameStagingFeature::create(depth, camera, scene, entities, camera_culling_view));
 
-        let environment = EnvironmentFeature::create(graph, target);
-
-        graph.add(environment);
-
         if physical_device.supports_draw_indirect_count() {
             let entity_commands = EntityCommandsFeature::<R>::create(
                 device,
@@ -508,6 +504,19 @@ impl<R: Rhi> Renderer<R> {
         )?;
 
         graph.add(shadow_resolve);
+
+        let environment = EnvironmentFeature::<R>::create(
+            device,
+            graph,
+            &settings.formats,
+            reader,
+            target,
+            depth,
+            scene,
+            camera,
+        )?;
+
+        graph.add(environment);
 
         let main = MainFeature::<R>::create(
             device,
