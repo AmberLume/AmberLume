@@ -133,7 +133,7 @@ impl AmberLume {
         );
         let graph_settings = GraphSettings {
             initial_cpu_to_gpu_heap_size: 4 * 1024 * 1024,
-            initial_gpu_only_heap_size: 4 * 1024 * 1024,
+            initial_gpu_only_heap_size: 8 * 1024 * 1024,
             initial_gpu_to_cpu_heap_size: 64 * 1024,
         };
         let resource_buffer_limits = ResourceBufferLimits {

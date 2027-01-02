@@ -4,15 +4,14 @@ use crate::data::culling_timestamps::CullingTimestamps;
 use crate::push_constants::BucketCommandsPushConstants;
 use crate::resource_manifest::shaders;
 use anyhow::Result;
-use bytemuck::{bytes_of, cast_slice};
-use gpu_layout::{CullingView, DrawIndexedIndirectCommand, DrawSubmesh, Entity};
+use gpu_layout::{DrawIndexedIndirectCommand, DrawSubmesh};
 use logger::info;
 use metric_store::MetricNode;
-use render::{view_projection, FrameSnapshot};
-use render_graph::{FeatureContext, DrawList, Feature, Graph, VirtualImage, VirtualSlice};
+use render::FrameSnapshot;
+use render_graph::{FeatureContext, DrawList, Feature, Graph, VirtualSlice};
 use resources::ResourceReader;
 use rhi::{
-    Buffer, ComputePass, ComputePipeline, ComputePipelineDescription, Image, Rhi,
+    Buffer, ComputePass, ComputePipeline, ComputePipelineDescription, Rhi,
     SpecializationConstant, TimelineScope, TimestampStage,
 };
 use rollback::rollback;
@@ -23,13 +22,14 @@ pub struct BucketCommandsFeature<R: Rhi> {
     build_commands: R::ComputePipeline,
     write_draw_submeshes: R::ComputePipeline,
 
+    name: &'static str,
+
     compute_group_size: u32,
     command_count: u32,
     draws: u32,
+    view_count: u32,
 
-    depth: VirtualImage,
-
-    culling_view: VirtualSlice,
+    views: VirtualSlice,
     entities: VirtualSlice,
     meshes: VirtualSlice,
     submeshes: VirtualSlice,
@@ -47,11 +47,13 @@ impl<R: Rhi> BucketCommandsFeature<R> {
     pub fn create(
         device: &Original<R::Device>,
         render_graph: &mut Graph<R, FrameSnapshot>,
+        name: &'static str,
         compute_group_size: u32,
         command_count: u32,
         draws: u32,
+        view_count: u32,
         reader: &dyn ResourceReader,
-        depth: VirtualImage,
+        views: VirtualSlice,
         entities: VirtualSlice,
         meshes: VirtualSlice,
         submeshes: VirtualSlice,
@@ -106,9 +108,6 @@ impl<R: Rhi> BucketCommandsFeature<R> {
             write_draw_submeshes.destroy(),
         );
 
-        let culling_view = render_graph
-            .buffer_slice_scope()
-            .get_cpu_to_gpu_placeholder("culling view");
         let visible_submeshes = render_graph
             .buffer_slice_scope()
             .get_gpu_only_placeholder("visible submeshes");
@@ -129,13 +128,14 @@ impl<R: Rhi> BucketCommandsFeature<R> {
             build_commands,
             write_draw_submeshes,
 
+            name,
+
             compute_group_size,
             command_count,
             draws,
+            view_count,
 
-            depth,
-
-            culling_view,
+            views,
             entities,
             meshes,
             submeshes,
@@ -152,28 +152,15 @@ impl<R: Rhi> BucketCommandsFeature<R> {
 
 impl<R: Rhi> Feature<R, FrameSnapshot> for BucketCommandsFeature<R> {
     fn name(&self) -> &'static str {
-        "bucket commands feature"
+        self.name
     }
 
     fn execute(&mut self, context: &mut FeatureContext<'_, R, FrameSnapshot>) -> Result<()> {
-        let records = context
-            .snapshot
-            .snapshot
-            .entities
-            .iter()
-            .map(|entity| Entity::create(entity.transform_matrix, entity.mesh_id))
-            .collect::<Vec<_>>();
-        let groups = (records.len() as u32).div_ceil(self.compute_group_size);
+        let entity_count = context.snapshot.snapshot.entities.len() as u32;
+        let groups = entity_count.div_ceil(self.compute_group_size);
         let visible_groups = self.draws.div_ceil(self.compute_group_size);
 
-        let depth = context.image_scope.get_physical(self.depth);
-
-        let view = CullingView::create(view_projection(
-            &context.snapshot.snapshot.camera,
-            depth.image().size(),
-        ));
-
-        let culling_view = context.buffer_slice_scope.get_physical(self.culling_view);
+        let views = context.buffer_slice_scope.get_physical(self.views);
         let entities = context.buffer_slice_scope.get_physical(self.entities);
         let meshes = context.buffer_slice_scope.get_physical(self.meshes);
         let submeshes = context.buffer_slice_scope.get_physical(self.submeshes);
@@ -208,8 +195,6 @@ impl<R: Rhi> Feature<R, FrameSnapshot> for BucketCommandsFeature<R> {
 
         let written_timestamps = context.readback_scope.get::<CullingTimestamps>(self.timestamps);
 
-        culling_view.write(bytes_of(&view));
-        entities.write(cast_slice(&records));
         commands.reserve(self.command_count as u64 * size_of::<DrawIndexedIndirectCommand>() as u64);
         visible_submeshes.reserve(self.draws as u64 * size_of::<VisibleSubmesh>() as u64);
         visible_count.reserve(size_of::<u32>() as u64);
@@ -241,7 +226,7 @@ impl<R: Rhi> Feature<R, FrameSnapshot> for BucketCommandsFeature<R> {
         );
 
         let push_constants = BucketCommandsPushConstants {
-            culling_view,
+            views,
             entities,
             meshes,
             submeshes,
@@ -253,7 +238,8 @@ impl<R: Rhi> Feature<R, FrameSnapshot> for BucketCommandsFeature<R> {
             draw_submeshes,
             metrics,
 
-            entity_count: records.len() as u32,
+            view_count: self.view_count,
+            entity_count,
             command_count: self.command_count,
             draw_capacity: self.draws,
         };

@@ -2,7 +2,7 @@
 
 # cascade_shadows_feature
 
-The shadows of the sun by cascaded shadow maps, ported from the legacy renderer step by step. Features of [`render_graph`](../../render_graph/README.md), one per legacy pass. Two are here: `DepthReduceFeature`, which finds the farthest depth of a frame, and `CascadeComputeFeature`, which fits the cascades to it. The culling of the cascades, the maps and the shadow picture come with the next steps.
+The shadows of the sun by cascaded shadow maps, ported from the legacy renderer step by step. Features of [`render_graph`](../../render_graph/README.md), one per legacy pass. Two are here: `DepthReduceFeature`, which finds the farthest depth of a frame, and `CascadeComputeFeature`, which fits the cascades to it. The culling of the cascades is not this crate's: as in legacy it is the command feature of [`culling_feature`](../culling/README.md) put a second time, with the cascades' culling views. The maps and the shadow picture come with the next steps.
 
 ---
 

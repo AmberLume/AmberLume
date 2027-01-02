@@ -81,6 +81,7 @@ struct VertexNormalTangent {
 struct DrawSubmesh {
     uint entity_index;
     uint submesh_index;
+    uint view_mask;
 };
 
 struct DrawIndexedIndirectCommand {

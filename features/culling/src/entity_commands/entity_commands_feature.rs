@@ -3,25 +3,25 @@ use crate::data::culling_timestamps::CullingTimestamps;
 use crate::push_constants::EntityCommandsPushConstants;
 use crate::resource_manifest::shaders;
 use anyhow::Result;
-use bytemuck::{bytes_of, cast_slice};
-use gpu_layout::{CullingView, DrawIndexedIndirectCommand, DrawSubmesh, Entity};
+use gpu_layout::{DrawIndexedIndirectCommand, DrawSubmesh};
 use logger::info;
 use metric_store::MetricNode;
-use render::{FrameSnapshot, view_projection};
-use render_graph::{FeatureContext, DrawList, Feature, Graph, VirtualImage, VirtualSlice};
+use render::FrameSnapshot;
+use render_graph::{FeatureContext, DrawList, Feature, Graph, VirtualSlice};
 use resources::ResourceReader;
-use rhi::{Buffer, ComputePass, ComputePipeline, ComputePipelineDescription, Image, Rhi, SpecializationConstant, TimelineScope, TimestampStage};
+use rhi::{Buffer, ComputePass, ComputePipeline, ComputePipelineDescription, Rhi, SpecializationConstant, TimelineScope, TimestampStage};
 use utils::{Original, Stopwatch};
 
 pub struct EntityCommandsFeature<R: Rhi> {
     pipeline: R::ComputePipeline,
 
+    name: &'static str,
+
     compute_group_size: u32,
     draws: u32,
+    view_count: u32,
 
-    depth: VirtualImage,
-
-    culling_view: VirtualSlice,
+    views: VirtualSlice,
     entities: VirtualSlice,
     meshes: VirtualSlice,
     submeshes: VirtualSlice,
@@ -36,10 +36,12 @@ impl<R: Rhi> EntityCommandsFeature<R> {
     pub fn create(
         device: &Original<R::Device>,
         render_graph: &mut Graph<R, FrameSnapshot>,
+        name: &'static str,
         compute_group_size: u32,
         draws: u32,
+        view_count: u32,
         reader: &dyn ResourceReader,
-        depth: VirtualImage,
+        views: VirtualSlice,
         entities: VirtualSlice,
         meshes: VirtualSlice,
         submeshes: VirtualSlice,
@@ -59,7 +61,6 @@ impl<R: Rhi> EntityCommandsFeature<R> {
 
         let pipeline = R::ComputePipeline::create(device, description)?;
 
-        let culling_view = render_graph.buffer_slice_scope().get_cpu_to_gpu_placeholder("culling view");
         let metrics = render_graph.buffer_slice_scope().get_gpu_to_cpu_placeholder("culling metrics");
         let timestamps = render_graph.buffer_slice_scope().get_gpu_to_cpu_placeholder("culling timestamps");
 
@@ -68,12 +69,13 @@ impl<R: Rhi> EntityCommandsFeature<R> {
         Ok(Self {
             pipeline,
 
+            name,
+
             compute_group_size,
             draws,
+            view_count,
 
-            depth,
-
-            culling_view,
+            views,
             entities,
             meshes,
             submeshes,
@@ -88,23 +90,13 @@ impl<R: Rhi> EntityCommandsFeature<R> {
 
 impl<R: Rhi> Feature<R, FrameSnapshot> for EntityCommandsFeature<R> {
     fn name(&self) -> &'static str {
-        "entity commands feature"
+        self.name
     }
 
     fn execute(&mut self, context: &mut FeatureContext<'_, R, FrameSnapshot>) -> Result<()> {
-        let records = context
-            .snapshot
-            .snapshot
-            .entities
-            .iter()
-            .map(|entity| Entity::create(entity.transform_matrix, entity.mesh_id))
-            .collect::<Vec<_>>();
+        let entity_count = context.snapshot.snapshot.entities.len() as u32;
 
-        let depth = context.image_scope.get_physical(self.depth);
-
-        let view = CullingView::create(view_projection(&context.snapshot.snapshot.camera, depth.image().size()));
-
-        let culling_view = context.buffer_slice_scope.get_physical(self.culling_view);
+        let views = context.buffer_slice_scope.get_physical(self.views);
         let entities = context.buffer_slice_scope.get_physical(self.entities);
         let meshes = context.buffer_slice_scope.get_physical(self.meshes);
         let submeshes = context.buffer_slice_scope.get_physical(self.submeshes);
@@ -129,8 +121,6 @@ impl<R: Rhi> Feature<R, FrameSnapshot> for EntityCommandsFeature<R> {
 
         let written_timestamps = context.readback_scope.get::<CullingTimestamps>(self.timestamps);
 
-        culling_view.write(bytes_of(&view));
-        entities.write(cast_slice(&records));
         commands.reserve(self.draws as u64 * size_of::<DrawIndexedIndirectCommand>() as u64);
         draw_count.reserve(size_of::<u32>() as u64);
         draw_submeshes.reserve(self.draws as u64 * size_of::<DrawSubmesh>() as u64);
@@ -145,7 +135,7 @@ impl<R: Rhi> Feature<R, FrameSnapshot> for EntityCommandsFeature<R> {
         draw_count.buffer().fill(context.command_buffer, draw_count.offset(), draw_count.size(), 0);
 
         let push_constants = EntityCommandsPushConstants {
-            culling_view,
+            views,
             entities,
             meshes,
             submeshes,
@@ -156,7 +146,8 @@ impl<R: Rhi> Feature<R, FrameSnapshot> for EntityCommandsFeature<R> {
             draw_submeshes,
             metrics,
 
-            entity_count: records.len() as u32,
+            view_count: self.view_count,
+            entity_count,
             draw_capacity: self.draws,
         };
 
@@ -177,7 +168,7 @@ impl<R: Rhi> Feature<R, FrameSnapshot> for EntityCommandsFeature<R> {
 
         pass.bind_pipeline(context.command_buffer, &self.pipeline);
         pass.push_constants(context.command_buffer, &push_constants);
-        pass.dispatch(context.command_buffer, (records.len() as u32).div_ceil(self.compute_group_size), 1, 1);
+        pass.dispatch(context.command_buffer, entity_count.div_ceil(self.compute_group_size), 1, 1);
         pass.end(context.command_buffer);
 
         let execute = stopwatch.stop();

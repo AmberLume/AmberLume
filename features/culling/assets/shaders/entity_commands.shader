@@ -11,7 +11,6 @@ void main(uint3 id : SV_DispatchThreadID) {
         return;
     }
 
-    CullingView view = *push_constants.culling_view.value;
     Entity entity = push_constants.entities.value[id.x];
     Mesh mesh = push_constants.meshes.value[entity.mesh_index];
 
@@ -29,7 +28,9 @@ void main(uint3 id : SV_DispatchThreadID) {
         float3 world_max;
         transform_aabb(entity.transform, bounds.min, bounds.max, world_min, world_max);
 
-        if (!is_visible(view, world_min, world_max)) {
+        uint view_mask = visible_views(push_constants.views.value, push_constants.view_count, world_min, world_max);
+
+        if (view_mask == 0) {
             InterlockedAdd(push_constants.metrics.value.culled, 1);
 
             continue;
@@ -54,6 +55,7 @@ void main(uint3 id : SV_DispatchThreadID) {
         DrawSubmesh draw_submesh;
         draw_submesh.entity_index = id.x;
         draw_submesh.submesh_index = submesh_index;
+        draw_submesh.view_mask = view_mask;
 
         push_constants.commands.value[slot] = command;
         push_constants.draw_submeshes.value[slot] = draw_submesh;
