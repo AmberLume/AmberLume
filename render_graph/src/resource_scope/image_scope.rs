@@ -4,7 +4,7 @@ use crate::resource_scope::image_resource_source::ImageResourceSource;
 use crate::virtual_image::image_blueprint::ImageBlueprint;
 use crate::virtual_image::virtual_image::VirtualImage;
 use math::Extent2D;
-use rhi::{Bindless, Image, ImageDescription, ImageError, Rhi, SampledImageIndex, StorageImageIndex};
+use rhi::{Bindless, Image, ImageDescription, ImageError, ImageLayer, Rhi, SampledImageIndex, StorageImageIndex};
 use std::collections::HashMap;
 use utils::Duplicate;
 
@@ -88,7 +88,7 @@ impl<R: Rhi> ImageScope<R> {
         let storage = if blueprint.usage.storage {
             let first = self.next_storage_index;
 
-            self.next_storage_index += blueprint.mip_levels;
+            self.next_storage_index += blueprint.array_layers * blueprint.mip_levels;
 
             if self.next_storage_index > self.storage_end {
                 panic!("Image scope is out of storage places: '{}'", label);
@@ -96,6 +96,9 @@ impl<R: Rhi> ImageScope<R> {
 
             (first..self.next_storage_index)
                 .map(|index| StorageImageIndex { index })
+                .collect::<Vec<_>>()
+                .chunks(blueprint.mip_levels as usize)
+                .map(|places| places.to_vec())
                 .collect()
         } else {
             Vec::new()
@@ -166,8 +169,10 @@ impl<R: Rhi> ImageScope<R> {
                 self.bindless.bind_sampled(&created, index);
             }
 
-            for (mip, index) in resource.storage.iter().enumerate() {
-                self.bindless.bind_storage(&created, mip as u32, *index);
+            for (layer, places) in created.layers().iter().zip(&resource.storage) {
+                for (mip, index) in layer.mips().iter().zip(places) {
+                    self.bindless.bind_storage(mip, *index);
+                }
             }
 
             *image = Some(created);

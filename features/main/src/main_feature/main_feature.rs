@@ -11,7 +11,7 @@ use render_graph::{FeatureContext, DrawList, Feature, Graph, VirtualImage, Virtu
 use resources::ResourceReader;
 use rhi::{
     Buffer, BufferAccess, ColorAttachment, ColorWriteMask, CompareOp, CullMode, DepthAttachment,
-    FrontFace, Image, LoadOp, Pass, Pipeline, PipelineDescription, PipelineStage,
+    FrontFace, LoadOp, Pass, Pipeline, PipelineDescription, PipelineStage,
     PolygonMode, PrimitiveTopology, Rhi, SampleCount, SamplerIndex, ShaderStage, StoreOp,
     TimelineScope, TimestampStage,
 };
@@ -143,7 +143,7 @@ impl<R: Rhi> Feature<R, FrameSnapshot> for MainFeature<R> {
     fn execute(&mut self, context: &mut FeatureContext<'_, R, FrameSnapshot>) -> Result<()> {
         let target = context.image_scope.get_physical(self.target);
         let depth = context.image_scope.get_physical(self.depth);
-        let size = target.image().size();
+        let size = target.size();
 
         let camera = context.buffer_slice_scope.get_physical(self.camera);
         let scene = context.buffer_slice_scope.get_physical(self.scene);
@@ -209,14 +209,13 @@ impl<R: Rhi> Feature<R, FrameSnapshot> for MainFeature<R> {
         };
 
         let colors = [ColorAttachment {
-            image: target.image(),
-            mip: 0,
+            layer: &target.layers()[0],
             load: LoadOp::Load,
             store: StoreOp::Store,
         }];
 
         let depth = DepthAttachment {
-            image: depth.image(),
+            layer: &depth.layers()[0],
             load: LoadOp::Load,
             store: StoreOp::DontCare,
         };

@@ -10,7 +10,7 @@ use render::{FrameSnapshot, RenderFormats};
 use render_graph::{DrawList, Feature, FeatureContext, Graph, VirtualImage, VirtualSlice};
 use resources::ResourceReader;
 use rhi::{
-    Buffer, BufferAccess, ColorWriteMask, CompareOp, CullMode, DepthAttachment, FrontFace, Image, LoadOp, Pass,
+    Buffer, BufferAccess, ColorWriteMask, CompareOp, CullMode, DepthAttachment, FrontFace, LoadOp, Pass,
     Pipeline, PipelineDescription, PipelineStage, PolygonMode, PrimitiveTopology, Rhi, SampleCount, ShaderStage,
     StoreOp, TimelineScope, TimestampStage,
 };
@@ -19,7 +19,7 @@ use utils::{Original, Stopwatch};
 pub struct CascadeShadowsFeature<R: Rhi> {
     pipeline: R::Pipeline,
 
-    shadow_maps: Vec<VirtualImage>,
+    shadow_maps: VirtualImage,
 
     entities: VirtualSlice,
     positions: VirtualSlice,
@@ -35,7 +35,7 @@ impl<R: Rhi> CascadeShadowsFeature<R> {
         render_graph: &mut Graph<R, FrameSnapshot>,
         formats: &RenderFormats,
         reader: &dyn ResourceReader,
-        shadow_maps: Vec<VirtualImage>,
+        shadow_maps: VirtualImage,
         entities: VirtualSlice,
         positions: VirtualSlice,
         indices: VirtualSlice,
@@ -108,6 +108,9 @@ impl<R: Rhi> Feature<R, FrameSnapshot> for CascadeShadowsFeature<R> {
     }
 
     fn execute(&mut self, context: &mut FeatureContext<'_, R, FrameSnapshot>) -> Result<()> {
+        let shadow_maps = context.image_scope.get_physical(self.shadow_maps);
+        let size = shadow_maps.size();
+
         let entities = context.buffer_slice_scope.get_physical(self.entities);
         let positions = context.buffer_slice_scope.get_physical(self.positions);
         let indices = context.buffer_slice_scope.get_physical(self.indices);
@@ -133,10 +136,7 @@ impl<R: Rhi> Feature<R, FrameSnapshot> for CascadeShadowsFeature<R> {
         let mut pass_scope = context.metric_scope.open_scope("cascade shadows pass");
         let stopwatch = Stopwatch::start();
 
-        for (cascade_index, (shadow_map, draw_list)) in self.shadow_maps.iter().zip(&self.draw_lists).enumerate() {
-            let shadow_map = context.image_scope.get_physical(*shadow_map);
-            let size = shadow_map.image().size();
-
+        for (cascade_index, (layer, draw_list)) in shadow_maps.layers().iter().zip(&self.draw_lists).enumerate() {
             let draw_submeshes = context.buffer_slice_scope.get_physical(draw_list.draw_submeshes);
             let commands = context.buffer_slice_scope.get_physical(draw_list.commands);
             let draw_count = context.buffer_slice_scope.get_physical(draw_list.draw_count);
@@ -156,7 +156,7 @@ impl<R: Rhi> Feature<R, FrameSnapshot> for CascadeShadowsFeature<R> {
             };
 
             let depth = DepthAttachment {
-                image: shadow_map.image(),
+                layer,
                 load: LoadOp::Clear(1.0),
                 store: StoreOp::Store,
             };

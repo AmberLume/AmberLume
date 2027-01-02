@@ -4,8 +4,7 @@ use crate::pass::store_op::StoreOp;
 use crate::rhi::Rhi;
 
 pub struct ColorAttachment<'a, R: Rhi> {
-    pub image: &'a R::Image,
-    pub mip: u32,
+    pub layer: &'a R::ImageLayer,
     pub load: LoadOp<ClearColor>,
     pub store: StoreOp,
 }

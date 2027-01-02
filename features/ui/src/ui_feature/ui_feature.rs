@@ -13,7 +13,7 @@ use render_graph::{FeatureContext, Feature, Graph, VirtualImage, VirtualSlice};
 use resources::ResourceReader;
 use rhi::{
     BlendConfig, BlendFactor, BlendOp, Buffer, BufferAccess, ColorAttachment, ColorWriteMask, CompareOp, CullMode,
-    FrontFace, Image, LoadOp, Pass, Pipeline, PipelineDescription, PipelineStage, PolygonMode, PrimitiveTopology, Rhi,
+    FrontFace, LoadOp, Pass, Pipeline, PipelineDescription, PipelineStage, PolygonMode, PrimitiveTopology, Rhi,
     SampleCount, SamplerIndex, ShaderStage, StoreOp, TimelineScope, TimestampStage,
 };
 use utils::{Original, Stopwatch};
@@ -165,7 +165,7 @@ impl<R: Rhi> Feature<R, FrameSnapshot> for UiFeature<R> {
             .collect::<Vec<_>>();
 
         let target = context.image_scope.get_physical(self.target);
-        let size = target.image().size();
+        let size = target.size();
 
         let vertices = context.buffer_slice_scope.get_physical(self.vertices);
         let indices = context.buffer_slice_scope.get_physical(self.indices);
@@ -185,8 +185,7 @@ impl<R: Rhi> Feature<R, FrameSnapshot> for UiFeature<R> {
         };
 
         let colors = [ColorAttachment {
-            image: target.image(),
-            mip: 0,
+            layer: &target.layers()[0],
             load: LoadOp::Load,
             store: StoreOp::Store,
         }];

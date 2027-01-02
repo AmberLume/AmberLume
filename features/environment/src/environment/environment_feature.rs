@@ -37,7 +37,7 @@ impl EnvironmentFeature {
             alpha: 1.0,
         };
 
-        let image = context.image_scope.get_physical(self.target).image();
+        let target = context.image_scope.get_physical(self.target);
 
         let timestamps = context.buffer_slice_scope.get_physical(self.timestamps);
 
@@ -48,8 +48,7 @@ impl EnvironmentFeature {
         context.readback_scope.bind(self.timestamps, timestamps);
 
         let attachment = ColorAttachment {
-            image,
-            mip: 0,
+            layer: &target.layers()[0],
             load: LoadOp::Clear(color),
             store: StoreOp::Store,
         };

@@ -10,6 +10,8 @@ use crate::direct_storage::vulkan_direct_storage::VulkanDirectStorage;
 use crate::frame::vulkan_frame::VulkanFrame;
 use crate::frame::vulkan_frame_ring::VulkanFrameRing;
 use crate::image::vulkan_image::VulkanImage;
+use crate::image::vulkan_image_layer::VulkanImageLayer;
+use crate::image::vulkan_image_mip::VulkanImageMip;
 use crate::instance::vulkan_instance::VulkanInstance;
 use crate::pass::vulkan_pass::VulkanPass;
 use crate::pipeline::vulkan_pipeline::VulkanPipeline;
@@ -33,6 +35,8 @@ impl Rhi for VulkanRhi {
     type Target = VulkanTarget;
     type TargetImage = VulkanTargetImage;
     type Image = VulkanImage;
+    type ImageLayer = VulkanImageLayer;
+    type ImageMip = VulkanImageMip;
     type Sampler = VulkanSampler;
     type Buffer = VulkanBuffer;
     type DirectStorage = VulkanDirectStorage;

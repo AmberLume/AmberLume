@@ -9,7 +9,7 @@ use render::{FrameSnapshot, ShadowSettings};
 use render_graph::{Feature, FeatureContext, Graph, VirtualImage, VirtualSlice};
 use resources::ResourceReader;
 use rhi::{
-    Buffer, ComputePass, ComputePipeline, ComputePipelineDescription, Image, ImageAccess, Rhi, TimelineScope,
+    Buffer, ComputePass, ComputePipeline, ComputePipelineDescription, ImageAccess, Rhi, TimelineScope,
     TimestampStage,
 };
 use utils::{Original, Stopwatch};
@@ -69,7 +69,7 @@ impl<R: Rhi> Feature<R, FrameSnapshot> for DepthReduceFeature<R> {
 
     fn execute(&mut self, context: &mut FeatureContext<'_, R, FrameSnapshot>) -> Result<()> {
         let depth = context.image_scope.get_physical(self.depth);
-        let size = depth.image().size();
+        let size = depth.size();
 
         let result = context.buffer_slice_scope.get_physical(self.result);
         let timestamps = context.buffer_slice_scope.get_physical(self.timestamps);
@@ -85,7 +85,7 @@ impl<R: Rhi> Feature<R, FrameSnapshot> for DepthReduceFeature<R> {
 
         result.buffer().fill(context.command_buffer, result.offset(), result.size(), 1.0f32.to_bits());
 
-        depth.image().access(context.command_buffer, ImageAccess::ComputeRead);
+        depth.access(context.command_buffer, ImageAccess::ComputeRead);
 
         let push_constants = DepthReducePushConstants {
             result,

@@ -1,16 +1,17 @@
 use crate::resource_scope::image_resource_source::ImageResourceSource;
-use rhi::{Rhi, SampledImageIndex, StorageImageIndex};
+use math::Extent2D;
+use rhi::{Image, ImageAccess, Rhi, SampledImageIndex, StorageImageIndex};
 
 pub struct ImageResource<R: Rhi> {
     pub(crate) label: &'static str,
     pub(crate) source: ImageResourceSource<R>,
 
     pub(crate) sampled: Option<SampledImageIndex>,
-    pub(crate) storage: Vec<StorageImageIndex>,
+    pub(crate) storage: Vec<Vec<StorageImageIndex>>,
 }
 
 impl<R: Rhi> ImageResource<R> {
-    pub fn image(&self) -> &R::Image {
+    fn image(&self) -> &R::Image {
         let image = match &self.source {
             ImageResourceSource::Imported { image } => image.as_deref(),
             ImageResourceSource::Transient { image, .. } => image.as_ref(),
@@ -24,6 +25,18 @@ impl<R: Rhi> ImageResource<R> {
         })
     }
 
+    pub fn layers(&self) -> &[R::ImageLayer] {
+        self.image().layers()
+    }
+
+    pub fn size(&self) -> Extent2D {
+        self.image().size()
+    }
+
+    pub fn access(&self, command_buffer: &mut R::CommandBuffer, access: ImageAccess) {
+        self.image().access(command_buffer, access);
+    }
+
     pub fn sampled(&self) -> SampledImageIndex {
         self.sampled.unwrap_or_else(|| {
             panic!(
@@ -33,11 +46,16 @@ impl<R: Rhi> ImageResource<R> {
         })
     }
 
-    pub fn storage(&self, mip: u32) -> StorageImageIndex {
-        *self.storage.get(mip as usize).unwrap_or_else(|| {
+    pub fn storage(&self, layer: u32, mip: u32) -> StorageImageIndex {
+        let place = self
+            .storage
+            .get(layer as usize)
+            .and_then(|mips| mips.get(mip as usize));
+
+        *place.unwrap_or_else(|| {
             panic!(
-                "Image '{}' has no storage place for mip {}",
-                self.label, mip
+                "Image '{}' has no storage place for mip {} of layer {}",
+                self.label, mip, layer
             )
         })
     }

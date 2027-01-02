@@ -21,5 +21,7 @@ pub trait Image<R: Rhi>: Sized + Send + Sync {
 
     fn format(&self) -> Format;
 
+    fn layers(&self) -> &[R::ImageLayer];
+
     fn destroy(self);
 }

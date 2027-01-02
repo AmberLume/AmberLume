@@ -56,6 +56,7 @@ pub use image::image::Image;
 pub use image::image_access::ImageAccess;
 pub use image::image_description::ImageDescription;
 pub use image::image_error::ImageError;
+pub use image::image_layer::ImageLayer;
 pub use image::image_usage::ImageUsage;
 pub use pass::color_attachment::ColorAttachment;
 pub use pass::depth_attachment::DepthAttachment;

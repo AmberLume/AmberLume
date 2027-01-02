@@ -3,6 +3,7 @@ use crate::bindless::bindless_layout_handle::BindlessLayoutHandle;
 use crate::command::vulkan_command_buffer::VulkanCommandBuffer;
 use crate::device::vulkan_device::VulkanDevice;
 use crate::image::vulkan_image::VulkanImage;
+use crate::image::vulkan_image_mip::VulkanImageMip;
 use crate::sampler::vulkan_sampler::VulkanSampler;
 use crate::state::vulkan_image_state::VulkanImageState;
 use crate::vulkan_rhi::VulkanRhi;
@@ -98,11 +99,11 @@ impl Bindless<VulkanRhi> for VulkanBindless {
         unsafe { self.device.handle.update_descriptor_sets(&[write], &[]) };
     }
 
-    fn bind_sampled_mip(&self, image: &VulkanImage, mip: u32, index: SampledImageIndex) {
+    fn bind_sampled_mip(&self, mip: &VulkanImageMip, index: SampledImageIndex) {
         let descriptor_set = self.descriptor_set.lock();
 
         let image_infos = [DescriptorImageInfo::default()
-            .image_view(image.mip_views[mip as usize])
+            .image_view(mip.view)
             .image_layout(VulkanImageState::GRAPHICS_SAMPLED.layout)];
         let write = WriteDescriptorSet::default()
             .dst_set(*descriptor_set)
@@ -114,11 +115,11 @@ impl Bindless<VulkanRhi> for VulkanBindless {
         unsafe { self.device.handle.update_descriptor_sets(&[write], &[]) };
     }
 
-    fn bind_storage(&self, image: &VulkanImage, mip: u32, index: StorageImageIndex) {
+    fn bind_storage(&self, mip: &VulkanImageMip, index: StorageImageIndex) {
         let descriptor_set = self.descriptor_set.lock();
 
         let image_infos = [DescriptorImageInfo::default()
-            .image_view(image.mip_views[mip as usize])
+            .image_view(mip.view)
             .image_layout(VulkanImageState::COMPUTE_STORAGE.layout)];
         let write = WriteDescriptorSet::default()
             .dst_set(*descriptor_set)

@@ -9,7 +9,7 @@ use math::Offset2D;
 use render::{FrameSnapshot, RenderFormats};
 use render_graph::{FeatureContext, DrawList, Feature, Graph, VirtualImage, VirtualSlice};
 use resources::ResourceReader;
-use rhi::{Buffer, BufferAccess, ColorAttachment, ColorWriteMask, CompareOp, CullMode, DepthAttachment, FrontFace, Image, LoadOp, Pass, Pipeline, PipelineDescription, PipelineStage, PolygonMode, PrimitiveTopology, Rhi, SampleCount, ShaderStage, StoreOp, TimelineScope, TimestampStage};
+use rhi::{Buffer, BufferAccess, ColorAttachment, ColorWriteMask, CompareOp, CullMode, DepthAttachment, FrontFace, LoadOp, Pass, Pipeline, PipelineDescription, PipelineStage, PolygonMode, PrimitiveTopology, Rhi, SampleCount, ShaderStage, StoreOp, TimelineScope, TimestampStage};
 use utils::{Original, Stopwatch};
 
 pub struct DepthPrepassFeature<R: Rhi> {
@@ -121,7 +121,7 @@ impl<R: Rhi> Feature<R, FrameSnapshot> for DepthPrepassFeature<R> {
     fn execute(&mut self, context: &mut FeatureContext<'_, R, FrameSnapshot>) -> Result<()> {
         let depth = context.image_scope.get_physical(self.depth);
         let normal = context.image_scope.get_physical(self.normal);
-        let size = depth.image().size();
+        let size = depth.size();
 
         let camera = context.buffer_slice_scope.get_physical(self.camera);
         let entities = context.buffer_slice_scope.get_physical(self.entities);
@@ -155,14 +155,13 @@ impl<R: Rhi> Feature<R, FrameSnapshot> for DepthPrepassFeature<R> {
         };
 
         let colors = [ColorAttachment {
-            image: normal.image(),
-            mip: 0,
+            layer: &normal.layers()[0],
             load: LoadOp::DontCare,
             store: StoreOp::Store,
         }];
 
         let depth = DepthAttachment {
-            image: depth.image(),
+            layer: &depth.layers()[0],
             load: LoadOp::Clear(0.0),
             store: StoreOp::Store,
         };

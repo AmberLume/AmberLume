@@ -4,7 +4,7 @@ use gpu_layout::{Camera, CullingView, Entity, Scene};
 use logger::info;
 use render::{view_projection, FrameSnapshot};
 use render_graph::{FeatureContext, Feature, VirtualImage, VirtualSlice};
-use rhi::{Image, Rhi};
+use rhi::Rhi;
 
 pub struct FrameStagingFeature {
     depth: VirtualImage,
@@ -50,7 +50,7 @@ impl<R: Rhi> Feature<R, FrameSnapshot> for FrameStagingFeature {
         let entities = context.buffer_slice_scope.get_physical(self.entities);
         let culling_view = context.buffer_slice_scope.get_physical(self.culling_view);
 
-        let camera_view_projection = view_projection(&snapshot.camera, depth.image().size());
+        let camera_view_projection = view_projection(&snapshot.camera, depth.size());
 
         let camera_record = Camera::create(
             camera_view_projection,

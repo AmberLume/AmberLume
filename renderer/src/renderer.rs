@@ -266,28 +266,28 @@ impl<R: Rhi> Renderer<R> {
                 array_layers: 1,
             },
         );
-        let shadow_map_blueprint = ImageBlueprint {
-            size: ImageSize::Absolute {
-                extent: Extent2D {
-                    width: settings.shadows.resolution,
-                    height: settings.shadows.resolution,
+        let shadow_maps = graph.image_scope().create_from_description(
+            "shadow maps",
+            ImageBlueprint {
+                size: ImageSize::Absolute {
+                    extent: Extent2D {
+                        width: settings.shadows.resolution,
+                        height: settings.shadows.resolution,
+                    },
                 },
+                format: settings.formats.shadow_map,
+                usage: ImageUsage {
+                    color_attachment: false,
+                    depth_attachment: true,
+                    copy_destination: false,
+                    upload: false,
+                    sampled: false,
+                    storage: false,
+                },
+                mip_levels: 1,
+                array_layers: settings.shadows.cascade_count,
             },
-            format: settings.formats.shadow_map,
-            usage: ImageUsage {
-                color_attachment: false,
-                depth_attachment: true,
-                copy_destination: false,
-                upload: false,
-                sampled: false,
-                storage: false,
-            },
-            mip_levels: 1,
-            array_layers: 1,
-        };
-        let shadow_maps = (0..settings.shadows.cascade_count)
-            .map(|_| graph.image_scope().create_from_description("shadow map", shadow_map_blueprint))
-            .collect::<Vec<_>>();
+        );
 
         let mesh_table = graph.buffer_slice_scope().import("meshes", resource_buffers.meshes.duplicate("graph"));
         let submeshes = graph.buffer_slice_scope().import("submeshes", resource_buffers.submeshes.duplicate("graph"));
