@@ -179,7 +179,7 @@ PresentSettings { formats: Vec<PresentFormat>, present_modes: Vec<PresentMode>, 
 PresentFormat { format: Format, color_space: ColorSpace }
 PresentMode { Fifo, Mailbox, Immediate }
 CompositeAlpha { Opaque, PreMultiplied, PostMultiplied, Inherit }
-Format { Bgra8UnormSrgb, Rgba8UnormSrgb, R8Unorm, D16Unorm, D32Float, Bc7Unorm, Bc7Srgb, Astc4x4Unorm, Astc4x4Srgb }
+Format { Bgra8UnormSrgb, Rgba8UnormSrgb, R8Unorm, Rgba16Float, D16Unorm, D32Float, Bc7Unorm, Bc7Srgb, Astc4x4Unorm, Astc4x4Srgb }
 ColorSpace { SrgbNonlinear }
 ImageUsage { color_attachment, depth_attachment, copy_destination, upload, sampled, storage }
 ImageAccess { GraphicsRead, ComputeRead, ComputeWrite }
@@ -227,6 +227,7 @@ TimestampStage { Top, Bottom }
 - `Format` names formats the way DXGI, Metal and WebGPU do. `Format`, `ColorSpace`, `ImageUsage` and `BufferUsage` hold only what is in use; `MemoryLocation` has all three places, two of them not used yet.
 - `upload` marks an image `DirectStorage` writes, such as a texture of a material: it is written on the queue of direct storage and read by frames, so the backend shares it between the two queues from its creation, and no ownership moves between them. `copy_destination` is a copy inside a frame. What a frame makes and writes, such as the images of the graph, leaves `upload` off and stays the frame's queue's alone. Sharing does not slow sampling; it can cost an image the lossless compression a driver keeps for itself (DCC on AMD), which block-compressed formats never have. Readers do not know which kind an image is: descriptors, samplers and shaders are the same for both.
 - `D32Float` is the depth format, for reverse-z as in legacy. `D16Unorm` is the cheaper depth of shadow maps, which legacy takes on Android.
+- `Rgba16Float` is the format of the scene's normals, legacy's `R16G16B16A16_SFLOAT`.
 - `PipelineDescription` is legacy `PipelineConfig` field for field on the contract's types, with shader code in place of shader keys. It names no layout: every pipeline uses the device's one.
 - `SamplerDescription` is legacy's, with `max_anisotropy` and `compare_op` as `Option`s in place of a flag and a value: `None` turns them off.
 - `bindless` sizes the three arrays. The Vulkan spec asks for at least 500 000 of each where the update-after-bind features are, and nearly every desktop and Android device gives that or more; M1 through MoltenVK gives a million images but 1024 samplers. The engine asks for 64 samplers and for as many images as it counts: 1280 sampled, the textures of the store and the sampled images of the graph, and 128 storage ones, far below any of them.

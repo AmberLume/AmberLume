@@ -13,6 +13,11 @@ pub(crate) fn vulkan_format_block(format: Format) -> FormatBlock {
             height: 1,
             size: 1,
         },
+        Format::Rgba16Float => FormatBlock {
+            width: 1,
+            height: 1,
+            size: 8,
+        },
         Format::D16Unorm => FormatBlock {
             width: 1,
             height: 1,

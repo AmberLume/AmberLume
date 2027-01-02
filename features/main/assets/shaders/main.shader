@@ -1,5 +1,5 @@
 import "../../../../gpu_layout/assets/shaders/gpu_layout.slang";
-import "math.slang";
+import "../../../../gpu_layout/assets/shaders/math.slang";
 import "pbr.slang";
 import "sun.slang";
 import "material.slang";

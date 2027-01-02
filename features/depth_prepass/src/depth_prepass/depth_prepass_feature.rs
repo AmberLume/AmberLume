@@ -9,17 +9,19 @@ use math::Offset2D;
 use render::{FrameSnapshot, RenderFormats};
 use render_graph::{FeatureContext, DrawList, Feature, Graph, VirtualImage, VirtualSlice};
 use resources::ResourceReader;
-use rhi::{Buffer, BufferAccess, ColorWriteMask, CompareOp, CullMode, DepthAttachment, FrontFace, Image, LoadOp, Pass, Pipeline, PipelineDescription, PipelineStage, PolygonMode, PrimitiveTopology, Rhi, SampleCount, ShaderStage, StoreOp, TimelineScope, TimestampStage};
+use rhi::{Buffer, BufferAccess, ColorAttachment, ColorWriteMask, CompareOp, CullMode, DepthAttachment, FrontFace, Image, LoadOp, Pass, Pipeline, PipelineDescription, PipelineStage, PolygonMode, PrimitiveTopology, Rhi, SampleCount, ShaderStage, StoreOp, TimelineScope, TimestampStage};
 use utils::{Original, Stopwatch};
 
 pub struct DepthPrepassFeature<R: Rhi> {
     pipeline: R::Pipeline,
 
     depth: VirtualImage,
+    normal: VirtualImage,
 
     camera: VirtualSlice,
     entities: VirtualSlice,
     positions: VirtualSlice,
+    normal_tangents: VirtualSlice,
     indices: VirtualSlice,
     timestamps: VirtualSlice,
     draw_list: DrawList,
@@ -32,22 +34,33 @@ impl<R: Rhi> DepthPrepassFeature<R> {
         formats: &RenderFormats,
         reader: &dyn ResourceReader,
         depth: VirtualImage,
+        normal: VirtualImage,
         camera: VirtualSlice,
         entities: VirtualSlice,
         positions: VirtualSlice,
+        normal_tangents: VirtualSlice,
         indices: VirtualSlice,
         draw_list: DrawList,
     ) -> Result<Self> {
+        let code = reader.get_resource(shaders::DEPTH_PREPASS.key)?;
+
         let description = PipelineDescription {
             label: "depth prepass".to_string(),
 
-            stages: vec![PipelineStage {
-                code: reader.get_resource(shaders::DEPTH_PREPASS.key)?,
-                fn_name: "main".to_string(),
-                stage: ShaderStage::Vertex,
-            }],
+            stages: vec![
+                PipelineStage {
+                    code,
+                    fn_name: "main".to_string(),
+                    stage: ShaderStage::Vertex,
+                },
+                PipelineStage {
+                    code,
+                    fn_name: "main".to_string(),
+                    stage: ShaderStage::Fragment,
+                },
+            ],
 
-            color_formats: vec![],
+            color_formats: vec![formats.normal],
             depth_format: Some(formats.depth),
             view_mask: 0,
 
@@ -87,10 +100,12 @@ impl<R: Rhi> DepthPrepassFeature<R> {
             pipeline,
 
             depth,
+            normal,
 
             camera,
             entities,
             positions,
+            normal_tangents,
             indices,
             timestamps,
             draw_list,
@@ -105,12 +120,14 @@ impl<R: Rhi> Feature<R, FrameSnapshot> for DepthPrepassFeature<R> {
 
     fn execute(&mut self, context: &mut FeatureContext<'_, R, FrameSnapshot>) -> Result<()> {
         let depth = context.image_scope.get_physical(self.depth);
+        let normal = context.image_scope.get_physical(self.normal);
         let size = depth.image().size();
 
         let camera = context.buffer_slice_scope.get_physical(self.camera);
         let entities = context.buffer_slice_scope.get_physical(self.entities);
         let draw_submeshes = context.buffer_slice_scope.get_physical(self.draw_list.draw_submeshes);
         let positions = context.buffer_slice_scope.get_physical(self.positions);
+        let normal_tangents = context.buffer_slice_scope.get_physical(self.normal_tangents);
         let indices = context.buffer_slice_scope.get_physical(self.indices);
         let commands = context.buffer_slice_scope.get_physical(self.draw_list.commands);
         let draw_count = context.buffer_slice_scope.get_physical(self.draw_list.draw_count);
@@ -134,7 +151,15 @@ impl<R: Rhi> Feature<R, FrameSnapshot> for DepthPrepassFeature<R> {
             entities,
             draw_submeshes,
             positions,
+            normal_tangents,
         };
+
+        let colors = [ColorAttachment {
+            image: normal.image(),
+            mip: 0,
+            load: LoadOp::DontCare,
+            store: StoreOp::Store,
+        }];
 
         let depth = DepthAttachment {
             image: depth.image(),
@@ -156,7 +181,7 @@ impl<R: Rhi> Feature<R, FrameSnapshot> for DepthPrepassFeature<R> {
         let pass = R::Pass::create();
 
         pass.push_constants(context.command_buffer, &push_constants);
-        pass.begin(context.command_buffer, &[], Some(depth));
+        pass.begin(context.command_buffer, &colors, Some(depth));
 
         pass.set_viewport(context.command_buffer, Offset2D { x: 0, y: 0 }, size, 0.0, 1.0);
         pass.set_scissor(context.command_buffer, Offset2D { x: 0, y: 0 }, size);

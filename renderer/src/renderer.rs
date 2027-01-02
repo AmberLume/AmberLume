@@ -249,6 +249,23 @@ impl<R: Rhi> Renderer<R> {
                 array_layers: 1,
             },
         );
+        let normal = graph.image_scope().create_from_description(
+            "normal",
+            ImageBlueprint {
+                size: ImageSize::Target { pow: 0 },
+                format: settings.formats.normal,
+                usage: ImageUsage {
+                    color_attachment: true,
+                    depth_attachment: false,
+                    copy_destination: false,
+                    upload: false,
+                    sampled: true,
+                    storage: false,
+                },
+                mip_levels: 1,
+                array_layers: 1,
+            },
+        );
         let shadow_map_blueprint = ImageBlueprint {
             size: ImageSize::Absolute {
                 extent: Extent2D {
@@ -364,9 +381,11 @@ impl<R: Rhi> Renderer<R> {
             &settings.formats,
             reader,
             depth,
+            normal,
             camera,
             entities,
             positions,
+            normal_tangents,
             indices,
             draw_list,
         )?;

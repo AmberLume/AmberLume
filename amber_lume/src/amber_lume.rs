@@ -149,6 +149,7 @@ impl AmberLume {
         let render_formats = RenderFormats {
             target: Format::Bgra8UnormSrgb,
             depth: Format::D32Float,
+            normal: Format::Rgba16Float,
             shadow_map: shadow_map_format(limits.render.shadow_map_limits.format),
         };
         let shadow_settings = ShadowSettings {

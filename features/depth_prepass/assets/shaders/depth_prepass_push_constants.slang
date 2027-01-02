@@ -7,6 +7,7 @@ struct DepthPrepassPushConstants {
     ReadBuffer<Entity> entities;
     ReadBuffer<DrawSubmesh> draw_submeshes;
     ReadBuffer<VertexPosition> positions;
+    ReadBuffer<VertexNormalTangent> normal_tangents;
 };
 
 [[vk::push_constant]] ConstantBuffer<DepthPrepassPushConstants> push_constants;
